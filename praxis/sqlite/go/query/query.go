@@ -2,6 +2,8 @@ package query
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	core "github.com/boru-lang/boru/core/go"
@@ -71,8 +73,9 @@ func newSelectBuilder(r *core.Registry, cols []columnSpec) QueryBuilder {
 // right-hand side is a query of its own, which may carry set operations in
 // turn, and a program can nest them as deep as it runs (`def q (t union
 // q)` in a loop): the walk down them counts its depth (walk.go) and
-// stops whole at the bound — the text is "" then — and the materialization
-// that asked refuses.
+// stops whole at the bound — the text is "" then. A query that runs walks
+// the same set operations first (inStore), refusing at the bound, so the
+// SQL it builds is whole.
 func (qb *QueryBuilder) buildSQL(w *valueWalk, tableName string, colSQL string) string {
 	var buf strings.Builder
 	qb.writeSQL(&buf, w, tableName, colSQL)
@@ -130,7 +133,11 @@ func (qb *QueryBuilder) writeSQL(buf *strings.Builder, w *valueWalk, tableName s
 	}
 
 	// Set operations (UNION, INTERSECT, EXCEPT) are appended after the
-	// first SELECT but before ORDER BY / LIMIT which apply to the combined result.
+	// first SELECT but before ORDER BY / LIMIT which apply to the combined
+	// result. A right-hand side selects its own columns from its own
+	// tables. SQL reads a compound's set operations from the left, and
+	// takes its ORDER BY and LIMIT for the whole: a right-hand side that
+	// carries any of them is written as a subquery, so it is read whole.
 	for _, so := range qb.SetOps {
 		if !w.Enter() {
 			return
@@ -138,12 +145,14 @@ func (qb *QueryBuilder) writeSQL(buf *strings.Builder, w *valueWalk, tableName s
 		buf.WriteString(" ")
 		buf.WriteString(so.Op)
 		buf.WriteString(" ")
-		// Write the right-hand SELECT. It uses its own source table.
-		rightTable := so.Right.Source.TableName
-		if !so.Right.Source.SQLite {
-			rightTable = "" // will be resolved during materialize
+		right := so.Right
+		if right.compound() {
+			buf.WriteString("SELECT * FROM (")
+			right.writeSQL(buf, w, right.Source.TableName, columnsSQL(right.Cols))
+			buf.WriteString(")")
+		} else {
+			right.writeSQL(buf, w, right.Source.TableName, columnsSQL(right.Cols))
 		}
-		so.Right.writeSQL(buf, w, rightTable, "*")
 		w.Leave()
 		if w.Over() {
 			return
@@ -166,56 +175,88 @@ func (qb *QueryBuilder) writeSQL(buf *strings.Builder, w *valueWalk, tableName s
 	}
 }
 
-// ensureSource loads the source table into SQLite if needed.
-// Returns the table name to use and whether a temp table was created.
-func (qb *QueryBuilder) ensureSource() (string, bool, error) {
-	if qb.Source.SQLite {
-		return qb.Source.TableName, false, nil
+// inStore answers a copy of qb whose tables are named as the store holds
+// them, putting each table the store does not hold into it as a temporary
+// table, whose name it appends to tmps for the caller to drop: the source,
+// unless it is the store's; each joined table (joinedTable); and each set
+// operation's right-hand side, the same way. qb itself is not changed, so a
+// query answers the same each time it is read, and its tables keep the
+// names the program gave them, by which its answer is typed (mergedSchema).
+// A right-hand side is a query of its own, nested as deep as a program
+// builds it, so the walk down them counts its depth (walk.go) and refuses
+// at the bound. Each query walks down its right-hand sides before it
+// stores its own tables, so a chain nested past the bound is refused
+// before its tables are stored; a table stored before a refusal (a
+// shallower right-hand side's) is in tmps, and dropped with the rest.
+func (qb QueryBuilder) inStore(store *sqlite.Store, w *valueWalk, tmps *[]string) (QueryBuilder, error) {
+	if !qb.HasSource {
+		return QueryBuilder{}, fmt.Errorf("select: query has no FROM table")
 	}
-	r := qb.Registry
-	if sqlite.HostStore(r) == nil {
-		return "", false, fmt.Errorf("SQLite store not initialized")
+	plan := qb
+	plan.SetOps = make([]SetOp, len(qb.SetOps))
+	for i, so := range qb.SetOps {
+		if !w.Enter() {
+			return QueryBuilder{}, w.refused("query")
+		}
+		right, err := so.Right.inStore(store, w, tmps)
+		w.Leave()
+		if err != nil {
+			return QueryBuilder{}, err
+		}
+		plan.SetOps[i] = SetOp{Op: so.Op, Right: right}
 	}
-	tmpName, err := sqlite.HostStore(r).StoreTempTable(qb.Source)
+	if !qb.Source.SQLite {
+		name, err := store.StoreTempTable(qb.Source)
+		if err != nil {
+			return QueryBuilder{}, err
+		}
+		*tmps = append(*tmps, name)
+		plan.Source.SQLite = true
+		plan.Source.TableName = name
+	}
+	plan.Joins = make([]JoinClause, len(qb.Joins))
+	for i, j := range qb.Joins {
+		name, err := qb.joinedTable(store, j.Table, tmps)
+		if err != nil {
+			return QueryBuilder{}, err
+		}
+		j.Table = name
+		plan.Joins[i] = j
+	}
+	return plan, nil
+}
+
+// joinedTable answers the name the store holds a joined table by, given
+// the name the program joined it by: that name, when the store has a table
+// of it; else the table the program's context holds under it, which goes
+// into the store as a temporary table (its name appended to tmps) unless
+// it is the store's already.
+func (qb QueryBuilder) joinedTable(store *sqlite.Store, name string, tmps *[]string) (string, error) {
+	if store.HasTable(name) {
+		return name, nil
+	}
+	val, ok := core.ContextStoreLookup(qb.Registry, name)
+	if !ok {
+		return "", fmt.Errorf("join: unknown table %q", name)
+	}
+	td, ok := val.Data().(core.TableData)
+	if !ok {
+		return "", fmt.Errorf("join: %q has no table data", name)
+	}
+	if td.SQLite {
+		return td.TableName, nil
+	}
+	tmp, err := store.StoreTempTable(td)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
-	return tmpName, true, nil
+	*tmps = append(*tmps, tmp)
+	return tmp, nil
 }
 
-// ensureJoinSources ensures all joined tables are in SQLite.
-// Returns a list of temp table names that should be cleaned up.
-func (qb *QueryBuilder) ensureJoinSources() ([]string, error) {
-	var tmpNames []string
-	for i := range qb.Joins {
-		j := &qb.Joins[i]
-		if sqlite.HostStore(qb.Registry).HasTable(j.Table) {
-			continue
-		}
-		// Look up the table in the context store and load it.
-		val, ok := core.ContextStoreLookup(qb.Registry, j.Table)
-		if !ok {
-			return tmpNames, fmt.Errorf("join: unknown table %q", j.Table)
-		}
-		td, ok := val.Data().(core.TableData)
-		if !ok {
-			return tmpNames, fmt.Errorf("join: %q has no table data", j.Table)
-		}
-		if td.SQLite {
-			j.Table = td.TableName
-		} else {
-			tmpName, err := sqlite.HostStore(qb.Registry).StoreTempTable(td)
-			if err != nil {
-				return tmpNames, err
-			}
-			j.Table = tmpName
-			tmpNames = append(tmpNames, tmpName)
-		}
-	}
-	return tmpNames, nil
-}
-
-// mergedSchema returns a combined schema from the source and all joined tables.
+// mergedSchema returns a combined schema from the source and all joined
+// tables, each joined table read from the program's context by the name
+// the program joined it by.
 func (qb *QueryBuilder) mergedSchema() core.RecordTypeInfo {
 	fields := core.NewOrderedMap()
 	// Add source fields.
@@ -227,7 +268,6 @@ func (qb *QueryBuilder) mergedSchema() core.RecordTypeInfo {
 	for _, j := range qb.Joins {
 		val, ok := core.ContextStoreLookup(qb.Registry, j.Table)
 		if !ok {
-			// Try the original name if it was remapped to a temp table.
 			continue
 		}
 		td, ok := val.Data().(core.TableData)
@@ -244,135 +284,31 @@ func (qb *QueryBuilder) mergedSchema() core.RecordTypeInfo {
 	return core.RecordTypeInfo{Fields: fields}
 }
 
-// materializeAll executes the accumulated query with `SELECT *` and
-// returns the result as TableData. It is the raw (pointer-receiver)
-// engine path; the public value-receiver Materialize (which satisfies
-// core.Materializer and handles the FROM-required check + column
-// projection) delegates here for the no-projection case.
-func (qb *QueryBuilder) materializeAll() (core.TableData, error) {
-	tableName, ownsTmp, err := qb.ensureSource()
-	if err != nil {
-		return core.TableData{}, err
+// columnsSQL answers the SQL of the columns cols select: * for none, else
+// each column's expression (a raw one's, an aggregate's or a cast's, or
+// the name it selects) under its alias.
+func columnsSQL(cols []columnSpec) string {
+	if len(cols) == 0 {
+		return "*"
 	}
-	if ownsTmp {
-		defer sqlite.HostStore(qb.Registry).DropTable(tableName)
+	parts := make([]string, len(cols))
+	for i, c := range cols {
+		expr := c.Raw
+		if expr == "" {
+			expr = sqlite.QuoteIdent(c.Name)
+		}
+		if c.Alias != "" {
+			expr += " AS " + sqlite.QuoteIdent(c.Alias)
+		}
+		parts[i] = expr
 	}
-
-	joinTmps, err := qb.ensureJoinSources()
-	if err != nil {
-		return core.TableData{}, err
-	}
-	for _, t := range joinTmps {
-		defer sqlite.HostStore(qb.Registry).DropTable(t)
-	}
-
-	// Ensure set-op right-hand sources are in SQLite.
-	setOpTmps, err := qb.ensureSetOpSources()
-	if err != nil {
-		return core.TableData{}, err
-	}
-	for _, t := range setOpTmps {
-		defer sqlite.HostStore(qb.Registry).DropTable(t)
-	}
-
-	schema := qb.mergedSchema()
-	var w valueWalk
-	query := qb.buildSQL(&w, tableName, "*")
-	if err := w.refused("query"); err != nil {
-		return core.TableData{}, err
-	}
-	result, err := sqlite.HostStore(qb.Registry).Query(query, &schema)
-	if err != nil {
-		return core.TableData{}, err
-	}
-	return result, nil
+	return strings.Join(parts, ", ")
 }
 
-// MaterializeWithColumns executes with specific column selection.
-func (qb *QueryBuilder) MaterializeWithColumns(cols []columnSpec) (core.TableData, error) {
-	tableName, ownsTmp, err := qb.ensureSource()
-	if err != nil {
-		return core.TableData{}, err
-	}
-	if ownsTmp {
-		defer sqlite.HostStore(qb.Registry).DropTable(tableName)
-	}
-
-	joinTmps, err := qb.ensureJoinSources()
-	if err != nil {
-		return core.TableData{}, err
-	}
-	for _, t := range joinTmps {
-		defer sqlite.HostStore(qb.Registry).DropTable(t)
-	}
-
-	setOpTmps, err := qb.ensureSetOpSources()
-	if err != nil {
-		return core.TableData{}, err
-	}
-	for _, t := range setOpTmps {
-		defer sqlite.HostStore(qb.Registry).DropTable(t)
-	}
-
-	var colSQL string
-	if cols == nil {
-		colSQL = "*"
-	} else {
-		parts := make([]string, len(cols))
-		for i, c := range cols {
-			if c.Raw != "" {
-				// Raw SQL expression (aggregate, cast, etc.)
-				if c.Alias != "" {
-					parts[i] = c.Raw + " AS " + sqlite.QuoteIdent(c.Alias)
-				} else {
-					parts[i] = c.Raw
-				}
-			} else if c.Alias != "" {
-				parts[i] = sqlite.QuoteIdent(c.Name) + " AS " + sqlite.QuoteIdent(c.Alias)
-			} else {
-				parts[i] = sqlite.QuoteIdent(c.Name)
-			}
-		}
-		colSQL = strings.Join(parts, ", ")
-	}
-
-	// The record each result column reads back by.
-	merged := qb.mergedSchema()
-	resultSchema := &merged
-	if cols != nil {
-		projected := projectedRecord(cols, merged)
-		resultSchema = &projected
-	}
-
-	var w valueWalk
-	query := qb.buildSQL(&w, tableName, colSQL)
-	if err := w.refused("query"); err != nil {
-		return core.TableData{}, err
-	}
-	result, err := sqlite.HostStore(qb.Registry).Query(query, resultSchema)
-	if err != nil {
-		return core.TableData{}, err
-	}
-	return result, nil
-}
-
-// ensureSetOpSources ensures all set-op right-hand sources are in SQLite.
-func (qb *QueryBuilder) ensureSetOpSources() ([]string, error) {
-	var tmpNames []string
-	for i := range qb.SetOps {
-		so := &qb.SetOps[i]
-		if so.Right.Source.SQLite {
-			continue
-		}
-		tmpName, err := sqlite.HostStore(qb.Registry).StoreTempTable(so.Right.Source)
-		if err != nil {
-			return tmpNames, err
-		}
-		so.Right.Source.SQLite = true
-		so.Right.Source.TableName = tmpName
-		tmpNames = append(tmpNames, tmpName)
-	}
-	return tmpNames, nil
+// compound reports whether qb carries what SQL reads for a whole compound
+// select: set operations of its own, an ORDER BY, a LIMIT or an OFFSET.
+func (qb *QueryBuilder) compound() bool {
+	return len(qb.SetOps) > 0 || qb.OrderBy != "" || qb.Limit >= 0 || qb.Offset >= 0
 }
 
 // The query DSL words are words.go's, and the module exports them
@@ -426,16 +362,35 @@ func wrapQB(qb QueryBuilder) core.Value {
 // Implements core.Materializer (value receiver so it satisfies the
 // interface when stored by value in MaterializerPayload). A query with
 // no FROM table — a `select` that was never given a `from` — errors
-// here rather than silently producing nothing.
+// here rather than silently producing nothing. The tables the query reads
+// that its registry's store does not hold go into the store for the run
+// and are dropped after it (inStore); the query itself is not changed, so
+// it answers the same each time it is read. Its rows are typed by the
+// record SourceRecord answers.
 func (qb QueryBuilder) Materialize() (core.TableData, error) {
 	if !qb.HasSource {
 		return core.TableData{}, fmt.Errorf("select: query has no FROM table")
 	}
-	local := qb
-	if local.Cols == nil {
-		return local.materializeAll()
+	store := sqlite.HostStore(qb.Registry)
+	if store == nil {
+		return core.TableData{}, fmt.Errorf("SQLite store not initialized")
 	}
-	return local.MaterializeWithColumns(local.Cols)
+	var tmps []string
+	defer func() {
+		for _, name := range tmps {
+			store.DropTable(name)
+		}
+	}()
+	var w valueWalk
+	plan, err := qb.inStore(store, &w, &tmps)
+	if err != nil {
+		return core.TableData{}, err
+	}
+	// inStore walked down the set operations buildSQL walks, under the
+	// same bound, so the SQL is whole.
+	query := plan.buildSQL(&w, plan.Source.TableName, columnsSQL(qb.Cols))
+	record := qb.SourceRecord()
+	return store.Query(query, &record)
 }
 
 // SourceRecord returns the query's result schema without running it.
@@ -445,12 +400,11 @@ func (qb QueryBuilder) SourceRecord() core.RecordTypeInfo {
 	if !qb.HasSource {
 		return core.RecordTypeInfo{Fields: core.NewOrderedMap()}
 	}
-	local := qb
-	merged := local.mergedSchema()
-	if local.Cols == nil {
+	merged := qb.mergedSchema()
+	if len(qb.Cols) == 0 {
 		return merged
 	}
-	return projectedRecord(local.Cols, merged)
+	return projectedRecord(qb.Cols, merged)
 }
 
 // projectedRecord answers the record of a query's answer when it
@@ -471,8 +425,8 @@ func projectedRecord(cols []columnSpec, merged core.RecordTypeInfo) core.RecordT
 }
 
 // resultField answers the field the answer's record gives column c: the
-// type c's spec fixes (a cast's), an aggregate's (aggregateField), or
-// else the field of the column c names (mergedField).
+// type c's spec fixes (a cast's, a scalar subquery's), an aggregate's
+// (aggregateField), or else the field of the column c names (mergedField).
 func resultField(c columnSpec, merged core.RecordTypeInfo) core.Value {
 	switch {
 	case c.ResultType != nil:
@@ -518,10 +472,12 @@ func aggregateField(fn, col string, merged core.RecordTypeInfo) core.Value {
 
 // resolveParenSubExprs walks a clause list and evaluates any
 // parenthesized sub-expressions (scalar subqueries, nested queries) in
-// a sub-engine, splicing their results back into the list. Nested
-// lists are recursed into, except those that are already TableData or
-// QueryBuilder values (subquery results carried as data). Shared by
-// the select column list and the where/having condition list.
+// a sub-engine (evalParen), splicing their results back into the list:
+// each paren expression the parser makes of a group, and each group
+// between paren marks a host builds. Nested lists are recursed into,
+// except those that are already TableData or QueryBuilder values
+// (subquery results carried as data). Shared by the select column list
+// and the where/having condition list.
 //
 // A clause list is a value, as deep as a program builds it, so the walk
 // down its nested lists counts its depth (walk.go): a list nested
@@ -556,18 +512,27 @@ func (w *valueWalk) resolveParens(r *core.Registry, list core.Value, word string
 		return list, nil
 	}
 
-	// Recurse into nested lists that are not themselves query results.
-	work := make([]core.Value, len(elems))
-	for i, e := range elems {
-		if e.Parent().Equal(core.TList) && !isTableOrQuery(e) {
+	// Recurse into nested lists that are not themselves query results,
+	// and run each paren expression, splicing what it leaves.
+	work := make([]core.Value, 0, len(elems))
+	for _, e := range elems {
+		switch {
+		case e.Parent().Equal(core.TList) && !isTableOrQuery(e):
 			resolved, err := w.resolveParensIn(r, e, word)
 			if err != nil {
 				return core.Value{}, err
 			}
-			work[i] = resolved
-			continue
+			work = append(work, resolved)
+		case core.IsParenExpr(&e):
+			toks, _ := core.AsParenExpr(&e)
+			vals, err := evalParen(r, toks)
+			if err != nil {
+				return core.Value{}, err
+			}
+			work = append(work, vals...)
+		default:
+			work = append(work, e)
 		}
-		work[i] = e
 	}
 
 	// Fast path: no paren markers at this level.
@@ -600,13 +565,11 @@ func (w *valueWalk) resolveParens(r *core.Registry, list core.Value, word string
 			if depth != 0 {
 				return core.Value{}, fmt.Errorf("unmatched parenthesis in query clause")
 			}
-			subExpr := work[i+1 : j-1]
-			sub := core.New(r)
-			evalResult, err := sub.Run(subExpr)
+			vals, err := evalParen(r, work[i+1:j-1])
 			if err != nil {
-				return core.Value{}, fmt.Errorf("query subexpression: %w", err)
+				return core.Value{}, err
 			}
-			out = append(out, evalResult...)
+			out = append(out, vals...)
 			i = j
 		} else {
 			out = append(out, work[i])
@@ -615,6 +578,22 @@ func (w *valueWalk) resolveParens(r *core.Registry, list core.Value, word string
 	}
 
 	return core.NewList(out), nil
+}
+
+// evalParen runs a clause's parenthesized expression, toks, as a program
+// of its own on r, the registry of the program that wrote the clause, and
+// answers what it leaves. It runs inside paren marks, as a `case` match
+// does, so it reads as the group it was written as.
+func evalParen(r *core.Registry, toks []core.Value) ([]core.Value, error) {
+	input := make([]core.Value, 0, len(toks)+2)
+	input = append(input, core.NewOpenParen())
+	input = append(input, toks...)
+	input = append(input, core.NewCloseParen())
+	out, err := core.New(r).Run(input)
+	if err != nil {
+		return nil, fmt.Errorf("query subexpression: %w", err)
+	}
+	return out, nil
 }
 
 // aggregateFuncs is the set of recognized aggregate function names.
@@ -631,7 +610,7 @@ type columnSpec struct {
 	Name       string     // column name (empty if Raw is set)
 	Alias      string     // empty means no alias
 	Raw        string     // raw SQL expression (for aggregates, cast, etc.)
-	ResultType *core.Type // the type the column reads back as, when the spec fixes it (a cast's)
+	ResultType *core.Type // the type the column reads back as, when the spec fixes it (a cast's, a scalar subquery's)
 	Agg        string     // an aggregate's function, whose type is read from Source's field (aggregateField)
 	Source     string     // the column an aggregate reads
 }
@@ -691,7 +670,8 @@ func parseColumnSpec(colList core.Value) ([]columnSpec, error) {
 				continue
 			}
 
-			// Check for scalar subquery: [<TableData/QueryBuilder> alias]
+			// Check for scalar subquery: [<TableData/QueryBuilder> alias],
+			// whose column reads back as the type of the value it answers.
 			if isTableOrQuery(pair[0]) {
 				scalar, err := resolveScalarValue(pair[0])
 				if err != nil {
@@ -705,7 +685,7 @@ func parseColumnSpec(colList core.Value) ([]columnSpec, error) {
 				if len(pair) >= 2 {
 					alias = nameFromValue(pair[1])
 				}
-				cols = append(cols, columnSpec{Raw: sqlVal, Alias: alias})
+				cols = append(cols, columnSpec{Raw: sqlVal, Alias: alias, ResultType: sqlite.FieldType(scalar)})
 				continue
 			}
 
@@ -878,6 +858,13 @@ var comparisonOps = map[string]string{
 	"regexp": "REGEXP",
 }
 
+// nullOps maps the comparison words that test a value's equality to the
+// SQL that tests a cell for NULL, which eq none and neq none write.
+var nullOps = map[string]string{
+	"eq":  "IS",
+	"neq": "IS NOT",
+}
+
 // logicalOps maps boru logical word names to SQL connectors.
 var logicalOps = map[string]string{
 	"and": "AND",
@@ -888,12 +875,14 @@ var logicalOps = map[string]string{
 // Supported forms:
 //
 //	[column op value]                          — standard comparison
+//	[column op (expression)]                   — the expression runs; its answer is the value
+//	[column eq none] / [column neq none]       — IS NULL / IS NOT NULL
 //	[column is null]                           — IS NULL
 //	[column is not null]                       — IS NOT NULL
 //	[column between value1 value2]             — BETWEEN ... AND ...
 //	[column not between value1 value2]         — NOT BETWEEN ... AND ...
 //	[column in [v1 v2 v3]]                     — IN (v1, v2, v3)
-//	[column in (select [col] from table)]      — IN (subquery result)
+//	[column in (Query.select [col] Query.from table)] — IN (subquery result)
 //	[column not in [v1 v2 v3]]                 — NOT IN (v1, v2, v3)
 //	[... and/or ...]                           — logical connectives
 //
@@ -1137,15 +1126,21 @@ func parseSingleCondition(elems []core.Value, start int) (string, int, error) {
 		if i >= len(elems) {
 			return "", i, fmt.Errorf("incomplete condition: expected value after %q", opName)
 		}
-		val := elems[i]
-		// Handle scalar subquery result (TableData or QueryBuilder).
-		val, err := resolveScalarValue(val)
-		if err != nil {
-			return "", i, fmt.Errorf("where scalar subquery: %w", err)
-		}
-		sqlVal, err := valueToSQL(val)
-		if err != nil {
-			return "", i, err
+		var sqlVal string
+		if nullOp, ok := nullOps[opName]; ok && elems[i].Parent().Equal(core.TNone) {
+			// None is NULL, as the store binds it, and SQL's = and != find
+			// nothing against NULL: eq none and neq none ask IS NULL and
+			// IS NOT NULL.
+			sqlOp, sqlVal = nullOp, "NULL"
+		} else {
+			// Handle scalar subquery result (TableData or QueryBuilder).
+			val, err := resolveScalarValue(elems[i])
+			if err != nil {
+				return "", i, fmt.Errorf("where scalar subquery: %w", err)
+			}
+			if sqlVal, err = valueToSQL(val); err != nil {
+				return "", i, err
+			}
 		}
 		i++
 
@@ -1306,6 +1301,9 @@ func valueToSQL(v core.Value) (string, error) {
 	case v.Parent().ConformsTo(core.TInteger):
 		_as24, _ := core.AsInteger(v)
 		return fmt.Sprintf("%d", _as24), nil
+	case v.Parent().ConformsTo(core.TFloat):
+		f, _ := core.AsFloat(v)
+		return floatSQL(f)
 	case v.Parent().ConformsTo(core.TBoolean):
 		// The store keeps a Boolean as 1 or 0 (sqlite.FieldType).
 		_as25, _ := core.AsBoolean(v)
@@ -1333,6 +1331,21 @@ func valueToSQL(v core.Value) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported value type in condition: %s", v.Parent())
 	}
+}
+
+// floatSQL answers a Float as an SQL literal SQLite reads as REAL: its
+// shortest decimal text, with a point when that text has none, so 2.0 is
+// written 2.0 and not the INTEGER 2. SQL has no literal for NaN or an
+// infinity, so a condition with one is refused.
+func floatSQL(f float64) (string, error) {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return "", fmt.Errorf("unsupported value in condition: %v has no SQL literal", f)
+	}
+	s := strconv.FormatFloat(f, 'g', -1, 64)
+	if !strings.ContainsAny(s, ".e") {
+		s += ".0"
+	}
+	return s, nil
 }
 
 // buildGroupByClause translates a column list into a SQL GROUP BY clause.

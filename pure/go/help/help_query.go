@@ -23,16 +23,19 @@ var queryEntries = []*Entry{
 		Summary: "Set the source table of a query (boru:query).",
 		Description: "Sets the table the preceding `select` reads from — required in every query. " +
 			"Given a bare name it looks the table up in the context store (set via " +
-			"`context set <name> <table>`); given a table value it uses that. Imported from " +
-			"boru:query; call as Query.from.",
+			"`context set <name> <table>`); given a table value it uses that, and given a " +
+			"query it reads the query whole, its clauses and all. Imported from boru:query; " +
+			"call as Query.from.",
 	},
 
 	{
 		Word:    "where",
 		Summary: "Add a filter condition to a query (boru:query).",
 		Description: "Filters rows matching the condition. Supports operators: eq, neq, lt, gt, " +
-			"lte, gte, like, in, between, is null, is not null, and, or, not. Imported from " +
-			"boru:query; call as Query.where.",
+			"lte, gte, like, in, between, is null, is not null, and, or, not. A value is " +
+			"written as SQL reads it: a Float is a REAL, and none is NULL, so [x eq none] asks " +
+			"IS NULL. A parenthesised expression runs and the condition reads its answer, so a " +
+			"subquery is a query in parentheses. Imported from boru:query; call as Query.where.",
 	},
 
 	{
@@ -86,7 +89,8 @@ var queryEntries = []*Entry{
 		Summary: "Combine two queries with a set operation (boru:query).",
 		Description: "Appends a set operation against a right-hand query: Query.union (distinct), " +
 			"Query.unionall (keep duplicates), Query.intersect, Query.except. The right-hand " +
-			"query is typically a parenthesized sub-pipeline. Imported from boru:query.",
+			"query, typically a parenthesized sub-pipeline, is read whole: its own columns, and " +
+			"its order and limit with it. Imported from boru:query.",
 	},
 
 	{

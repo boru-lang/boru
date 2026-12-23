@@ -1,6 +1,6 @@
 // Package query is boru:query, the words that query the tables of boru's
 // table store (praxis/sqlite/go). Query.select seeds a query with the
-// columns it answers; Query.from names its table; Query.where,
+// columns it answers; Query.from gives its source; Query.where,
 // Query.order, Query.group, Query.having, Query.limit, Query.offset and
 // Query.distinct add its clauses; the joins (Query.join, Query.innerjoin,
 // Query.leftjoin, Query.crossjoin, with Query.on or Query.using) and the
@@ -16,10 +16,17 @@
 //
 // after which `import "boru:query"` binds Query. Query.from finds its
 // table by name in the program's context (`context set people (IO.read
-// …)`, or a table its host put there), and the query runs on the store
-// in the registry's slot (sqlite.HostStore). With the slot empty, a
-// query's answer is an error value, query(error:…), when its rows are
-// read.
+// …)`, or a table its host put there), or takes a table or a query in
+// parentheses, a query being read whole, clauses and all; the query runs
+// on the store in the registry's slot (sqlite.HostStore). With the slot
+// empty, a query's answer is an error value, query(error:…), when its
+// rows are read.
+//
+// A set operation reads its right-hand query whole too: its own columns,
+// and its order and limit with it. `a Query.except (b)` answers the rows
+// of a that b lacks; written forward, `Query.except (b) (a)`, the query
+// written first is the one taken away (a call binds the words after it
+// in written order, so a word that does not commute reads backwards).
 //
 // A query answers each column in the type its table declares, read as
 // the store reads it (sqlite.FieldType). An aggregate answers in the type
@@ -30,6 +37,12 @@
 // [cast x boolean] is SQLite's cast to INTEGER, read back as true for a
 // value that is not 0, so the text 'true' casts to false. NULL reads back
 // as none.
+//
+// A value in a condition is written as SQL reads it: a Float as a REAL,
+// and none as NULL, so [x eq none] asks IS NULL and [x neq none] IS NOT
+// NULL. A parenthesised expression in a clause list runs, as a group does
+// anywhere else, and the clause reads its answer: a subquery is a query
+// in parentheses, [age gt (Query.select [[avg age]] Query.from people)].
 //
 // A Boolean in a condition, and the words true and false a clause list
 // holds, are the 1 and 0 the store keeps a Boolean as. Against a column of

@@ -12,9 +12,11 @@
 # query canonicalise to the empty table `[]` — proving each word parses,
 # dispatches through its module wrapper, accepts its declared argument
 # shape, and composes into the pipeline. The `from`-with-a-real-table
-# path is exercised by the Go suite (praxis/sqlite/go/query/module_test.go,
-# and the type each answer reads back as in types_test.go); here it is
-# pinned by its negative (unknown-table) contract.
+# path is exercised by the Go suite (praxis/sqlite/go/query/module_test.go;
+# the type each answer reads back as in types_test.go; what a join, a set
+# operation, `from (query)` and a condition's values answer, each time the
+# query is read, in answers_test.go); here it is pinned by its negative
+# (unknown-table) contract.
 #
 # ─────────────────────────────────────────────────────────────────────
 # §1  seed: select
@@ -53,3 +55,14 @@ import "boru:query"  Query.select [[cast age "text) as a from t; attach database
 # §7  from + negatives
 import "boru:query"  Query.select [] Query.from people	ERROR:unknown table	FROM resolves the source by name; absent table errors
 Query.select []	ERROR:undefined_word	`Query` is unbound without `import`
+#
+# §8  a condition's values: a Float is a REAL, none is NULL, and a parenthesised
+#     expression runs as a group does anywhere else (a subquery is one)
+import "boru:query"  Query.where [age gt 1.5] (Query.select [name])	[]	a Float in a condition is a REAL
+import "boru:query"  Query.where [age between 1.5 2.5] (Query.select [name])	[]	BETWEEN takes Floats
+import "boru:query"  Query.where [age in [0.5 2.0]] (Query.select [name])	[]	IN takes a list of Floats
+import "boru:query"  Query.where [age eq (1 add 2)] (Query.select [name])	[]	a parenthesised expression in a condition runs, and the condition reads its answer
+import "boru:query"  Query.having [n gt (0 add 1)] (Query.group [city] (Query.select [city]))	[]	HAVING runs a parenthesised expression too
+import "boru:query"  Query.where [age eq (1 div 0)] (Query.select [name])	ERROR:query subexpression	an error in a parenthesised expression is raised as the condition's
+import "boru:query"  Query.where [age eq ()] (Query.select [name])	ERROR:incomplete condition	an empty parenthesis is no value
+import "boru:query"  Query.where [city eq none] (Query.select [name])	[]	eq none composes; that it asks IS NULL is read back by the Go suite (answers_test.go)

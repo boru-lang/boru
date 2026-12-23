@@ -1,6 +1,8 @@
 package query
 
 import (
+	"math"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -125,17 +127,39 @@ func TestBuildSQLOffsetWithoutLimit(t *testing.T) {
 		t.Errorf("offset without limit = %q", sql)
 	}
 
-	// A set-op right side with a non-SQLite source has no resolvable
-	// table name yet (resolved during materialize).
-	qb2 := QueryBuilder{
-		Limit: -1, Offset: -1,
-		SetOps: []SetOp{{Op: "EXCEPT", Right: QueryBuilder{
-			Source: core.TableData{}, HasSource: true, Limit: -1, Offset: -1,
-		}}},
+}
+
+// A set operation's right-hand side selects its own columns from its own
+// table, and one that carries an ORDER BY, a LIMIT, an OFFSET or set
+// operations of its own is read whole, as a subquery.
+func TestBuildSQLSetOpRight(t *testing.T) {
+	right := func(edit func(*QueryBuilder)) QueryBuilder {
+		qb := QueryBuilder{
+			Source: core.TableData{SQLite: true, TableName: "rt"}, HasSource: true,
+			Cols:  []columnSpec{{Name: "a"}},
+			Limit: -1, Offset: -1,
+		}
+		edit(&qb)
+		return qb
 	}
-	sql = qb2.buildSQL(new(valueWalk), "t", "*")
-	if !strings.Contains(sql, "EXCEPT SELECT * FROM ``") {
-		t.Errorf("unresolved set-op right = %q", sql)
+	inner := right(func(*QueryBuilder) {})
+	for _, c := range []struct {
+		name  string
+		right QueryBuilder
+		want  string
+	}{
+		{"its columns", inner, " EXCEPT SELECT `a` FROM `rt`"},
+		{"every column", right(func(q *QueryBuilder) { q.Cols = nil }), " EXCEPT SELECT * FROM `rt`"},
+		{"an order", right(func(q *QueryBuilder) { q.OrderBy = "`a`" }), " EXCEPT SELECT * FROM (SELECT `a` FROM `rt` ORDER BY `a`)"},
+		{"a limit", right(func(q *QueryBuilder) { q.Limit = 1 }), " EXCEPT SELECT * FROM (SELECT `a` FROM `rt` LIMIT 1)"},
+		{"an offset", right(func(q *QueryBuilder) { q.Offset = 1 }), " EXCEPT SELECT * FROM (SELECT `a` FROM `rt` LIMIT -1 OFFSET 1)"},
+		{"a set operation", right(func(q *QueryBuilder) { q.SetOps = []SetOp{{Op: "UNION", Right: inner}} }),
+			" EXCEPT SELECT * FROM (SELECT `a` FROM `rt` UNION SELECT `a` FROM `rt`)"},
+	} {
+		qb := QueryBuilder{Limit: -1, Offset: -1, SetOps: []SetOp{{Op: "EXCEPT", Right: c.right}}}
+		if sql := qb.buildSQL(new(valueWalk), "t", "`b`"); sql != "SELECT `b` FROM `t`"+c.want {
+			t.Errorf("a right-hand side with %s: %q; want the text ending %q", c.name, sql, c.want)
+		}
 	}
 }
 
@@ -346,7 +370,8 @@ func TestQueryJoinsEndToEnd(t *testing.T) {
 	src.SQLite = true
 	src.TableName = "cov_people"
 
-	// ON join against a table already in SQLite (ensureJoinSources skip).
+	// ON join against a table the store holds under the name joined
+	// (joinedTable answers that name).
 	qb := NewQueryBuilder(r, src)
 	on, err := buildJoinCondition(covCond(
 		core.NewAtom("cov_people.name"), core.NewAtom("eq"), core.NewAtom("cov_pets.owner")))
@@ -366,8 +391,9 @@ func TestQueryJoinsEndToEnd(t *testing.T) {
 		t.Errorf("merged schema missing pet: %v", out.Record.Fields.Keys())
 	}
 
-	// CROSS JOIN against context tables: one already SQLite-backed
-	// (rename branch), one in-memory (temp-table branch).
+	// CROSS JOIN against context tables: one the store holds under another
+	// name (joinedTable answers the store's), and one it does not (stored
+	// as a temporary table).
 	sqliteBacked := pets
 	sqliteBacked.SQLite = true
 	sqliteBacked.TableName = "cov_pets"
@@ -406,6 +432,14 @@ func TestQueryJoinErrors(t *testing.T) {
 	qb2.Joins = []JoinClause{{Type: "JOIN", Table: "cov_badtbl"}}
 	if _, err := qb2.Materialize(); err == nil || !strings.Contains(err.Error(), "no table data") {
 		t.Errorf("non-table join value: got %v", err)
+	}
+	// The record the query answers without running (SourceRecord, which a
+	// lazy table's type is read from) has no columns from a joined name
+	// that holds no table, nor from one the program does not hold.
+	for _, q := range []QueryBuilder{qb, qb2} {
+		if keys := strings.Join(q.SourceRecord().Fields.Keys(), ","); keys != "name,age" {
+			t.Errorf("the record of a query joined to %s = %s, want name,age", q.Joins[0].Table, keys)
+		}
 	}
 }
 
@@ -674,7 +708,7 @@ func TestBuildWhereClauseRejections(t *testing.T) {
 		{"not in dangling", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("in"))},
 		{"unknown op", covCond(core.NewAtom("a"), core.NewAtom("bogus"), core.NewInteger(1))},
 		{"missing value", covCond(core.NewAtom("a"), core.NewAtom("eq"))},
-		{"float value", covCond(core.NewAtom("a"), core.NewAtom("eq"), core.NewFloat(1.5))},
+		{"value with no SQL form", covCond(core.NewAtom("a"), core.NewAtom("eq"), covNoSQL())},
 		{"non-name column", covCond(core.NewInteger(5), core.NewAtom("eq"), core.NewInteger(1))},
 		{"collate dangling", covCond(core.NewAtom("a"), core.NewAtom("eq"), core.NewString("x"), core.NewAtom("collate"))},
 		{"collate bogus", covCond(core.NewAtom("a"), core.NewAtom("eq"), core.NewString("x"), core.NewAtom("collate"), core.NewAtom("bogus"))},
@@ -693,8 +727,8 @@ func TestBuildInListMore(t *testing.T) {
 	if _, err := buildInList(core.NewList([]core.Value{})); err == nil {
 		t.Error("empty IN list: expected error, got nil")
 	}
-	if _, err := buildInList(core.NewList([]core.Value{core.NewFloat(1.5)})); err == nil {
-		t.Error("float IN value: expected error, got nil")
+	if _, err := buildInList(core.NewList([]core.Value{covNoSQL()})); err == nil {
+		t.Error("IN value with no SQL form: expected error, got nil")
 	}
 
 	r, err := newRegistry()
@@ -717,9 +751,9 @@ func TestBuildInListFromTableMore(t *testing.T) {
 		t.Error("no columns: expected error, got nil")
 	}
 	// A row value that has no SQL form is rejected.
-	bad := covOneRowTable(core.NewFloat(1.5))
+	bad := covOneRowTable(covNoSQL())
 	if _, err := buildInListFromTable(bad); err == nil {
-		t.Error("float cell: expected error, got nil")
+		t.Error("cell with no SQL form: expected error, got nil")
 	}
 	// Rows missing the first column collapse to NULL.
 	missing := core.TableData{
@@ -749,10 +783,39 @@ func TestResolveScalarValueQueryBuilder(t *testing.T) {
 	}
 }
 
-func TestValueToSQLFloatRejected(t *testing.T) {
-	if _, err := valueToSQL(core.NewFloat(1.5)); err == nil {
-		t.Error("float: expected error, got nil")
+// A Float is written as the REAL SQLite reads it as, a point included;
+// NaN and the infinities, which SQL has no literal for, are refused, as is
+// a BigInteger, which no SQLite INTEGER holds.
+func TestValueToSQLFloat(t *testing.T) {
+	for _, c := range []struct {
+		f    float64
+		want string
+	}{
+		{1.5, "1.5"},
+		{2, "2.0"},
+		{-0.25, "-0.25"},
+		{1e21, "1e+21"},
+		{1.5e-7, "1.5e-07"},
+		{0, "0.0"},
+	} {
+		if got, err := valueToSQL(core.NewFloat(c.f)); err != nil || got != c.want {
+			t.Errorf("valueToSQL(%v) = (%q, %v), want %q", c.f, got, err, c.want)
+		}
 	}
+	for _, f := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if _, err := valueToSQL(core.NewFloat(f)); err == nil || !strings.Contains(err.Error(), "has no SQL literal") {
+			t.Errorf("valueToSQL(%v): %v; want the refusal", f, err)
+		}
+	}
+	if _, err := valueToSQL(covNoSQL()); err == nil || !strings.Contains(err.Error(), "unsupported value type") {
+		t.Errorf("valueToSQL of a BigInteger: %v; want the refusal", err)
+	}
+}
+
+// covNoSQL is a value valueToSQL has no SQL form for: a BigInteger, past
+// what an SQLite INTEGER holds.
+func covNoSQL() core.Value {
+	return core.NewBigInteger(new(big.Int).Lsh(big.NewInt(1), 70))
 }
 
 func TestScalarFromTableNoColumns(t *testing.T) {
@@ -1060,7 +1123,7 @@ func TestResolveParenSubExprsEdges(t *testing.T) {
 }
 
 func TestBuildWhereClauseNestedErrors(t *testing.T) {
-	fl := core.NewFloat(1.5)
+	fl := covNoSQL()
 	cases := []struct {
 		name string
 		cond core.Value
@@ -1100,15 +1163,15 @@ func TestQueryScalarAndOrderResiduals(t *testing.T) {
 	}
 
 	// A bare non-list IN value with no SQL form is rejected.
-	if _, err := buildInList(core.NewFloat(1.5)); err == nil {
-		t.Error("float IN scalar: expected error, got nil")
+	if _, err := buildInList(covNoSQL()); err == nil {
+		t.Error("IN scalar with no SQL form: expected error, got nil")
 	}
 
 	// A subquery column with a cell valueToSQL rejects is declined.
 	if _, err := parseColumnSpec(core.NewList([]core.Value{core.NewList([]core.Value{
-		core.ValueOf(&core.Datum{Parent: core.TList, Data: covOneRowTable(core.NewFloat(1.5))}), core.NewAtom("a"),
+		core.ValueOf(&core.Datum{Parent: core.TList, Data: covOneRowTable(covNoSQL())}), core.NewAtom("a"),
 	})})); err == nil {
-		t.Error("float subquery cell: expected error, got nil")
+		t.Error("subquery cell with no SQL form: expected error, got nil")
 	}
 
 	// Word elements resolve as column names.
@@ -1128,21 +1191,44 @@ func TestQueryScalarAndOrderResiduals(t *testing.T) {
 	}
 }
 
-func TestMaterializeWithColumnsNilCols(t *testing.T) {
-	// Direct callers may pass nil columns: the projection falls back
-	// to SELECT * (the Materialize entry point routes nil elsewhere).
+// TestColumnsSQL: the SQL of a column list — every column for none, else
+// each column's expression, a raw one's or its quoted name, under its
+// alias.
+func TestColumnsSQL(t *testing.T) {
+	for _, c := range []struct {
+		cols []columnSpec
+		want string
+	}{
+		{nil, "*"},
+		{[]columnSpec{}, "*"},
+		{[]columnSpec{{Name: "a"}, {Name: "b", Alias: "c"}}, "`a`, `b` AS `c`"},
+		{[]columnSpec{{Raw: "41+1"}, {Raw: "COUNT(*)", Alias: "n"}}, "41+1, COUNT(*) AS `n`"},
+	} {
+		if got := columnsSQL(c.cols); got != c.want {
+			t.Errorf("columnsSQL(%v) = %q, want %q", c.cols, got, c.want)
+		}
+	}
+}
+
+// A query whose column list is empty, not nil, selects every column, and
+// its rows are typed by the whole record.
+func TestMaterializeWithAnEmptyColumnList(t *testing.T) {
 	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	qb := NewQueryBuilder(r, covTableNameAge().td)
-	out, err := qb.MaterializeWithColumns(nil)
+	qb.Cols = []columnSpec{}
+	out, err := qb.Materialize()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(out.Rows) != 4 || out.Record.Fields.Len() != 2 {
-		t.Errorf("nil-cols materialize = %d rows / %d cols, want 4/2",
+		t.Errorf("an empty column list = %d rows / %d cols, want 4/2",
 			len(out.Rows), out.Record.Fields.Len())
+	}
+	if keys := strings.Join(qb.SourceRecord().Fields.Keys(), ","); keys != "name,age" {
+		t.Errorf("its record = %s, want name,age", keys)
 	}
 }
 
