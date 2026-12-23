@@ -197,3 +197,29 @@ func dryPassOperands(args []core.Value) []core.Value {
 	}
 	return out
 }
+
+// DeepKnownArgs gates a mirror whose validator reads EVERY operand — a
+// required key out of an option bag, each element of a paths list — as
+// boru:tui's and boru:vault's usage mirrors do. All n operands must be
+// statically KNOWN all the way down, and the arity must be the one the
+// word declares (a short slice would index out of range inside the
+// validator).
+//
+// Known, not concrete: core.DeepKnown also admits a bare type node,
+// because `{value: None}` is as decided as `{value: 5}` and the validator
+// declines both at run time. A dynamic operand still closes the gate for
+// the reason DeepConcreteOptionsAt states: it was matched optimistically,
+// so the runtime value may not be the shape being validated.
+func DeepKnownArgs(n int) func([]core.Value) bool {
+	return func(args []core.Value) bool {
+		if len(args) != n {
+			return false
+		}
+		for _, a := range args {
+			if core.IsDynamic(&a) || !core.DeepKnown(a) {
+				return false
+			}
+		}
+		return true
+	}
+}

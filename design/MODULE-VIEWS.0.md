@@ -21,14 +21,14 @@ already has (each claim verified in-tree at design time):
 
 - **A widget system with a closed vocabulary.** A tuikit widget is a plain
   Map with a `w:` kind discriminator; the renderer's kind set is **closed**
-  (`lang/go/tuikit/render.go:58` — nine kinds: text/rows/cols/box/list-view/
+  (`praxis/go/tuikit/render.go:58` — nine kinds: text/rows/cols/box/list-view/
   table/input/viewport/spacer) and `parseWidget` rejects unknown kinds —
   `TUI.0.md` §11.8 treats that rejection as the *reservation mechanism* for
   future kinds. Widgets are stateless data; all interactivity funnels through
   the app's single fold.
 - **A shipped host that takes a module value + a view function.**
   `Tui.run {service: <Service> view: <fn(state)->tree>}`
-  (`lang/go/modules/tui_run.go`) — the service owns the state and folds
+  (`praxis/go/modules/tui/run.go`) — the service owns the state and folds
   events; the view is a pure function to a widget tree. Trees are sendable
   plain data, so the same app runs on a local TTY, over `Tui.serve`/`boru
   attach` json-lines, and in the browser (`wpg/wasm/tuiweb.go` renders frames

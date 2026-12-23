@@ -293,7 +293,7 @@ against `lang/go/policy`):
    sandbox (it is pure math), so unlike `network`/`process` it need not be
    `install:false` there — an explicit call either way.
 4. A `checkCryptoPolicy(r, op)` gate copying `checkVaultPolicy`
-   (`lang/go/modules/vault.go`): `nil` registry → allow; `nil` policy →
+   (`praxis/go/modules/vault/vault.go`): `nil` registry → allow; `nil` policy →
    allow; `!pol.Installed("crypto")` → `[boru/capability_not_installed]`;
    else `pol.Check("crypto", op, args)`.
 

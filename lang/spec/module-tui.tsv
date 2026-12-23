@@ -18,7 +18,7 @@
 # The spec harness registers NO terminal backend (there is no TTY on CI),
 # so `open` pins the first-class no-backend error and every other word
 # pins its wrong-handle rejection; live happy paths run in Go against
-# tuikit.VirtualBackend (lang/go/modules/tui_test.go), exactly how
+# tuikit.VirtualBackend (praxis/go/modules/tui/tui_test.go), exactly how
 # module-net.tsv leaves live sockets to Go.
 #
 # ─────────────────────────────────────────────────────────────────────

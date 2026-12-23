@@ -369,7 +369,6 @@ var (
 	TypeContentOf            = core.TypeContentOf
 	IsCapitalisedName        = core.IsCapitalisedName
 	DeepConcrete             = core.DeepConcrete
-	DeepKnown                = core.DeepKnown
 	IsRecordShape            = core.IsRecordShape
 	IsRecordShapeStrict      = core.IsRecordShapeStrict
 	JoinCarrierStacks        = core.JoinCarrierStacks
@@ -631,7 +630,6 @@ func FnDefCopy(d any) (core.FnDefInfo, bool) { return core.FnDefCopy(d) }
 
 // The occurrence state (core/go/occurrence.go): the identity and the flags,
 // read and written through the holder, never as fields of the value.
-func IDOf(v *core.Value) string         { return core.IDOf(v) }
-func SetQuoted(v *core.Value, on bool)  { core.SetQuoted(v, on) }
-func IsDynamic(v *core.Value) bool      { return core.IsDynamic(v) }
-func SetDynamic(v *core.Value, on bool) { core.SetDynamic(v, on) }
+func IDOf(v *core.Value) string        { return core.IDOf(v) }
+func SetQuoted(v *core.Value, on bool) { core.SetQuoted(v, on) }
+func IsDynamic(v *core.Value) bool     { return core.IsDynamic(v) }

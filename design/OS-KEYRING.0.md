@@ -5,8 +5,21 @@
 > platform keychain **without linking a credential daemon into the
 > language layer**. It is the authoritative spec for
 > [VAULT-TUI-PORT.0](VAULT-TUI-PORT.0.md) §7.3. The seam mirrors
-> `RegisterHostTui` / `RegisterHostVault` exactly; the design is a
+> `tui.RegisterHost` / `vault.RegisterHost` exactly; the design is a
 > deliberate copy of a pattern that already ships.
+>
+> Since praxis slice 11 of [CLI-BASE-LAYER.0.md](CLI-BASE-LAYER.0.md) the
+> two seams it copies live in packages of their own,
+> `praxis/go/modules/tui` and `praxis/go/modules/vault`, and their Go
+> names lost the module's name: `RegisterHostTui` → `tui.RegisterHost`,
+> `TuiSpec` → `tui.Spec`, `RegisterHostVault` → `vault.RegisterHost`,
+> `VaultSpec` → `vault.Spec`, and the slots `capTuiHost` and
+> `capVaultHost` are each package's `CapHost` (the same keys). A keyring
+> seam built now would take the same shape in a package of its own
+> (`keyring.RegisterHost`, `keyring.Spec`, `keyring.CapHost`), and `lang`
+> would add its slot to `native.ModuleInheritedCaps`, as
+> `lang/go/modules/vault_host.go` does the vault's. The sections below
+> keep the names the proposal was written with.
 
 ## 1. Purpose & status
 
@@ -21,9 +34,9 @@ through a capability seam**. `lang/go` stays free of OS-keychain
 dependencies; the host supplies the backend; boru words resolve it at
 dispatch.
 
-This is the third member of a family — `RegisterHostTui`
-(`lang/go/modules/tui.go`), `RegisterHostVault`
-(`lang/go/modules/vault.go`), and now `RegisterHostKeyring`. Building it
+This is the third member of a family — `tui.RegisterHost`
+(`praxis/go/modules/tui/tui.go`), `vault.RegisterHost`
+(`praxis/go/modules/vault/vault.go`), and now `RegisterHostKeyring`. Building it
 means replicating the proven seam, not inventing one.
 
 ## 2. The host seam
@@ -33,8 +46,8 @@ means replicating the proven seam, not inventing one.
 func RegisterHostKeyring(reg *native.Registry, spec KeyringSpec) error
 ```
 
-Semantics copied verbatim from `RegisterHostVault`
-(`lang/go/modules/vault.go`):
+Semantics copied verbatim from `vault.RegisterHost`
+(`praxis/go/modules/vault/vault.go`):
 
 - reject an empty `Name` and a nil handler;
 - store the spec in a **per-registry capability slot** (`capKeyringHost =
@@ -75,7 +88,7 @@ type keyring interface {
 ```
 
 The seam should **mirror these typed methods** rather than the
-`VaultSpec` single-`Do(op, params)` dispatcher, because the contract is
+`vault.Spec` single-`Do(op, params)` dispatcher, because the contract is
 small, closed, and already proven in this exact shape:
 
 ```go
@@ -94,9 +107,10 @@ boundary (§8).
 
 ## 4. Registry capability slot & module inheritance
 
-Exactly as `capVaultHost` (`vault.go`): `capKeyringHost` is a
-per-registry slot, and the seam's `init()` appends it to
-`native.ModuleInheritedCaps` so an **imported module body inherits the
+Exactly as `vault.CapHost` (`praxis/go/modules/vault/vault.go`):
+`capKeyringHost` is a per-registry slot, and an `init()` appends it to
+`native.ModuleInheritedCaps` (`lang/go/modules/vault_host.go` does so for
+the vault's) so an **imported module body inherits the
 backend by pointer** at import time — the vault-in-boru logic runs inside a
 module and must reach the same backend the host registered on the parent.
 This is the mechanism that carries the terminal and vault backends into
@@ -219,7 +233,7 @@ latter for defence in depth.
   no-global alternative documented.
 - **Typed methods vs `Do`-style handler** (§3) — recommended typed
   `Get`/`Set`/`Delete` to match the interface being wrapped; the seam
-  family may prefer `Do(op, params)` for consistency with `VaultSpec`.
+  family may prefer `Do(op, params)` for consistency with `vault.Spec`.
 - **Backend enumeration.** Whether boru can *list* or *select* backends, or
   only use the host's choice — recommended host-only; the seam exposes no
   backend identity beyond `Name`.
@@ -232,7 +246,7 @@ latter for defence in depth.
 - **Seam.** `RegisterHostKeyring` + `KeyringSpec` + `capKeyringHost` +
   `hostKeyringSpec(r)` accessor + the `init()` append to
   `native.ModuleInheritedCaps`, all copied structurally from
-  `lang/go/modules/vault.go`.
+  `praxis/go/modules/vault/vault.go` and `lang/go/modules/vault_host.go`.
 - **Module.** `BuildKeyringModule(parent)` — three trivial-delegation
   wrappers (`get`/`set`/`delete`) with inner-sig **`BarrierPos: -1`**,
   exported into the `Keyring` map; register in the resolver;
@@ -244,8 +258,8 @@ latter for defence in depth.
 - **Host wiring.** `cmd/go` provides the real backend by adapting
   `cmd/go/internal/vault`'s `keyring` interface to `KeyringSpec` and
   calling `RegisterHostKeyring` alongside the existing
-  `RegisterHostVault` / `RegisterHostTui` in the launcher
-  (`registerBoruTuiBackends`).
+  `vault.RegisterHost` / `tui.RegisterHost` in the launcher
+  (`registerBoruTuiBackends`, `cmd/go/internal/vault/borubridge.go`).
 - **Governance gates.** `help.ModuleCatalog` (`catalog_sync`), ADR-003
   export-coverage TSV rows, `check-accuracy` ratchet.
 - **Spec + tests.** A **fake in-memory backend** for CI (get/set/delete

@@ -1,14 +1,16 @@
 package modules
 
 // A module that hands a value to Go code as Go data, where that data is
-// what the module acts on — a sandbox's policy, a model's args, a reply on
-// the wire, a vault option, a TUI frame — converts it with the form that
-// refuses a value nested past core.MaxValueDepth, or one that holds itself
-// (`evaluation_limit`). The lenient form gives one marker in the value's
-// place, and a module that used it acted on the marker: Vm.run-with read a
-// policy that held such a value as an empty policy, which allows every
-// word (NUR535). (A custom grammar's token, node and result are tested
-// where boru:parse lives, pure/format/go/grammar.)
+// what the module acts on — a sandbox's policy, a model's args — converts
+// it with the form that refuses a value nested past core.MaxValueDepth, or
+// one that holds itself (`evaluation_limit`). The lenient form gives one
+// marker in the value's place, and a module that used it acted on the
+// marker: Vm.run-with read a policy that held such a value as an empty
+// policy, which allows every word (NUR535). (A custom grammar's token,
+// node and result are tested where boru:parse lives,
+// pure/format/go/grammar; a body on the wire, a vault option and a TUI
+// frame where boru:net, boru:vault and boru:tui live, in
+// praxis/go/modules/net, vault and tui.)
 
 import (
 	"strings"
@@ -16,7 +18,6 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // depthSelfMap is a flex map that holds itself under "self".
@@ -25,16 +26,6 @@ func depthSelfMap() native.Value {
 	self := native.NewFlexMap(om)
 	om.Set("self", self)
 	return self
-}
-
-// depthAnyNest is the integer 1 inside levels slices: Go data whose
-// integer is levels deep.
-func depthAnyNest(levels int) any {
-	var v any = 1.0
-	for i := 0; i < levels; i++ {
-		v = []any{v}
-	}
-	return v
 }
 
 // isRefusal reports err is the refusal of a value past the bound, as the
@@ -73,31 +64,5 @@ func TestModelNewRefusesArgsPastTheBound(t *testing.T) {
 	err := pcovErr(t, r, `import "boru:model" def a (flex {}) a set 'self' a drop Model.new {src:'x: 1' args:a}`)
 	if !isRefusal(err) {
 		t.Fatalf("Model.new with args that hold themselves: %v, want the refusal", err)
-	}
-}
-
-// A vault option is handed to the backend: one that holds itself is
-// refused before the backend is looked up.
-func TestVaultRefusesAnOptionPastTheBound(t *testing.T) {
-	r := pcovReg(t)
-	err := pcovErr(t, r, `import "boru:vault" Vault.verify {k:1}`)
-	if err == nil || !strings.Contains(err.Error(), "no_backend") {
-		t.Fatalf("Vault.verify with no backend: %v, want no_backend", err)
-	}
-	err = pcovErr(t, r, `import "boru:vault" def a (flex {}) a set 'self' a drop Vault.verify {k:a}`)
-	if !isRefusal(err) {
-		t.Fatalf("Vault.verify with an option that holds itself: %v, want the refusal", err)
-	}
-}
-
-// A view tree that holds itself is refused, by the local paint and by the
-// wire's, before it is laid out or sent.
-func TestTuiPaintsRefuseATreePastTheBound(t *testing.T) {
-	r := mcovReg(t)
-	if err := localPaint(r, "run", tuikit.NewVirtualBackend(20, 4))(depthSelfMap(), 20, 4); !core.IsValueTooDeep(err) {
-		t.Errorf("the local paint of a tree that holds itself: %v, want the refusal", err)
-	}
-	if err := tuiWirePaint(r, nil)(depthSelfMap(), 20, 4); !core.IsValueTooDeep(err) {
-		t.Errorf("the wire's paint of a tree that holds itself: %v, want the refusal", err)
 	}
 }

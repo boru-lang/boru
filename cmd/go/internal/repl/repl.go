@@ -22,16 +22,14 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/chzyer/readline"
-
+	"github.com/boru-lang/boru/cmd/go/internal/termback"
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/modules"
-	"github.com/boru-lang/boru/parser/go"
-
-	"github.com/boru-lang/boru/cmd/go/internal/termback"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
-
+	"github.com/boru-lang/boru/praxis/go/modules/tui"
+	"github.com/chzyer/readline"
 	udk "github.com/voxgig/udk/go"
 )
 
@@ -59,7 +57,7 @@ var newRegistry = func() (*native.Registry, error) {
 	// The real-TTY tuikit backend, so boru:tui words reach the terminal
 	// from the prompt too (a duplicate registration is the only failure
 	// and means the backend is already there).
-	_ = modules.RegisterHostTui(reg, termback.Spec())
+	_ = tui.RegisterHost(reg, termback.Spec())
 	// The terminal probe behind IO.is-tty. The REPL is the one place a real
 	// terminal genuinely exists, so shipping a probe that always answered
 	// false AT THE PROMPT would be the worst possible gap — and

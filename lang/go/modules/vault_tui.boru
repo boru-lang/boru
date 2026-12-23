@@ -14,7 +14,7 @@
 #
 # Launched by `boru vault -i --boru`, which registers the terminal and
 # vault host backends before importing this module (the caps snapshot
-# at import — RegisterHostTui/RegisterHostVault must come first).
+# at import — tui.RegisterHost/vault.RegisterHost must come first).
 #
 # Secret hygiene (§5.2): masked inputs for passphrases and secret
 # values, a revealed value lives only in the detail screen's map and

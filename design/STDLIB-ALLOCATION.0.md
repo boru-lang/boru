@@ -216,7 +216,7 @@ make it non-niche:
   "Graphics" row, which excludes `image/*` on the grounds that boru is not
   a rendering toolkit. `image/color` is not rendering — it is colour-space
   arithmetic, and boru already has a `Coloron` Micron leaf plus a
-  `colorize`/`truecolor` path in `tui_utils.go` that needs sRGB→256-colour
+  `colorize`/`truecolor` path in `praxis/go/modules/tui/utils.go` that needs sRGB→256-colour
   mapping. Recommend narrowing the bucket-B row to `image/*` **except**
   `image/color`. (If `Coloron` maths later wants a home outside a terminal
   module, a small `boru:color` is the fallback — noted, not recommended.)

@@ -117,8 +117,8 @@ func TestFixedIDStability(t *testing.T) {
 		"Ideal/Service":       5008, // service/endpoint — praxis/go/process/service.go
 		"Ideal/Socket":        5009, // connection handle — praxis/go/modules/net/socket.go
 		"Ideal/Listener":      5010, // listening socket — praxis/go/modules/net/socket.go
-		"Ideal/Terminal":      5011, // terminal handle — lang/go/modules/tui.go
-		"Ideal/VaultIdentity": 5012, // vault TLS credential — lang/go/modules/vault_identity.go
+		"Ideal/Terminal":      5011, // terminal handle — praxis/go/modules/tui/tui.go
+		"Ideal/VaultIdentity": 5012, // vault TLS credential — praxis/go/modules/vault/identity.go
 		"Word/__IS":           51,
 		"Word/__XI":           109, // interpolated XML literal skeleton
 		"Type/Disjunct/Enum":  62,

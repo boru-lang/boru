@@ -2,17 +2,18 @@ package modules
 
 // The modules' own recursive walkers of a value count its depth on the
 // kernel's bound (core.ValueWalk): Debug.sizeof and the shape census, the
-// TUI's focus order, the formatter's doc and tree, a tensor's nested lists
-// and its list view, and a vault backend's result (the subjects of the jp
-// / jq / sp / xp queries are tested where boru:minilang lives,
-// pure/query/go/modules; a grammar's declarative maps where boru:parse
-// lives, pure/format/go/grammar; and the check pass's fold test for a pure
-// parser where boru:parselang lives, pure/format/go/modules). Each meets a
-// value nested past core.MaxValueDepth, or one that holds itself, and
-// stops: a word whose answer is the walk refuses it (`evaluation_limit`),
-// and a test that answers a yes or a no answers the careful way. Before
-// the count a value that holds itself ran each walk until the Go stack ran
-// out, which ends the process (NUR535).
+// formatter's doc and tree, and a tensor's nested lists and its list view
+// (the subjects of the jp / jq / sp / xp queries are tested where
+// boru:minilang lives, pure/query/go/modules; a grammar's declarative maps
+// where boru:parse lives, pure/format/go/grammar; the check pass's fold
+// test for a pure parser where boru:parselang lives,
+// pure/format/go/modules; and the TUI's focus order and a vault backend's
+// result where boru:tui and boru:vault live, praxis/go/modules/tui and
+// vault). Each meets a value nested past core.MaxValueDepth, or one that
+// holds itself, and stops: a word whose answer is the walk refuses it
+// (`evaluation_limit`), and a test that answers a yes or a no answers the
+// careful way. Before the count a value that holds itself ran each walk
+// until the Go stack ran out, which ends the process (NUR535).
 
 import (
 	"strings"
@@ -38,13 +39,6 @@ func depthSelfList() native.Value {
 	fd, _ := native.AsFlexList(self)
 	fd.Elems = append(fd.Elems, self)
 	return self
-}
-
-// depthMapOf is the map {k: v}.
-func depthMapOf(k string, v native.Value) native.Value {
-	m := native.NewOrderedMap()
-	m.Set(k, v)
-	return native.NewMap(m)
 }
 
 // refusedOnce asserts err is the refusal of a value past the bound,
@@ -101,43 +95,6 @@ func TestDebugWalksDepth(t *testing.T) {
 	}
 }
 
-// depthWidgetChain is a widget with the id "w" at the end of a chain of
-// levels widgets, each the child of the one above it.
-func depthWidgetChain(levels int) native.Value {
-	v := depthMapOf("id", native.NewString("w"))
-	for i := 0; i < levels; i++ {
-		v = depthMapOf("child", v)
-	}
-	return v
-}
-
-// Tui.focusable reads a widget tree a child at a time: a widget at the end
-// of a chain that ends at the bound is found; one a level deeper, and a
-// widget that is its own child or one of its own children, are refused.
-func TestTuiFocusableDepth(t *testing.T) {
-	r := pcovReg(t)
-	out, err := tuiFocusableHandler([]native.Value{depthWidgetChain(core.MaxValueDepth)}, nil, nil, r)
-	if err != nil || len(out) != 1 || out[0].String() != "['w']" {
-		t.Fatalf("a chain that ends at the bound: %v, %v", out, err)
-	}
-	child := native.NewOrderedMap()
-	selfChild := native.NewFlexMap(child)
-	child.Set("child", selfChild)
-	children := native.NewOrderedMap()
-	selfChildren := native.NewFlexMap(children)
-	children.Set("children", native.NewList([]native.Value{selfChildren}))
-	for name, tree := range map[string]native.Value{
-		"a chain a level past the bound":       depthWidgetChain(core.MaxValueDepth + 1),
-		"a widget that is its own child":       selfChild,
-		"a widget that is one of its children": selfChildren,
-	} {
-		before := core.ValueDepthRefusals()
-		_, err := tuiFocusableHandler([]native.Value{tree}, nil, nil, r)
-		refusedOnce(t, name, err, before)
-	}
-	depthRefused(t, `import "boru:tui" def w (flex {}) w set 'child' w drop Tui.focusable w`)
-}
-
 // Fmt.render refuses a doc that holds itself, and Fmt.tree source nested
 // past the bound, through the whole language. The walks themselves are
 // tested where the module lives (pure/go/modules, TestFmtRenderDepth and
@@ -158,32 +115,6 @@ func TestTensorDepth(t *testing.T) {
 convert List (make MatrixUtil.Tensor {shape: ones data: [5]})`)
 	if !isRefusal(err) || strings.Contains(err.Error(), "convert_error") {
 		t.Fatalf("convert List of a tensor ranked past the bound: %v, want the refusal as it is", err)
-	}
-}
-
-// A vault backend's result is converted a member at a time: a result that
-// ends at the bound is the word's answer; one a level deeper, and a slice
-// or a map that holds itself, are refused, through the word as well.
-func TestVaultResultDepth(t *testing.T) {
-	if _, err := vaultAnyToValue(depthAnyNest(core.MaxValueDepth), "Vault.status"); err != nil {
-		t.Fatalf("a result that ends at the bound: %v", err)
-	}
-	cs := make([]any, 1)
-	cs[0] = cs
-	cm := map[string]any{}
-	cm["self"] = cm
-	for name, v := range map[string]any{
-		"a result a level past the bound": depthAnyNest(core.MaxValueDepth + 1),
-		"a slice that holds itself":       cs,
-		"a map that holds itself":         cm,
-	} {
-		before := core.ValueDepthRefusals()
-		_, err := vaultAnyToValue(v, "Vault.status")
-		refusedOnce(t, name, err, before)
-	}
-	fv := &fakeVault{results: map[string]any{"status": cm}}
-	if _, err := runVaultSteps(t, fv, []string{`import "boru:vault"`, `Vault.status`}); !isRefusal(err) {
-		t.Fatalf("Vault.status with a result that holds itself: %v, want the refusal", err)
 	}
 }
 

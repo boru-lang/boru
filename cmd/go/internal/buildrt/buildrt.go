@@ -23,14 +23,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/modules"
-	"github.com/boru-lang/boru/praxis/go/capabilities"
-	"github.com/boru-lang/boru/praxis/go/policy"
-
 	"github.com/boru-lang/boru/cmd/go/internal/termback"
-
 	"github.com/boru-lang/boru/cmd/go/internal/wire"
+	lang "github.com/boru-lang/boru/lang/go"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/modules/tui"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // langNew is a test seam (design/TEST-SEAMS.10.md); tests swap it to
@@ -44,7 +42,7 @@ var langNew = lang.New
 // pre-import-safe; failure means a backend is already registered on
 // this registry, which is exactly the state we want.
 func registerTerminalBackend(a *lang.Boru) {
-	_ = modules.RegisterHostTui(a.NativeRegistry(), termback.Spec())
+	_ = tui.RegisterHost(a.NativeRegistry(), termback.Spec())
 }
 
 // Eval runs source under Options o with the engine selected by mode, then

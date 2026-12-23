@@ -145,7 +145,14 @@ Language-agnostic content stays at the top of each component:
     So is boru:net — fetch, the sockets, the codecs and TLS, with the slots
     of the client identities and the transports (`praxis/go/modules/net`);
     `modules/net_host.go` offers it with the language's API words `prepare`
-    and `direct` (`native/api_natives.go`).
+    and `direct` (`native/api_natives.go`). So are boru:tui and
+    boru:vault, with the slots of the terminal and the vault a host
+    registers (`praxis/go/modules/tui`, `praxis/go/modules/vault`);
+    `modules/modules.go` offers them, and `modules/tui_host.go` and
+    `modules/vault_host.go` add their slots to those a module body
+    inherits (`native.ModuleInheritedCaps`). `boru:vault-tui`, the vault's
+    app written in boru, stays here (`modules/vault_tui.go`,
+    `vault_tui.boru`): its body runs on the language.
   - `natives.go` and the per-feature files (`prepare.go`, `sqlite.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
@@ -173,8 +180,8 @@ Language-agnostic content stays at the top of each component:
   `SetHostFileOps`, `EffectiveFileOps`, `SetHostPolicy`, `EffectiveClock`,
   `HostEnvOps`, …). `native/` names those in `praxis_shim.go` and keeps
   the slots of the families still here (`native/capabilities.go`: the
-  SQLite store's accessors, the TLS identities and transports); lang
-  re-exports the types a host names in its root package. So are the terminal
+  SQLite store's accessors); lang re-exports the types a host names in
+  its root package. So are the terminal
   toolkit's core that `boru:tui` draws with (`praxis/go/tuikit`), the
   strict stack form and the shrinker that `boru:test` reduces a failing
   property with (`praxis/go/stackform`, `praxis/go/modules/test/shrink`),

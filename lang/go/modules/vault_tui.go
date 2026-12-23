@@ -16,7 +16,7 @@ import (
 // {…}`. The app itself is all boru — this loader is the only Go.
 //
 // The app reaches the terminal and the vault through the host seams
-// (RegisterHostTui / RegisterHostVault). Both capability slots ride
+// (tuimod.RegisterHost / vaultmod.RegisterHost). Both capability slots ride
 // into the sub-registry by pointer below — the same
 // ModuleInheritedCaps contract file modules get from RunModuleBody —
 // so hosts MUST register their backends before the program imports
