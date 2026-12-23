@@ -194,8 +194,10 @@ func fromNameHandler(args []core.Value, _ map[string]core.Value, _ []core.Value,
 }
 
 // fromValueHandler sets the source from a table value already on the
-// stack. args[0] is the source table value (forward); args[1] is the
-// upstream builder (stack).
+// stack. args[0] is the source (forward): a table, or a query, whose
+// answer is the source — the query runs here, so the query `from` is given
+// is read as it stands, with every clause it has; args[1] is the upstream
+// builder (stack).
 func fromValueHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	src, err := toQueryBuilder(r, args[0])
 	if err != nil {
@@ -204,11 +206,17 @@ func fromValueHandler(args []core.Value, _ map[string]core.Value, _ []core.Value
 	if !src.HasSource {
 		return nil, fmt.Errorf("from: value is not a table")
 	}
+	td := src.Source
+	if _, lazy := unwrapQB(args[0]); lazy {
+		if td, err = src.Materialize(); err != nil {
+			return nil, fmt.Errorf("from: %w", err)
+		}
+	}
 	qb, err := toQueryBuilder(r, args[1])
 	if err != nil {
 		return nil, fmt.Errorf("from: %w", err)
 	}
-	qb.Source = src.Source
+	qb.Source = td
 	qb.HasSource = true
 	return []core.Value{wrapQB(qb)}, nil
 }

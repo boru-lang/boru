@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
+	sqlite "github.com/boru-lang/boru/praxis/sqlite/go"
 )
 
 // ---- the query builder ----
@@ -85,7 +86,7 @@ func TestQueryClauseDepth(t *testing.T) {
 
 // A set operation's right-hand side is a query, which may carry set
 // operations of its own: a query whose set operations nest past the bound
-// is refused when it runs, and one at the bound runs.
+// is refused when it runs, before it puts a table in the store.
 func TestQuerySetOpDepth(t *testing.T) {
 	r := testRegistry(t)
 	src := covTableNameAge().td
@@ -104,10 +105,24 @@ func TestQuerySetOpDepth(t *testing.T) {
 		t.Errorf("set operations at the bound: over %v, %d unions", w.Over(), strings.Count(sql, "UNION"))
 	}
 	past := nested(core.MaxValueDepth + 1)
-	if !refusedWith(func() error { _, err := past.materializeAll(); return err }) {
+	var wp valueWalk
+	if sql := past.buildSQL(&wp, "t", "*"); sql != "" || !wp.Over() {
+		t.Errorf("building set operations past the bound: over %v, %d bytes of text; want none, over", wp.Over(), len(sql))
+	}
+	if !refusedWith(func() error { _, err := past.Materialize(); return err }) {
 		t.Error("running set operations past the bound: want the refusal, counted once")
 	}
-	if !refusedWith(func() error { _, err := past.MaterializeWithColumns(nil); return err }) {
+	past.Cols = []columnSpec{{Name: "name"}}
+	if !refusedWith(func() error { _, err := past.Materialize(); return err }) {
 		t.Error("running set operations past the bound with columns: want the refusal, counted once")
+	}
+	// The refusal comes before the store holds a table: it holds none after.
+	store := sqlite.HostStore(r)
+	tmp, err := store.StoreTempTable(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "_tmp_1"; tmp != want {
+		t.Errorf("the first table stored after the refusals is %s, want %s", tmp, want)
 	}
 }
