@@ -41,15 +41,6 @@ func TestSeam6C2DefaultRegistryEngRegistryError(t *testing.T) {
 	}
 }
 
-func TestSeam6C2DefaultRegistrySQLiteError(t *testing.T) {
-	old := newSQLiteStoreFn
-	newSQLiteStoreFn = func() (*SQLiteStore, error) { return nil, errors.New("store boom") }
-	t.Cleanup(func() { newSQLiteStoreFn = old })
-	if _, err := DefaultRegistry(); err == nil || !strings.Contains(err.Error(), "store boom") {
-		t.Fatalf("expected sqlite init error, got %v", err)
-	}
-}
-
 func TestSeam6C2DefaultRegistryProviderAndErr(t *testing.T) {
 	// A provider runs; a bad registration inside it surfaces via r.Err().
 	called := false

@@ -53,7 +53,8 @@
 //
 // The keys of the slots are the Cap constants. [CapSQLite] holds the
 // host's table store: boru:io stores a table it reads there, and the
-// store's accessors are the language layer's. A slot whose value or
+// store and its accessors are praxis/sqlite/go's, so praxis links no
+// SQLite. A slot whose value or
 // accessors belong to a family still in the language layer — the TLS
 // identities and transports — keeps its key there, beside them, and comes
 // here with that family, as boru:log's sinks and boru:io's formats went

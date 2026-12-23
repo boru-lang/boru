@@ -8,6 +8,7 @@ require (
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/boru-lang/boru/praxis/go v0.0.0
+	github.com/boru-lang/boru/praxis/sqlite/go v0.0.0
 	github.com/boru-lang/boru/pure/format/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/boru-lang/boru/pure/query/go v0.0.0
@@ -18,7 +19,6 @@ require (
 	github.com/voxgig/udk/go v0.1.2
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
-	modernc.org/sqlite v1.46.1
 )
 
 require (
@@ -58,6 +58,7 @@ require (
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
+	modernc.org/sqlite v1.46.1 // indirect
 )
 
 replace github.com/boru-lang/boru/basic/go => ../../basic/go
@@ -75,3 +76,5 @@ replace github.com/boru-lang/boru/pure/format/go => ../../pure/format/go
 replace github.com/boru-lang/boru/pure/query/go => ../../pure/query/go
 
 replace github.com/boru-lang/boru/praxis/go => ../../praxis/go
+
+replace github.com/boru-lang/boru/praxis/sqlite/go => ../../praxis/sqlite/go

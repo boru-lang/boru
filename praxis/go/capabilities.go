@@ -26,9 +26,10 @@ const (
 	CapHTTPOps         = "engine.httpops"     // capabilities.HTTPOps (boru:net fetch transport)
 	CapEnv             = "engine.env"         // capabilities.EnvOps (IO.env)
 	CapStreamProbe     = "engine.streamprobe" // capabilities.StreamProbe (IO.is-tty)
-	// CapSQLite holds the host's table store, the SQLite store the
-	// language installs: boru:query's words query it, and a read of a
-	// table (boru:io) stores the table in it, under the file's base name.
+	// CapSQLite holds the host's table store, the SQLite store of
+	// praxis/sqlite/go, which a host installs (lang.New does): boru:query's
+	// words query it, and a read of a table (boru:io) stores the table in
+	// it, under the file's base name.
 	CapSQLite = "engine.sqlite"
 )
 

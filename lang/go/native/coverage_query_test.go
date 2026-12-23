@@ -572,43 +572,6 @@ func TestBaseValueForConstraintCoverage(t *testing.T) {
 }
 
 // ========================
-// Additional SQLite tests: various value type conversions
-// ========================
-
-func TestSQLiteQueryWithNullValues(t *testing.T) {
-	store, err := NewSQLiteStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-
-	fields := NewOrderedMap()
-	fields.Set("name", NewTypeLiteral(TString))
-	fields.Set("score", NewTypeLiteral(TNumber))
-	rec := RecordTypeInfo{Fields: fields}
-
-	row1 := NewOrderedMap()
-	row1.Set("name", NewString("alice"))
-	row1.Set("score", NewInteger(100))
-	row2 := NewOrderedMap()
-	row2.Set("name", NewString("bob"))
-	row2.Set("score", ValueOf(&Datum{Parent: TNone}))
-
-	td := TableData{Record: rec, Rows: []Value{NewMap(row1), NewMap(row2)}}
-
-	if err := store.StoreTable("scores_null", td); err != nil {
-		t.Fatalf("StoreTable error: %v", err)
-	}
-	result, err := store.Query("SELECT * FROM \"scores_null\"", &rec)
-	if err != nil {
-		t.Fatalf("Query error: %v", err)
-	}
-	if len(result.Rows) != 2 {
-		t.Errorf("expected 2 rows, got %d", len(result.Rows))
-	}
-}
-
-// ========================
 // OrderedMap.Delete tests
 // ========================
 

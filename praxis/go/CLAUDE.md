@@ -505,9 +505,9 @@ modules it lists and the registry it disassembles on are the host's.
   family that owns it, as boru:log's sinks, boru:io's formats,
   extensions and buffered standard input, boru:net's TLS identities and
   transports, and the backends of boru:tui and boru:vault have. The
-  SQLite store's key is here, because boru:io stores a table in it, and
-  its accessors stay in `lang` with the store
-  (`lang/go/native/capabilities.go`).
+  table store's key is here, because boru:io stores a table in it; the
+  store and its accessors are `praxis/sqlite/go`'s, so no package here
+  links SQLite, which the tier gate holds (`test/go/tiergate`).
 - `policy/` — the permissions model; `doc.go` is the design in brief and
   `design/PERMISSIONS.10.md` the whole of it. A profile (`profile.go`;
   read by `load.go`) compiles to a `*Compiled` (`resolve.go`), which
@@ -660,8 +660,8 @@ scaffold of the modules written in boru with `boru:cli`, `boru:sift`
 and `boru:vault-tui`, `boru:test`, `boru:vm`, `boru:repl` and
 `boru:debug` are here (`boru:scry` and `boru:report`, which have no
 effect, went to pure's package `modules`): every group §3.6 gives
-praxis. Of the words `lang` keeps, the plan's next items take the SQLite
-store and `boru:query` (`praxis-sqlite`, the module `praxis/sqlite/go`)
-and the SDK words with `boru:model` (`praxis-sdk`, `praxis/sdk/go`).
+praxis. The SQLite table store is a module of its own,
+`praxis/sqlite/go` (`praxis-sqlite`), and `boru:query` goes there next;
+the SDK words with `boru:model` follow (`praxis-sdk`, `praxis/sdk/go`).
 Each slice leaves `lang.New()` as it was — the signature comparison and
 the corpus are main's — and is recorded in the plan.

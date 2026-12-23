@@ -51,7 +51,8 @@ that module:
 - Type checker (the check module: analysis pass, carriers, diagnostics; kernel conventions apply): [check/go/CLAUDE.md](check/go/CLAUDE.md)
 - Base language layer (fundamental words, predefined content types): [basic/go/CLAUDE.md](basic/go/CLAUDE.md)
 - Pure words (the words that compute and change nothing; the purity gate): [pure/go/CLAUDE.md](pure/go/CLAUDE.md)
-- Effects (so far the permissions model, the capability implementations, the terminal toolkit's core, the strict stack form and its shrinker, and the debug server; the words that act on the world follow): [praxis/go/CLAUDE.md](praxis/go/CLAUDE.md)
+- Effects (the permissions model, the capability implementations and the words that act on the world: output, files, processes, the network, the effectful modules): [praxis/go/CLAUDE.md](praxis/go/CLAUDE.md)
+- The SQLite table store (the store a read of a table fills and `boru:query` reads, opened on first use): [praxis/sqlite/go/CLAUDE.md](praxis/sqlite/go/CLAUDE.md)
 - Language layer (native words, modules, registry): [lang/go/CLAUDE.md](lang/go/CLAUDE.md)
 - Knowledge-graph pipeline (schema, ids, resolution, validation): [kg/README.md](kg/README.md)
 

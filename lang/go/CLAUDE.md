@@ -175,11 +175,12 @@ Language-agnostic content stays at the top of each component:
     type answers (`praxis/go/describe`); `native/register.go` installs
     their set (`describe.Install`), and the documentation they render is
     the package `pure/go/help`.
-  - `natives.go` and the per-feature files (`prepare.go`, `sqlite.go`, …) —
+  - `natives.go` and the per-feature files (`prepare.go`, `query.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
     package in May 2026.
-  - `query.go`, `sqlite.go` — feature-specific helpers
+  - `query.go` — the query words' helpers, over the table store
+    (`praxis/sqlite/go`) until they go there themselves
     (`conditional.go` / `forloop.go` / `case_exhaustive.go` moved to
     `basic/go` with the control words). The formats themselves — the
     readers, the writers and the format registry's defaults — are
@@ -196,10 +197,13 @@ Language-agnostic content stays at the top of each component:
   slots a registry holds them in, with the functions a host installs them
   by and a word reaches them through (the package `praxis`:
   `SetHostFileOps`, `EffectiveFileOps`, `SetHostPolicy`, `EffectiveClock`,
-  `HostEnvOps`, …). `native/` names those in `praxis_shim.go` and keeps
-  the slots of the families still here (`native/capabilities.go`: the
-  SQLite store's accessors); lang re-exports the types a host names in
-  its root package. So are the terminal
+  `HostEnvOps`, …). `native/` names those in `praxis_shim.go`; lang
+  re-exports the types a host names in its root package. The table store
+  a read of a table fills and the query words read is `praxis/sqlite/go`'s,
+  with the accessors of its slot (`sqlite.Install`, `HostStore`,
+  `SetHostStore`): `native/setup.go` installs it, it opens its database
+  on first use, and `native/capabilities.go` keeps `HostSQLite`, which
+  forwards to `HostStore` for the query words. So are the terminal
   toolkit's core that `boru:tui` draws with (`praxis/go/tuikit`), the
   strict stack form and the shrinker that `boru:test` reduces a failing
   property with (`praxis/go/stackform`, `praxis/go/modules/test/shrink`),

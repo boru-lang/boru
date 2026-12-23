@@ -42,7 +42,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 ceiling=${COMMIT_GATE_CEILING:-180}
-engine_modules="core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go lang/go"
+engine_modules="core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go lang/go"
 # The smoke corpus: about a tenth of the rows, one file per family that
 # has bitten — callbacks and fn values, code bodies, each/fold, modules,
 # user types, dispatch, generics, control, and the core corpus.
