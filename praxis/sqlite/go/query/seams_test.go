@@ -1,6 +1,7 @@
 package query
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -111,5 +112,17 @@ func TestSeam6C2QueryClauseSubExprErrors(t *testing.T) {
 	out, err := selectColsHandler([]core.Value{cols}, nil, nil, r)
 	if err != nil || len(out) != 1 {
 		t.Fatalf("expected select builder, got %v / %v", out, err)
+	}
+}
+
+// The module is not built when its home cannot be made: Build answers the
+// home's error.
+func TestBuildFailsWithItsHome(t *testing.T) {
+	saved := newHome
+	t.Cleanup(func() { newHome = saved })
+	errHome := errors.New("no home")
+	newHome = func(string, ...core.NativeFunc) (*core.Registry, error) { return nil, errHome }
+	if _, err := Module().Build(testRegistry(t)); !errors.Is(err, errHome) {
+		t.Fatalf("Build with a home that fails = %v, want its error", err)
 	}
 }

@@ -49,9 +49,13 @@ stored. `StoreTempTable` stores a table under a name of the store's
 choosing.
 
 `Query` runs SQL over the stored tables and answers its rows as a table.
-A column reads back by the schema's field of the same name, and a column
-the schema does not name reads back as a String. Which type a field
-gives its column is the known defect below. `HasTable` asks the store's
+A field's column is typed for the type the field declares
+(`FieldType`): an Integer or a Boolean field makes an `INTEGER` column,
+a Float or another Number field a `REAL` one, and any other field a
+`TEXT` one. A column reads back as the schema's field of the same name
+declares, a Boolean as true for a value that is not 0, and a column the
+schema does not name reads back as a String. NULL reads back as `none`.
+`HasTable` asks the store's
 record of what it stored, and `DropTable` removes a table. Every database has the SQL function
 `regexp(pattern, value)`, so a query can say `value REGEXP pattern`.
 
@@ -118,16 +122,6 @@ table.
   run as given. For example, `PRAGMA temp_store_directory`, which SQLite
   deprecates, sets where the temporary files of every connection in the
   process go.
-- **A known defect: a column takes its field type's parent.** A record
-  holds each field's type as a type literal, and the store types the
-  column, and reads it back, by the literal's parent instead of the type
-  it names. An Integer field makes a `REAL` column and reads back as a
-  Float (`31.0`). A Number or a Boolean field makes a `TEXT` column and
-  reads back as a String (`true`). Only Float and String fields come back
-  as they went in. `boru:query`'s words are written against this: a count
-  reads back as a Float, and a Boolean in a condition is written as the
-  text `'true'`. So the store keeps it until those words move here, and
-  the fix comes with them.
 - **In a browser.** Under `GOOS=js` the store drives
   [sql.js](https://sql.js.org) instead. The page loads it, as
   `window.__sqlJS`, before the program starts; without it, `Install`

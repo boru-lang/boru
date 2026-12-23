@@ -180,15 +180,27 @@ func TestBuildWhereClauseSubgroup(t *testing.T) {
 	}
 }
 
+// A Boolean in a condition, and the words true and false a clause list
+// holds unevaluated, are the 1 and 0 the store keeps a Boolean as.
 func TestBuildWhereClauseValueBoolNone(t *testing.T) {
-	// Test boolean and none in WHERE value
-	cond := core.NewList([]core.Value{core.NewAtom("active"), core.NewAtom("eq"), core.NewBoolean(true)})
-	clause, err := buildWhereClause(cond, "where")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(clause, "'true'") {
-		t.Errorf("expected 'true', got %q", clause)
+	for _, c := range []struct {
+		val  core.Value
+		want string
+	}{
+		{core.NewBoolean(true), "`active` = 1"},
+		{core.NewBoolean(false), "`active` = 0"},
+		{core.NewWord("true"), "`active` = 1"},
+		{core.NewWord("false"), "`active` = 0"},
+		{core.NewWord("yes"), "`active` = 'yes'"},
+	} {
+		cond := core.NewList([]core.Value{core.NewAtom("active"), core.NewAtom("eq"), c.val})
+		clause, err := buildWhereClause(cond, "where")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if clause != c.want {
+			t.Errorf("%s: got %q, want %q", core.CanonValue(c.val), clause, c.want)
+		}
 	}
 }
 

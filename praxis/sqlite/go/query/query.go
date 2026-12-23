@@ -336,28 +336,12 @@ func (qb *QueryBuilder) MaterializeWithColumns(cols []columnSpec) (core.TableDat
 		colSQL = strings.Join(parts, ", ")
 	}
 
-	// Build schema hint for the result columns.
+	// The record each result column reads back by.
 	merged := qb.mergedSchema()
 	resultSchema := &merged
 	if cols != nil {
-		resultFields := core.NewOrderedMap()
-		for _, c := range cols {
-			outputName := c.Name
-			if c.Alias != "" {
-				outputName = c.Alias
-			}
-			if c.Raw != "" && c.Alias != "" {
-				outputName = c.Alias
-			}
-			if c.ResultType != nil {
-				resultFields.Set(outputName, core.NewTypeLiteral(c.ResultType))
-			} else if fieldVal, ok := merged.Fields.Get(c.Name); ok {
-				resultFields.Set(outputName, fieldVal)
-			} else {
-				resultFields.Set(outputName, core.NewTypeLiteral(core.TString))
-			}
-		}
-		resultSchema = &core.RecordTypeInfo{Fields: resultFields}
+		projected := projectedRecord(cols, merged)
+		resultSchema = &projected
 	}
 
 	var w valueWalk
@@ -466,21 +450,70 @@ func (qb QueryBuilder) SourceRecord() core.RecordTypeInfo {
 	if local.Cols == nil {
 		return merged
 	}
+	return projectedRecord(local.Cols, merged)
+}
+
+// projectedRecord answers the record of a query's answer when it
+// selects cols: each column under its output name, its alias or else
+// the name it selects, with the field it reads back by (resultField).
+// merged is the schema of the query's tables. A query's rows and the
+// record SourceRecord answers without running it are typed alike.
+func projectedRecord(cols []columnSpec, merged core.RecordTypeInfo) core.RecordTypeInfo {
 	fields := core.NewOrderedMap()
-	for _, c := range local.Cols {
+	for _, c := range cols {
 		name := c.Name
 		if c.Alias != "" {
 			name = c.Alias
 		}
-		if c.ResultType != nil {
-			fields.Set(name, core.NewTypeLiteral(c.ResultType))
-		} else if v, ok := merged.Fields.Get(c.Name); ok {
-			fields.Set(name, v)
-		} else {
-			fields.Set(name, core.NewTypeLiteral(core.TString))
-		}
+		fields.Set(name, resultField(c, merged))
 	}
 	return core.RecordTypeInfo{Fields: fields}
+}
+
+// resultField answers the field the answer's record gives column c: the
+// type c's spec fixes (a cast's), an aggregate's (aggregateField), or
+// else the field of the column c names (mergedField).
+func resultField(c columnSpec, merged core.RecordTypeInfo) core.Value {
+	switch {
+	case c.ResultType != nil:
+		return core.NewTypeLiteral(c.ResultType)
+	case c.Agg != "":
+		return aggregateField(c.Agg, c.Source, merged)
+	}
+	return mergedField(c.Name, merged)
+}
+
+// mergedField answers the field merged gives the column name; a column
+// merged does not name reads back as a String.
+func mergedField(name string, merged core.RecordTypeInfo) core.Value {
+	if v, ok := merged.Fields.Get(name); ok {
+		return v
+	}
+	return core.NewTypeLiteral(core.TString)
+}
+
+// aggregateField answers the field an aggregate's answer reads back by,
+// the type SQLite answers it in: count an Integer and avg a Float; sum
+// an Integer over a column of Integers, or of Booleans, which the store
+// keeps as 1 and 0, and a Float over any other; min and max a value of
+// their column's own field. The column's type is read as the store reads
+// it (sqlite.FieldType). Over no rows, every aggregate but count answers
+// NULL, which reads back as none.
+func aggregateField(fn, col string, merged core.RecordTypeInfo) core.Value {
+	switch fn {
+	case "count":
+		return core.NewTypeLiteral(core.TInteger)
+	case "avg":
+		return core.NewTypeLiteral(core.TFloat)
+	case "sum":
+		t := sqlite.FieldType(mergedField(col, merged))
+		if t.ConformsTo(core.TInteger) || t.ConformsTo(core.TBoolean) {
+			return core.NewTypeLiteral(core.TInteger)
+		}
+		return core.NewTypeLiteral(core.TFloat)
+	default: // min, max
+		return mergedField(col, merged)
+	}
 }
 
 // resolveParenSubExprs walks a clause list and evaluates any
@@ -598,7 +631,9 @@ type columnSpec struct {
 	Name       string     // column name (empty if Raw is set)
 	Alias      string     // empty means no alias
 	Raw        string     // raw SQL expression (for aggregates, cast, etc.)
-	ResultType *core.Type // expected result type (zero value means inherit from source)
+	ResultType *core.Type // the type the column reads back as, when the spec fixes it (a cast's)
+	Agg        string     // an aggregate's function, whose type is read from Source's field (aggregateField)
+	Source     string     // the column an aggregate reads
 }
 
 // parseColumnSpec parses the column list from a select word.
@@ -736,9 +771,10 @@ func parseAggregateSpec(fnName string, remaining []core.Value) (columnSpec, erro
 	}
 
 	return columnSpec{
-		Raw:        raw,
-		Alias:      alias,
-		ResultType: core.TInteger,
+		Raw:    raw,
+		Alias:  alias,
+		Agg:    fnName,
+		Source: col,
 	}, nil
 }
 
@@ -753,7 +789,7 @@ func parseCastSpec(elems []core.Value) (columnSpec, error) {
 		return columnSpec{}, fmt.Errorf("cast: column and type must be atoms or strings")
 	}
 
-	sqlType, ok := boruTypenameToSQLType(typeName)
+	sqlType, resultType, ok := castType(typeName)
 	if !ok {
 		return columnSpec{}, fmt.Errorf("cast: unknown type %q (want integer, float, string or boolean)", typeName)
 	}
@@ -767,40 +803,28 @@ func parseCastSpec(elems []core.Value) (columnSpec, error) {
 	return columnSpec{
 		Raw:        raw,
 		Alias:      alias,
-		ResultType: sqlTypeToBoruType(sqlType),
+		ResultType: resultType,
 	}, nil
 }
 
-// boruTypenameToSQLType maps a boru type name to the SQL type a cast
-// names, and reports false for a name it does not know. The answer is
-// always one of these few, never the name: the name is the program's,
-// and the SQL runs as written (NUR564).
-func boruTypenameToSQLType(name string) (string, bool) {
+// castType maps a cast's type name to the SQL type the cast names and
+// the type its answer reads back as, and reports false for a name it
+// does not know. The SQL type is always one of these few, never the
+// name: the name is the program's, and the SQL runs as written
+// (NUR564). A cast to boolean is SQLite's cast to INTEGER, read back as
+// true for a value that is not 0, so the text 'true' casts to false.
+func castType(name string) (string, *core.Type, bool) {
 	switch strings.ToLower(name) {
 	case "integer", "int":
-		return "INTEGER", true
+		return "INTEGER", core.TInteger, true
 	case "real", "float", "number", "decimal":
-		return "REAL", true
+		return "REAL", core.TFloat, true
 	case "text", "string":
-		return "TEXT", true
+		return "TEXT", core.TString, true
 	case "boolean", "bool":
-		return "INTEGER", true // SQLite stores booleans as integers
+		return "INTEGER", core.TBoolean, true // SQLite stores booleans as integers
 	default:
-		return "", false
-	}
-}
-
-// sqlTypeToBoruType maps a SQL type string back to a boru *Type.
-func sqlTypeToBoruType(sqlType string) *core.Type {
-	switch sqlType {
-	case "INTEGER":
-		return core.TInteger
-	case "REAL":
-		return core.TFloat
-	case "TEXT":
-		return core.TString
-	default:
-		return core.TString
+		return "", nil, false
 	}
 }
 
@@ -1270,7 +1294,10 @@ func resolveScalarValue(v core.Value) (core.Value, error) {
 	return v, nil
 }
 
-// valueToSQL converts a Value to a SQL literal string.
+// valueToSQL converts a Value to a SQL literal string. A Boolean, and
+// the words true and false, are the 1 or 0 the store keeps a Boolean as;
+// to match the text 'true' in a column of Strings, a condition names the
+// String 'true'.
 func valueToSQL(v core.Value) (string, error) {
 	switch {
 	case v.Parent().ConformsTo(core.TString):
@@ -1280,11 +1307,12 @@ func valueToSQL(v core.Value) (string, error) {
 		_as24, _ := core.AsInteger(v)
 		return fmt.Sprintf("%d", _as24), nil
 	case v.Parent().ConformsTo(core.TBoolean):
+		// The store keeps a Boolean as 1 or 0 (sqlite.FieldType).
 		_as25, _ := core.AsBoolean(v)
 		if _as25 {
-			return "'true'", nil
+			return "1", nil
 		}
-		return "'false'", nil
+		return "0", nil
 	case v.Parent().Equal(core.TAtom):
 		_as26, _ := core.AsAtom(v)
 		return "'" + strings.ReplaceAll(_as26, "'", "''") + "'", nil
@@ -1292,6 +1320,15 @@ func valueToSQL(v core.Value) (string, error) {
 		return "NULL", nil
 	case v.Parent().Equal(core.TWord):
 		_as27, _ := core.AsWord(&v)
+		// A clause list is not evaluated, so a program's true and false
+		// reach here as words. They are the Booleans; any other word is
+		// the text of its name.
+		switch _as27.Name {
+		case "true":
+			return "1", nil
+		case "false":
+			return "0", nil
+		}
 		return "'" + strings.ReplaceAll(_as27.Name, "'", "''") + "'", nil
 	default:
 		return "", fmt.Errorf("unsupported value type in condition: %s", v.Parent())

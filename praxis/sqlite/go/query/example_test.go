@@ -60,5 +60,5 @@ func ExampleModule() {
 		return
 	}
 	fmt.Println(core.Canon(out))
-	// Output: [{name:'Cy' age:40.0} {name:'Ann' age:31.0}]
+	// Output: [{name:'Cy' age:40} {name:'Ann' age:31}]
 }

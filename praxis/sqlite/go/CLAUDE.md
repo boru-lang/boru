@@ -83,18 +83,22 @@ builds (`native/setup.go` calls `sqlite.Install`) and offers
 - **Functions are registered at init.** `regexp` is registered for the
   whole process before any database opens: registering one later would
   race with a database another goroutine is opening.
-- **The parent, not the type — a known defect, kept on purpose.** A
+- **A field's type is the type it names, read with `FieldType`.** A
   record holds each field's type as a type literal (`core.NewTypeLiteral`,
-  a copy of the type's node), and `StoreTable` and `Query` read
-  `fieldVal.Parent()`, the node's parent: an Integer field makes a `REAL`
-  column and reads back as a Float, a Number or Boolean field a `TEXT`
-  one that reads back as a String. The type it names is
-  `core.TypeNodeOf(fieldVal)`. lang's store always did this, and
-  `boru:query`'s words are written against it: a count, declared
-  Integer, answers a Float, and a Boolean in a condition is written as
-  the text `'true'`. Fixing the store alone changes what those words
-  answer, so the fix comes with their move here, their spec rows with
-  it. Do not fix one site alone: both builds have the same three.
+  a copy of the type's node). The type it names is
+  `core.TypeNodeOf(fieldVal)`, not `fieldVal.Parent()`, the node's
+  parent: Integer's parent is Number. `FieldType` reads it, and
+  `StoreTable`, `Query` (both builds) and `boru:query`'s aggregate types
+  all go through it. Until `praxis-sqlite`'s part 2 the store read the
+  parent: an Integer field made a `REAL` column that read back Floats,
+  and a Boolean field a `TEXT` column of `'true'` and `'false'`
+  (`TestAFieldIsTypedForTheTypeItDeclares`).
+- **A Boolean is stored as 1 or 0.** A Boolean field makes an `INTEGER`
+  column, and `boru:query` writes a Boolean in a condition as `1` or
+  `0`, so the two agree. Change one and change the other.
+- **NULL is `none`.** A NULL cell reads back as `core.NewNone()`, the
+  value `none`, which prints and reads back as `none`. A bare
+  `core.NewValueRaw(core.TNone, nil)` has no canon spelling.
 - **The SQL is the caller's.** `Query` runs what it is given, every
   statement of it. The query words build their SQL from quoted names,
   quoted literals, formatted numbers and keywords from fixed lists, and

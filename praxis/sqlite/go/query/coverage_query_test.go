@@ -167,26 +167,34 @@ func TestNameFromValueOther(t *testing.T) {
 }
 
 // ========================
-// boruTypenameToSQLType / sqlTypeToBoruType tests
+// castType tests
 // ========================
 
-func TestBoruTypenameToSQLType(t *testing.T) {
-	tests := map[string]string{
-		"Integer": "INTEGER", "int": "INTEGER",
-		"real": "REAL", "float": "REAL", "Number": "REAL",
-		"text": "TEXT", "String": "TEXT",
-		"Boolean": "INTEGER", "bool": "INTEGER",
+// A cast's type name maps to the SQL type the cast names and the type its
+// answer reads back as: a cast to boolean is a cast to INTEGER read back
+// as a Boolean.
+func TestCastType(t *testing.T) {
+	tests := map[string]struct {
+		sql    string
+		result *core.Type
+	}{
+		"Integer": {"INTEGER", core.TInteger}, "int": {"INTEGER", core.TInteger},
+		"real": {"REAL", core.TFloat}, "float": {"REAL", core.TFloat},
+		"Number": {"REAL", core.TFloat}, "decimal": {"REAL", core.TFloat},
+		"text": {"TEXT", core.TString}, "String": {"TEXT", core.TString},
+		"Boolean": {"INTEGER", core.TBoolean}, "bool": {"INTEGER", core.TBoolean},
 	}
-	for input, expected := range tests {
-		if got, ok := boruTypenameToSQLType(input); !ok || got != expected {
-			t.Errorf("boruTypenameToSQLType(%q) = %q, %v, want %q, true", input, got, ok, expected)
+	for input, want := range tests {
+		got, result, ok := castType(input)
+		if !ok || got != want.sql || !result.Equal(want.result) {
+			t.Errorf("castType(%q) = %q, %v, %v, want %q, %v, true", input, got, result, ok, want.sql, want.result)
 		}
 	}
 	// Any other name is refused, never passed on: it is the program's text,
 	// and the SQL runs as written (NUR564).
 	for _, input := range []string{"blob", "numeric", "varchar(10)", "", "text) as a from t; attach database 'x.db' as p; select (1"} {
-		if got, ok := boruTypenameToSQLType(input); ok || got != "" {
-			t.Errorf("boruTypenameToSQLType(%q) = %q, %v, want \"\", false", input, got, ok)
+		if got, result, ok := castType(input); ok || got != "" || result != nil {
+			t.Errorf("castType(%q) = %q, %v, %v, want \"\", nil, false", input, got, result, ok)
 		}
 	}
 }
@@ -201,21 +209,6 @@ func TestParseColumnSpecCastUnknownType(t *testing.T) {
 	}
 	if specs != nil {
 		t.Errorf("want no specs with the refusal, got %v", specs)
-	}
-}
-
-func TestSqlTypeToBoruType(t *testing.T) {
-	if got := sqlTypeToBoruType("INTEGER"); !got.Equal(core.TInteger) {
-		t.Errorf("expected TInteger, got %v", got)
-	}
-	if got := sqlTypeToBoruType("REAL"); !got.Equal(core.TFloat) {
-		t.Errorf("expected TFloat, got %v", got)
-	}
-	if got := sqlTypeToBoruType("TEXT"); !got.Equal(core.TString) {
-		t.Errorf("expected TString, got %v", got)
-	}
-	if got := sqlTypeToBoruType("UNKNOWN"); !got.Equal(core.TString) {
-		t.Errorf("expected TString (default), got %v", got)
 	}
 }
 
@@ -248,8 +241,8 @@ func TestValueToSQLBool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "'true'" {
-		t.Errorf("expected \"'true'\", got %q", got)
+	if got != "1" {
+		t.Errorf("expected \"1\", got %q", got)
 	}
 }
 

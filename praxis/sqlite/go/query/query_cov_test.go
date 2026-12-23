@@ -318,11 +318,11 @@ func TestMaterializeWithColumnsEndToEnd(t *testing.T) {
 	if len(out.Rows) != 1 {
 		t.Fatalf("grouped rows = %d, want 1 (only age 20 repeats)", len(out.Rows))
 	}
-	// Aggregate cells come back through the Number column mapping.
+	// A count reads back as the Integer SQLite answers.
 	m, _ := core.AsMap(out.Rows[0])
 	cnt, _ := m.Get("cnt")
-	if f, _ := core.AsFloat(cnt); f != 2 {
-		t.Errorf("cnt = %v, want 2", cnt)
+	if n, err := core.AsInteger(cnt); err != nil || n != 2 {
+		t.Errorf("cnt = %v (%v), want the Integer 2", cnt, err)
 	}
 }
 
@@ -1093,10 +1093,10 @@ func TestQueryScalarAndOrderResiduals(t *testing.T) {
 		t.Errorf("missing scalar column = (%v,%v), want None", v, err)
 	}
 
-	// A false boolean has a SQL form.
+	// A false boolean has a SQL form: the 0 the store keeps it as.
 	got, err := valueToSQL(core.NewBoolean(false))
-	if err != nil || got != "'false'" {
-		t.Errorf("false = (%q,%v), want 'false'", got, err)
+	if err != nil || got != "0" {
+		t.Errorf("false = (%q,%v), want 0", got, err)
 	}
 
 	// A bare non-list IN value with no SQL form is rejected.

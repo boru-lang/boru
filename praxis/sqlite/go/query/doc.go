@@ -21,6 +21,21 @@
 // query's answer is an error value, query(error:…), when its rows are
 // read.
 //
+// A query answers each column in the type its table declares, read as
+// the store reads it (sqlite.FieldType). An aggregate answers in the type
+// SQLite answers it in: [count x] an Integer, [avg x] a Float, [sum x] an
+// Integer over a column of Integers or Booleans and a Float over any
+// other, and [min x] and [max x] a value of x's type; over no rows every
+// aggregate but count answers none. A cast answers the type it names:
+// [cast x boolean] is SQLite's cast to INTEGER, read back as true for a
+// value that is not 0, so the text 'true' casts to false. NULL reads back
+// as none.
+//
+// A Boolean in a condition, and the words true and false a clause list
+// holds, are the 1 and 0 the store keeps a Boolean as. Against a column of
+// Strings, which a decoded CSV file gives, true is the text '1'; to match
+// the text 'true', a condition names the String 'true'.
+//
 // The SQL a query runs is built from names it quotes (sqlite.QuoteIdent),
 // literals it quotes, numbers it formats and keywords from fixed lists: a
 // program's text never goes into it as written (NUR564).
