@@ -6,10 +6,11 @@ import (
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// Wave-6 coverage for capabilities.go: the policy-uninstall arms of
-// SetHostFormats / SetHostExtensions. The accessors that moved to praxis
-// are tested there (praxis/go/capabilities_test.go), and the log sinks'
-// with boru:log (praxis/go/modules/log).
+// The policy-uninstall arms of SetHostFormats / SetHostExtensions, the
+// slots of boru:io (praxis/go/modules/io) that io_shim.go re-exports, on
+// a registry the language builds. The accessors that moved to praxis are
+// tested there (praxis/go/capabilities_test.go), and the log sinks' with
+// boru:log (praxis/go/modules/log).
 
 // formatsOffPolicy compiles a policy whose formats scope is
 // structurally uninstalled (install: false).

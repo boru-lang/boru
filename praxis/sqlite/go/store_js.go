@@ -108,20 +108,20 @@ func (s *Store) StoreTable(name string, td core.TableData) error {
 		return err
 	}
 
-	db.Call("run", fmt.Sprintf("DROP TABLE IF EXISTS %s", quoteIdent(name)))
+	db.Call("run", fmt.Sprintf("DROP TABLE IF EXISTS %s", QuoteIdent(name)))
 
 	colDefs := make([]string, len(columns))
 	colTypes := make([]*core.Type, len(columns))
 	for i, col := range columns {
 		fieldVal, _ := td.Record.Fields.Get(col)
 		colTypes[i] = fieldVal.Parent()
-		colDefs[i] = quoteIdent(col) + " " + columnType(fieldVal.Parent())
+		colDefs[i] = QuoteIdent(col) + " " + columnType(fieldVal.Parent())
 	}
-	db.Call("run", fmt.Sprintf("CREATE TABLE %s (%s)", quoteIdent(name), strings.Join(colDefs, ", ")))
+	db.Call("run", fmt.Sprintf("CREATE TABLE %s (%s)", QuoteIdent(name), strings.Join(colDefs, ", ")))
 
 	if len(td.Rows) > 0 {
 		insertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-			quoteIdent(name), joinQuoted(columns), placeholders(len(columns)))
+			QuoteIdent(name), joinQuoted(columns), placeholders(len(columns)))
 		for _, row := range td.Rows {
 			m, err := core.AsMutableMap(row)
 			if err != nil {
@@ -234,7 +234,7 @@ func (s *Store) DropTable(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.db.IsUndefined() {
-		s.db.Call("run", fmt.Sprintf("DROP TABLE IF EXISTS %s", quoteIdent(name)))
+		s.db.Call("run", fmt.Sprintf("DROP TABLE IF EXISTS %s", QuoteIdent(name)))
 	}
 	delete(s.tables, name)
 }

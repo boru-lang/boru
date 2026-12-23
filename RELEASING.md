@@ -20,7 +20,7 @@ This repo is a **multi-module** monorepo. Eleven modules are published:
 | formats | `github.com/boru-lang/boru/pure/format/go` | core/go, parser/go, pure/go |
 | query languages | `github.com/boru-lang/boru/pure/query/go` | core/go, check/go, pure/go (parser/go for its tests) |
 | effects | `github.com/boru-lang/boru/praxis/go` | core/go, parser/go, pure/go (basic/go for its tests) |
-| SQLite table store | `github.com/boru-lang/boru/praxis/sqlite/go` | core/go, praxis/go |
+| SQLite table store | `github.com/boru-lang/boru/praxis/sqlite/go` | core/go, pure/go, praxis/go (basic/go and parser/go for its tests) |
 | language | `github.com/boru-lang/boru/lang/go` | core/go, check/go, parser/go, basic/go, pure/go, pure/format/go, pure/query/go, praxis/go, praxis/sqlite/go |
 | CLI | `github.com/boru-lang/boru/cmd/go` | lang/go (and the pieces below it) |
 

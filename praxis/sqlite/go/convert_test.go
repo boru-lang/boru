@@ -32,8 +32,8 @@ func TestColumnType(t *testing.T) {
 // A name is quoted with backticks, a backtick in it doubled, so a name is
 // always an identifier, never a string literal.
 func TestQuoteIdent(t *testing.T) {
-	if got := quoteIdent("a`b"); got != "`a``b`" {
-		t.Errorf("quoteIdent(a`b) = %s", got)
+	if got := QuoteIdent("a`b"); got != "`a``b`" {
+		t.Errorf("QuoteIdent(a`b) = %s", got)
 	}
 	if got := joinQuoted([]string{"x", "y z"}); got != "`x`, `y z`" {
 		t.Errorf("joinQuoted = %s", got)

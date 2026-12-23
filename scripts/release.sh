@@ -258,13 +258,13 @@ run "git commit -m 'praxis/go: v$PRAXISV (core/go v$COREV, parser/go v$PARSERV)'
 run "git tag praxis/go/v$PRAXISV"
 run "git push origin praxis/go/v$PRAXISV"
 
-# ---- praxis/sqlite/go (requires core/go and praxis/go, and parser/go
-# through praxis) ----
+# ---- praxis/sqlite/go (requires core/go, pure/go and praxis/go, with
+# check/go through pure/go; basic/go and parser/go for its tests) ----
 echo "==> praxis/sqlite/go v$SQLITEV"
-edit_module "cd praxis/sqlite/go: drop sibling replaces, pin core@v$COREV parser@v$PARSERV praxis@v$PRAXISV, go mod tidy" sqlite_pin
+edit_module "cd praxis/sqlite/go: drop sibling replaces, pin core@v$COREV check@v$CHECKV parser@v$PARSERV basic@v$BASICV pure@v$PUREV praxis@v$PRAXISV, go mod tidy" sqlite_pin
 [ "$DRY_RUN" = 1 ] || assert_publishable praxis/sqlite/go
 run "git add praxis/sqlite/go/go.mod praxis/sqlite/go/go.sum"
-run "git commit -m 'praxis/sqlite/go: v$SQLITEV (core/go v$COREV, parser/go v$PARSERV, praxis/go v$PRAXISV)'"
+run "git commit -m 'praxis/sqlite/go: v$SQLITEV (core/go v$COREV, pure/go v$PUREV, praxis/go v$PRAXISV)'"
 run "git tag praxis/sqlite/go/v$SQLITEV"
 run "git push origin praxis/sqlite/go/v$SQLITEV"
 

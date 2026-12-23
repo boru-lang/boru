@@ -14,7 +14,7 @@ import (
 // query DSL lives exclusively in the boru:query module sub-registry:
 // its words are NOT in the global registry, so unqualified use is an
 // undefined_word error, never a silent partial query. (The module
-// surface itself is covered in lang/go/modules/query_test.go.)
+// itself is tested in praxis/sqlite/go/query/module_test.go.)
 func TestQueryWordsModuleOnly(t *testing.T) {
 	r, err := DefaultRegistry()
 	if err != nil {

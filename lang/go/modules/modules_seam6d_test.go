@@ -84,9 +84,9 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 // TestSeam6DInstallExportsRegistryInitError drives the Build-failure
 // propagation arm of every Install*Exports test-setup helper whose module
 // builds on lang's registry seam. The modules from pure (math, array,
-// matrix) and praxis (rand, time-util, log, io, net, debug) build on
-// pure.ModuleHome, which the seam does not reach; rand's, log's, io's and
-// net's own tests make their homes fail. (Debug.disasm builds a registry
+// matrix), praxis (rand, time-util, log, io, net, debug) and the SQLite
+// store (query) build on pure.ModuleHome, which the seam does not reach;
+// rand's, log's, io's, net's and query's own tests make their homes fail. (Debug.disasm builds a registry
 // on the seam at each call, not at install: debug_host_test.go.)
 func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 	r, err := native.DefaultRegistry()
@@ -95,8 +95,7 @@ func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 	}
 	seam6dFailRegistryAfter(t, 0)
 	installers := map[string]func(*native.Registry) error{
-		"test":  InstallTestExports,
-		"query": InstallQueryExports,
+		"test": InstallTestExports,
 	}
 	for name, install := range installers {
 		if ierr := install(r); ierr == nil {
@@ -119,6 +118,7 @@ func TestSeam6DInstallExportsHappyPaths(t *testing.T) {
 		"Net":   InstallNetExports,
 		"Rand":  InstallRandExports,
 		"Debug": InstallDebugExports,
+		"Query": InstallQueryExports,
 	} {
 		if ierr := install(r); ierr != nil {
 			t.Fatalf("install %s: %v", ns, ierr)

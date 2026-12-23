@@ -1,8 +1,11 @@
-package native
+package query
 
 import (
 	"fmt"
 	"strings"
+
+	core "github.com/boru-lang/boru/core/go"
+	sqlite "github.com/boru-lang/boru/praxis/sqlite/go"
 )
 
 // JoinClause represents a single JOIN in a query.
@@ -25,24 +28,24 @@ type SetOp struct {
 // (where, order, limit), the QueryBuilder collects all clauses and
 // executes a single combined query when materialized.
 type QueryBuilder struct {
-	Source    TableData    // the source table data (valid only when HasSource)
-	HasSource bool         // true once `from` has set the source table
-	Cols      []columnSpec // projected columns (nil = SELECT *)
-	Registry  *Registry    // needed for SQLite access during materialization
-	Where     string       // WHERE condition (without keyword)
-	OrderBy   string       // ORDER BY clause (without keyword)
-	Limit     int          // -1 = no limit
-	Offset    int          // -1 = no offset
-	Distinct  bool         // true for SELECT DISTINCT
-	GroupBy   string       // GROUP BY clause (without keyword)
-	Having    string       // HAVING clause (without keyword)
+	Source    core.TableData // the source table data (valid only when HasSource)
+	HasSource bool           // true once `from` has set the source table
+	Cols      []columnSpec   // projected columns (nil = SELECT *)
+	Registry  *core.Registry // needed for SQLite access during materialization
+	Where     string         // WHERE condition (without keyword)
+	OrderBy   string         // ORDER BY clause (without keyword)
+	Limit     int            // -1 = no limit
+	Offset    int            // -1 = no offset
+	Distinct  bool           // true for SELECT DISTINCT
+	GroupBy   string         // GROUP BY clause (without keyword)
+	Having    string         // HAVING clause (without keyword)
 	Joins     []JoinClause
 	Alias     string // table alias for the FROM source
 	SetOps    []SetOp
 }
 
 // NewQueryBuilder creates a QueryBuilder from a table data source.
-func NewQueryBuilder(r *Registry, td TableData) QueryBuilder {
+func NewQueryBuilder(r *core.Registry, td core.TableData) QueryBuilder {
 	return QueryBuilder{
 		Source:    td,
 		HasSource: true,
@@ -55,7 +58,7 @@ func NewQueryBuilder(r *Registry, td TableData) QueryBuilder {
 // newSelectBuilder seeds a sourceless QueryBuilder from a `select`
 // projection. `from` fills in the source later; materialization errors
 // if it never does. cols == nil means SELECT *.
-func newSelectBuilder(r *Registry, cols []columnSpec) QueryBuilder {
+func newSelectBuilder(r *core.Registry, cols []columnSpec) QueryBuilder {
 	return QueryBuilder{
 		Cols:     cols,
 		Registry: r,
@@ -67,7 +70,7 @@ func newSelectBuilder(r *Registry, cols []columnSpec) QueryBuilder {
 // buildSQL constructs the full SQL query string. A set operation's
 // right-hand side is a query of its own, which may carry set operations in
 // turn, and a program can nest them as deep as it runs (`def q (t union
-// q)` in a loop): the walk down them counts its depth (value_depth.go) and
+// q)` in a loop): the walk down them counts its depth (walk.go) and
 // stops whole at the bound — the text is "" then — and the materialization
 // that asked refuses.
 func (qb *QueryBuilder) buildSQL(w *valueWalk, tableName string, colSQL string) string {
@@ -89,19 +92,19 @@ func (qb *QueryBuilder) writeSQL(buf *strings.Builder, w *valueWalk, tableName s
 	}
 	buf.WriteString(colSQL)
 	buf.WriteString(" FROM ")
-	buf.WriteString(quoteIdent(tableName))
+	buf.WriteString(sqlite.QuoteIdent(tableName))
 	if qb.Alias != "" {
 		buf.WriteString(" AS ")
-		buf.WriteString(quoteIdent(qb.Alias))
+		buf.WriteString(sqlite.QuoteIdent(qb.Alias))
 	}
 	for _, j := range qb.Joins {
 		buf.WriteString(" ")
 		buf.WriteString(j.Type)
 		buf.WriteString(" ")
-		buf.WriteString(quoteIdent(j.Table))
+		buf.WriteString(sqlite.QuoteIdent(j.Table))
 		if j.Alias != "" {
 			buf.WriteString(" AS ")
-			buf.WriteString(quoteIdent(j.Alias))
+			buf.WriteString(sqlite.QuoteIdent(j.Alias))
 		}
 		if j.On != "" {
 			buf.WriteString(" ON ")
@@ -170,10 +173,10 @@ func (qb *QueryBuilder) ensureSource() (string, bool, error) {
 		return qb.Source.TableName, false, nil
 	}
 	r := qb.Registry
-	if HostSQLite(r) == nil {
+	if sqlite.HostStore(r) == nil {
 		return "", false, fmt.Errorf("SQLite store not initialized")
 	}
-	tmpName, err := HostSQLite(r).StoreTempTable(qb.Source)
+	tmpName, err := sqlite.HostStore(r).StoreTempTable(qb.Source)
 	if err != nil {
 		return "", false, err
 	}
@@ -186,22 +189,22 @@ func (qb *QueryBuilder) ensureJoinSources() ([]string, error) {
 	var tmpNames []string
 	for i := range qb.Joins {
 		j := &qb.Joins[i]
-		if HostSQLite(qb.Registry).HasTable(j.Table) {
+		if sqlite.HostStore(qb.Registry).HasTable(j.Table) {
 			continue
 		}
 		// Look up the table in the context store and load it.
-		val, ok := ContextStoreLookup(qb.Registry, j.Table)
+		val, ok := core.ContextStoreLookup(qb.Registry, j.Table)
 		if !ok {
 			return tmpNames, fmt.Errorf("join: unknown table %q", j.Table)
 		}
-		td, ok := val.Data().(TableData)
+		td, ok := val.Data().(core.TableData)
 		if !ok {
 			return tmpNames, fmt.Errorf("join: %q has no table data", j.Table)
 		}
 		if td.SQLite {
 			j.Table = td.TableName
 		} else {
-			tmpName, err := HostSQLite(qb.Registry).StoreTempTable(td)
+			tmpName, err := sqlite.HostStore(qb.Registry).StoreTempTable(td)
 			if err != nil {
 				return tmpNames, err
 			}
@@ -213,8 +216,8 @@ func (qb *QueryBuilder) ensureJoinSources() ([]string, error) {
 }
 
 // mergedSchema returns a combined schema from the source and all joined tables.
-func (qb *QueryBuilder) mergedSchema() RecordTypeInfo {
-	fields := NewOrderedMap()
+func (qb *QueryBuilder) mergedSchema() core.RecordTypeInfo {
+	fields := core.NewOrderedMap()
 	// Add source fields.
 	for _, k := range qb.Source.Record.Fields.Keys() {
 		v, _ := qb.Source.Record.Fields.Get(k)
@@ -222,12 +225,12 @@ func (qb *QueryBuilder) mergedSchema() RecordTypeInfo {
 	}
 	// Add joined table fields.
 	for _, j := range qb.Joins {
-		val, ok := ContextStoreLookup(qb.Registry, j.Table)
+		val, ok := core.ContextStoreLookup(qb.Registry, j.Table)
 		if !ok {
 			// Try the original name if it was remapped to a temp table.
 			continue
 		}
-		td, ok := val.Data().(TableData)
+		td, ok := val.Data().(core.TableData)
 		if !ok {
 			continue
 		}
@@ -238,7 +241,7 @@ func (qb *QueryBuilder) mergedSchema() RecordTypeInfo {
 			}
 		}
 	}
-	return RecordTypeInfo{Fields: fields}
+	return core.RecordTypeInfo{Fields: fields}
 }
 
 // materializeAll executes the accumulated query with `SELECT *` and
@@ -246,69 +249,69 @@ func (qb *QueryBuilder) mergedSchema() RecordTypeInfo {
 // engine path; the public value-receiver Materialize (which satisfies
 // core.Materializer and handles the FROM-required check + column
 // projection) delegates here for the no-projection case.
-func (qb *QueryBuilder) materializeAll() (TableData, error) {
+func (qb *QueryBuilder) materializeAll() (core.TableData, error) {
 	tableName, ownsTmp, err := qb.ensureSource()
 	if err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
 	if ownsTmp {
-		defer HostSQLite(qb.Registry).DropTable(tableName)
+		defer sqlite.HostStore(qb.Registry).DropTable(tableName)
 	}
 
 	joinTmps, err := qb.ensureJoinSources()
 	if err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
 	for _, t := range joinTmps {
-		defer HostSQLite(qb.Registry).DropTable(t)
+		defer sqlite.HostStore(qb.Registry).DropTable(t)
 	}
 
 	// Ensure set-op right-hand sources are in SQLite.
 	setOpTmps, err := qb.ensureSetOpSources()
 	if err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
 	for _, t := range setOpTmps {
-		defer HostSQLite(qb.Registry).DropTable(t)
+		defer sqlite.HostStore(qb.Registry).DropTable(t)
 	}
 
 	schema := qb.mergedSchema()
 	var w valueWalk
 	query := qb.buildSQL(&w, tableName, "*")
 	if err := w.refused("query"); err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
-	result, err := HostSQLite(qb.Registry).Query(query, &schema)
+	result, err := sqlite.HostStore(qb.Registry).Query(query, &schema)
 	if err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
 	return result, nil
 }
 
 // MaterializeWithColumns executes with specific column selection.
-func (qb *QueryBuilder) MaterializeWithColumns(cols []columnSpec) (TableData, error) {
+func (qb *QueryBuilder) MaterializeWithColumns(cols []columnSpec) (core.TableData, error) {
 	tableName, ownsTmp, err := qb.ensureSource()
 	if err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
 	if ownsTmp {
-		defer HostSQLite(qb.Registry).DropTable(tableName)
+		defer sqlite.HostStore(qb.Registry).DropTable(tableName)
 	}
 
 	joinTmps, err := qb.ensureJoinSources()
 	if err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
 	for _, t := range joinTmps {
-		defer HostSQLite(qb.Registry).DropTable(t)
+		defer sqlite.HostStore(qb.Registry).DropTable(t)
 	}
 
 	setOpTmps, err := qb.ensureSetOpSources()
 	if err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
 	for _, t := range setOpTmps {
-		defer HostSQLite(qb.Registry).DropTable(t)
+		defer sqlite.HostStore(qb.Registry).DropTable(t)
 	}
 
 	var colSQL string
@@ -320,14 +323,14 @@ func (qb *QueryBuilder) MaterializeWithColumns(cols []columnSpec) (TableData, er
 			if c.Raw != "" {
 				// Raw SQL expression (aggregate, cast, etc.)
 				if c.Alias != "" {
-					parts[i] = c.Raw + " AS " + quoteIdent(c.Alias)
+					parts[i] = c.Raw + " AS " + sqlite.QuoteIdent(c.Alias)
 				} else {
 					parts[i] = c.Raw
 				}
 			} else if c.Alias != "" {
-				parts[i] = quoteIdent(c.Name) + " AS " + quoteIdent(c.Alias)
+				parts[i] = sqlite.QuoteIdent(c.Name) + " AS " + sqlite.QuoteIdent(c.Alias)
 			} else {
-				parts[i] = quoteIdent(c.Name)
+				parts[i] = sqlite.QuoteIdent(c.Name)
 			}
 		}
 		colSQL = strings.Join(parts, ", ")
@@ -337,7 +340,7 @@ func (qb *QueryBuilder) MaterializeWithColumns(cols []columnSpec) (TableData, er
 	merged := qb.mergedSchema()
 	resultSchema := &merged
 	if cols != nil {
-		resultFields := NewOrderedMap()
+		resultFields := core.NewOrderedMap()
 		for _, c := range cols {
 			outputName := c.Name
 			if c.Alias != "" {
@@ -347,24 +350,24 @@ func (qb *QueryBuilder) MaterializeWithColumns(cols []columnSpec) (TableData, er
 				outputName = c.Alias
 			}
 			if c.ResultType != nil {
-				resultFields.Set(outputName, NewTypeLiteral(c.ResultType))
+				resultFields.Set(outputName, core.NewTypeLiteral(c.ResultType))
 			} else if fieldVal, ok := merged.Fields.Get(c.Name); ok {
 				resultFields.Set(outputName, fieldVal)
 			} else {
-				resultFields.Set(outputName, NewTypeLiteral(TString))
+				resultFields.Set(outputName, core.NewTypeLiteral(core.TString))
 			}
 		}
-		resultSchema = &RecordTypeInfo{Fields: resultFields}
+		resultSchema = &core.RecordTypeInfo{Fields: resultFields}
 	}
 
 	var w valueWalk
 	query := qb.buildSQL(&w, tableName, colSQL)
 	if err := w.refused("query"); err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
-	result, err := HostSQLite(qb.Registry).Query(query, resultSchema)
+	result, err := sqlite.HostStore(qb.Registry).Query(query, resultSchema)
 	if err != nil {
-		return TableData{}, err
+		return core.TableData{}, err
 	}
 	return result, nil
 }
@@ -377,7 +380,7 @@ func (qb *QueryBuilder) ensureSetOpSources() ([]string, error) {
 		if so.Right.Source.SQLite {
 			continue
 		}
-		tmpName, err := HostSQLite(qb.Registry).StoreTempTable(so.Right.Source)
+		tmpName, err := sqlite.HostStore(qb.Registry).StoreTempTable(so.Right.Source)
 		if err != nil {
 			return tmpNames, err
 		}
@@ -388,9 +391,9 @@ func (qb *QueryBuilder) ensureSetOpSources() ([]string, error) {
 	return tmpNames, nil
 }
 
-// The query DSL words live in QueryNatives (native_query.go) and are
-// surfaced through the boru:query module (modules/query.go); the
-// supporting parser/exec helpers stay in this file. Aggregate
+// The query DSL words are words.go's, and the module exports them
+// (module.go); the helpers that parse a clause and run the query are this
+// file's. Aggregate
 // functions (count, sum, avg, min, max) and CAST are handled
 // directly in parseColumnSpec when they appear as the first element
 // of a sub-list in the column spec, e.g.:
@@ -416,11 +419,11 @@ func (qb QueryBuilder) clone() QueryBuilder {
 // accepts a lazy query (the MaterializerPayload wrapper produced by
 // wrapQB), cloned so upstream stages are not mutated, or a bare
 // TableData source.
-func toQueryBuilder(r *Registry, v Value) (QueryBuilder, error) {
+func toQueryBuilder(r *core.Registry, v core.Value) (QueryBuilder, error) {
 	if qb, ok := unwrapQB(v); ok {
 		return qb.clone(), nil
 	}
-	if td, ok := v.Data().(TableData); ok {
+	if td, ok := v.Data().(core.TableData); ok {
 		return NewQueryBuilder(r, td), nil
 	}
 	return QueryBuilder{}, fmt.Errorf("argument is not a table or query")
@@ -431,8 +434,8 @@ func toQueryBuilder(r *Registry, v Value) (QueryBuilder, error) {
 // Materializer interface (Materialize / SourceRecord), so the engine
 // auto-runs the query only when rows or schema are actually needed
 // (printing, iteration, AsList). No terminal word is required.
-func wrapQB(qb QueryBuilder) Value {
-	return NewValueRaw(TList, MaterializerPayload{M: qb})
+func wrapQB(qb QueryBuilder) core.Value {
+	return core.NewValueRaw(core.TList, core.MaterializerPayload{M: qb})
 }
 
 // Materialize runs the accumulated query and returns concrete rows.
@@ -440,9 +443,9 @@ func wrapQB(qb QueryBuilder) Value {
 // interface when stored by value in MaterializerPayload). A query with
 // no FROM table — a `select` that was never given a `from` — errors
 // here rather than silently producing nothing.
-func (qb QueryBuilder) Materialize() (TableData, error) {
+func (qb QueryBuilder) Materialize() (core.TableData, error) {
 	if !qb.HasSource {
-		return TableData{}, fmt.Errorf("select: query has no FROM table")
+		return core.TableData{}, fmt.Errorf("select: query has no FROM table")
 	}
 	local := qb
 	if local.Cols == nil {
@@ -454,30 +457,30 @@ func (qb QueryBuilder) Materialize() (TableData, error) {
 // SourceRecord returns the query's result schema without running it.
 // Implements core.Materializer. Cheap: derived from the source/join
 // schema (and projected columns when present), no SQLite hit.
-func (qb QueryBuilder) SourceRecord() RecordTypeInfo {
+func (qb QueryBuilder) SourceRecord() core.RecordTypeInfo {
 	if !qb.HasSource {
-		return RecordTypeInfo{Fields: NewOrderedMap()}
+		return core.RecordTypeInfo{Fields: core.NewOrderedMap()}
 	}
 	local := qb
 	merged := local.mergedSchema()
 	if local.Cols == nil {
 		return merged
 	}
-	fields := NewOrderedMap()
+	fields := core.NewOrderedMap()
 	for _, c := range local.Cols {
 		name := c.Name
 		if c.Alias != "" {
 			name = c.Alias
 		}
 		if c.ResultType != nil {
-			fields.Set(name, NewTypeLiteral(c.ResultType))
+			fields.Set(name, core.NewTypeLiteral(c.ResultType))
 		} else if v, ok := merged.Fields.Get(c.Name); ok {
 			fields.Set(name, v)
 		} else {
-			fields.Set(name, NewTypeLiteral(TString))
+			fields.Set(name, core.NewTypeLiteral(core.TString))
 		}
 	}
-	return RecordTypeInfo{Fields: fields}
+	return core.RecordTypeInfo{Fields: fields}
 }
 
 // resolveParenSubExprs walks a clause list and evaluates any
@@ -488,18 +491,18 @@ func (qb QueryBuilder) SourceRecord() RecordTypeInfo {
 // the select column list and the where/having condition list.
 //
 // A clause list is a value, as deep as a program builds it, so the walk
-// down its nested lists counts its depth (value_depth.go): a list nested
+// down its nested lists counts its depth (walk.go): a list nested
 // past the bound is refused with word's evaluation_limit, and nothing in
 // it runs after the refusal.
-func resolveParenSubExprs(r *Registry, list Value, word string) (Value, error) {
+func resolveParenSubExprs(r *core.Registry, list core.Value, word string) (core.Value, error) {
 	var w valueWalk
 	return w.resolveParens(r, list, word)
 }
 
 // resolveParensIn is resolveParens a level down: refused past the bound.
-func (w *valueWalk) resolveParensIn(r *Registry, list Value, word string) (Value, error) {
+func (w *valueWalk) resolveParensIn(r *core.Registry, list core.Value, word string) (core.Value, error) {
 	if !w.Enter() {
-		return Value{}, w.refused(word)
+		return core.Value{}, w.refused(word)
 	}
 	out, err := w.resolveParens(r, list, word)
 	w.Leave()
@@ -507,11 +510,11 @@ func (w *valueWalk) resolveParensIn(r *Registry, list Value, word string) (Value
 }
 
 // resolveParens is resolveParenSubExprs at one level of its walk.
-func (w *valueWalk) resolveParens(r *Registry, list Value, word string) (Value, error) {
-	if !list.Parent().Equal(TList) {
+func (w *valueWalk) resolveParens(r *core.Registry, list core.Value, word string) (core.Value, error) {
+	if !list.Parent().Equal(core.TList) {
 		return list, nil
 	}
-	_lst, err := AsList(list)
+	_lst, err := core.AsList(list)
 	if err != nil {
 		return list, nil
 	}
@@ -521,12 +524,12 @@ func (w *valueWalk) resolveParens(r *Registry, list Value, word string) (Value, 
 	}
 
 	// Recurse into nested lists that are not themselves query results.
-	work := make([]Value, len(elems))
+	work := make([]core.Value, len(elems))
 	for i, e := range elems {
-		if e.Parent().Equal(TList) && !isTableOrQuery(e) {
+		if e.Parent().Equal(core.TList) && !isTableOrQuery(e) {
 			resolved, err := w.resolveParensIn(r, e, word)
 			if err != nil {
-				return Value{}, err
+				return core.Value{}, err
 			}
 			work[i] = resolved
 			continue
@@ -537,38 +540,38 @@ func (w *valueWalk) resolveParens(r *Registry, list Value, word string) (Value, 
 	// Fast path: no paren markers at this level.
 	hasParen := false
 	for _, e := range work {
-		if IsOpenParen(&e) {
+		if core.IsOpenParen(&e) {
 			hasParen = true
 			break
 		}
 	}
 	if !hasParen {
-		return NewList(work), nil
+		return core.NewList(work), nil
 	}
 
 	// Evaluate each parenthesized group in a sub-engine.
-	var out []Value
+	var out []core.Value
 	i := 0
 	for i < len(work) {
-		if IsOpenParen(&work[i]) {
+		if core.IsOpenParen(&work[i]) {
 			depth := 1
 			j := i + 1
 			for j < len(work) && depth > 0 {
-				if IsOpenParen(&work[j]) {
+				if core.IsOpenParen(&work[j]) {
 					depth++
-				} else if IsCloseParen(&work[j]) {
+				} else if core.IsCloseParen(&work[j]) {
 					depth--
 				}
 				j++
 			}
 			if depth != 0 {
-				return Value{}, fmt.Errorf("unmatched parenthesis in query clause")
+				return core.Value{}, fmt.Errorf("unmatched parenthesis in query clause")
 			}
 			subExpr := work[i+1 : j-1]
-			sub := New(r)
+			sub := core.New(r)
 			evalResult, err := sub.Run(subExpr)
 			if err != nil {
-				return Value{}, fmt.Errorf("query subexpression: %w", err)
+				return core.Value{}, fmt.Errorf("query subexpression: %w", err)
 			}
 			out = append(out, evalResult...)
 			i = j
@@ -578,7 +581,7 @@ func (w *valueWalk) resolveParens(r *Registry, list Value, word string) (Value, 
 		}
 	}
 
-	return NewList(out), nil
+	return core.NewList(out), nil
 }
 
 // aggregateFuncs is the set of recognized aggregate function names.
@@ -592,10 +595,10 @@ var aggregateFuncs = map[string]bool{
 
 // columnSpec describes a column selection, with optional alias and raw SQL.
 type columnSpec struct {
-	Name       string // column name (empty if Raw is set)
-	Alias      string // empty means no alias
-	Raw        string // raw SQL expression (for aggregates, cast, etc.)
-	ResultType *Type  // expected result type (zero value means inherit from source)
+	Name       string     // column name (empty if Raw is set)
+	Alias      string     // empty means no alias
+	Raw        string     // raw SQL expression (for aggregates, cast, etc.)
+	ResultType *core.Type // expected result type (zero value means inherit from source)
 }
 
 // parseColumnSpec parses the column list from a select word.
@@ -606,26 +609,26 @@ type columnSpec struct {
 //   - [[count * total]]          — COUNT(*) AS "total"
 //   - [[cast age integer]]       — CAST("age" AS INTEGER)
 //   - [[cast age integer a]]     — CAST("age" AS INTEGER) AS "a"
-func parseColumnSpec(colList Value) ([]columnSpec, error) {
-	_lst, _ := AsList(colList)
+func parseColumnSpec(colList core.Value) ([]columnSpec, error) {
+	_lst, _ := core.AsList(colList)
 	elems := _lst.Elems()
 	cols := make([]columnSpec, 0, len(elems))
 	for _, e := range elems {
 		switch {
-		case e.Parent().Equal(TAtom):
-			_as6, _ := AsAtom(e)
+		case e.Parent().Equal(core.TAtom):
+			_as6, _ := core.AsAtom(e)
 			cols = append(cols, columnSpec{Name: _as6})
-		case e.Parent().ConformsTo(TString):
-			_as7, _ := AsString(e)
+		case e.Parent().ConformsTo(core.TString):
+			_as7, _ := core.AsString(e)
 			cols = append(cols, columnSpec{Name: _as7})
-		case IsWord(&e):
+		case core.IsWord(&e):
 			// A word that appears in the column list without evaluation
 			// is treated as a column name OR as an aggregate function name.
-			_as8, _ := AsWord(&e)
+			_as8, _ := core.AsWord(&e)
 			wname := _as8.Name
 			cols = append(cols, columnSpec{Name: wname})
-		case e.Parent().Equal(TList):
-			_lst, _ := AsList(e)
+		case e.Parent().Equal(core.TList):
+			_lst, _ := core.AsList(e)
 			pair := _lst.Elems()
 			if len(pair) < 2 {
 				return nil, fmt.Errorf("select: column spec list must have at least 2 elements")
@@ -690,17 +693,17 @@ func parseColumnSpec(colList Value) ([]columnSpec, error) {
 
 // nameFromValue extracts a name from an atom, string, or word value.
 // Unlike valueToColName, this also recognizes unevaluated word values.
-func nameFromValue(v Value) string {
-	if v.Parent().Equal(TAtom) {
-		_as9, _ := AsAtom(v)
+func nameFromValue(v core.Value) string {
+	if v.Parent().Equal(core.TAtom) {
+		_as9, _ := core.AsAtom(v)
 		return _as9
 	}
-	if v.Parent().ConformsTo(TString) {
-		_as10, _ := AsString(v)
+	if v.Parent().ConformsTo(core.TString) {
+		_as10, _ := core.AsString(v)
 		return _as10
 	}
-	if IsWord(&v) {
-		_as11, _ := AsWord(&v)
+	if core.IsWord(&v) {
+		_as11, _ := core.AsWord(&v)
 		return _as11.Name
 	}
 	return ""
@@ -709,7 +712,7 @@ func nameFromValue(v Value) string {
 // parseAggregateSpec parses the arguments after the aggregate function name.
 // remaining is the elements after the function name, e.g., for [count name cnt]
 // remaining = [name, cnt].
-func parseAggregateSpec(fnName string, remaining []Value) (columnSpec, error) {
+func parseAggregateSpec(fnName string, remaining []core.Value) (columnSpec, error) {
 	if len(remaining) == 0 || len(remaining) > 2 {
 		return columnSpec{}, fmt.Errorf("%s: expected [%s col] or [%s col alias]", fnName, fnName, fnName)
 	}
@@ -724,7 +727,7 @@ func parseAggregateSpec(fnName string, remaining []Value) (columnSpec, error) {
 	if col == "*" {
 		raw = fn + "(*)"
 	} else {
-		raw = fn + "(" + quoteIdent(col) + ")"
+		raw = fn + "(" + sqlite.QuoteIdent(col) + ")"
 	}
 
 	alias := strings.ToLower(fn) + "_" + col
@@ -735,12 +738,12 @@ func parseAggregateSpec(fnName string, remaining []Value) (columnSpec, error) {
 	return columnSpec{
 		Raw:        raw,
 		Alias:      alias,
-		ResultType: TInteger,
+		ResultType: core.TInteger,
 	}, nil
 }
 
 // parseCastSpec parses [cast col type] or [cast col type alias] into a columnSpec.
-func parseCastSpec(elems []Value) (columnSpec, error) {
+func parseCastSpec(elems []core.Value) (columnSpec, error) {
 	if len(elems) < 3 || len(elems) > 4 {
 		return columnSpec{}, fmt.Errorf("cast: expected [cast column type] or [cast column type alias]")
 	}
@@ -754,7 +757,7 @@ func parseCastSpec(elems []Value) (columnSpec, error) {
 	if !ok {
 		return columnSpec{}, fmt.Errorf("cast: unknown type %q (want integer, float, string or boolean)", typeName)
 	}
-	raw := "CAST(" + quoteIdent(col) + " AS " + sqlType + ")"
+	raw := "CAST(" + sqlite.QuoteIdent(col) + " AS " + sqlType + ")"
 
 	alias := col
 	if len(elems) == 4 {
@@ -788,31 +791,31 @@ func boruTypenameToSQLType(name string) (string, bool) {
 }
 
 // sqlTypeToBoruType maps a SQL type string back to a boru *Type.
-func sqlTypeToBoruType(sqlType string) *Type {
+func sqlTypeToBoruType(sqlType string) *core.Type {
 	switch sqlType {
 	case "INTEGER":
-		return TInteger
+		return core.TInteger
 	case "REAL":
-		return TFloat
+		return core.TFloat
 	case "TEXT":
-		return TString
+		return core.TString
 	default:
-		return TString
+		return core.TString
 	}
 }
 
 // valueToColName extracts the string content from an atom, string, or word value.
-func valueToColName(v Value) string {
-	if v.Parent().Equal(TAtom) {
-		_as12, _ := AsAtom(v)
+func valueToColName(v core.Value) string {
+	if v.Parent().Equal(core.TAtom) {
+		_as12, _ := core.AsAtom(v)
 		return _as12
 	}
-	if v.Parent().ConformsTo(TString) {
-		_as13, _ := AsString(v)
+	if v.Parent().ConformsTo(core.TString) {
+		_as13, _ := core.AsString(v)
 		return _as13
 	}
-	if IsWord(&v) {
-		_as14, _ := AsWord(&v)
+	if core.IsWord(&v) {
+		_as14, _ := core.AsWord(&v)
 		return _as14.Name
 	}
 	return ""
@@ -822,15 +825,15 @@ func valueToColName(v Value) string {
 // wrapped form (ExtensionPayload{Body: qb} — the post-Step-5 storage
 // shape so QueryBuilder satisfies Payload) and the legacy bare form.
 // Returns (QueryBuilder{}, false) when v is not a query builder.
-func unwrapQB(v Value) (QueryBuilder, bool) {
+func unwrapQB(v core.Value) (QueryBuilder, bool) {
 	// Current wrapper: the lazy MaterializerPayload produced by wrapQB.
-	if mp, ok := v.Data().(MaterializerPayload); ok {
+	if mp, ok := v.Data().(core.MaterializerPayload); ok {
 		if qb, ok := mp.M.(QueryBuilder); ok {
 			return qb, true
 		}
 	}
 	// Back-compat: the older ExtensionPayload-wrapped form.
-	if ep, ok := v.Data().(ExtensionPayload); ok {
+	if ep, ok := v.Data().(core.ExtensionPayload); ok {
 		if qb, ok := ep.Body.(QueryBuilder); ok {
 			return qb, true
 		}
@@ -871,15 +874,15 @@ var logicalOps = map[string]string{
 //	[... and/or ...]                           — logical connectives
 //
 // A group nests a condition list in a condition list, as deep as a program
-// builds it, so the walk down the groups counts its depth (value_depth.go):
+// builds it, so the walk down the groups counts its depth (walk.go):
 // a list nested past the bound is refused with word's evaluation_limit.
-func buildWhereClause(condList Value, word string) (string, error) {
+func buildWhereClause(condList core.Value, word string) (string, error) {
 	var w valueWalk
 	return w.whereClause(condList, word)
 }
 
 // whereClauseIn is whereClause a level down: refused past the bound.
-func (w *valueWalk) whereClauseIn(condList Value, word string) (string, error) {
+func (w *valueWalk) whereClauseIn(condList core.Value, word string) (string, error) {
 	if !w.Enter() {
 		return "", w.refused(word)
 	}
@@ -889,8 +892,8 @@ func (w *valueWalk) whereClauseIn(condList Value, word string) (string, error) {
 }
 
 // whereClause is buildWhereClause at one level of its walk.
-func (w *valueWalk) whereClause(condList Value, word string) (string, error) {
-	_lst, _ := AsList(condList)
+func (w *valueWalk) whereClause(condList core.Value, word string) (string, error) {
+	_lst, _ := core.AsList(condList)
 	elems := _lst.Elems()
 	if len(elems) == 0 {
 		return "1=1", nil
@@ -909,7 +912,7 @@ func (w *valueWalk) whereClause(condList Value, word string) (string, error) {
 				return "", fmt.Errorf("incomplete condition: expected condition after not")
 			}
 			// If followed by a sub-list, negate the whole group.
-			if elems[i].Parent().Equal(TList) {
+			if elems[i].Parent().Equal(core.TList) {
 				inner, err := w.whereClauseIn(elems[i], word)
 				if err != nil {
 					return "", err
@@ -948,7 +951,7 @@ func (w *valueWalk) whereClause(condList Value, word string) (string, error) {
 
 		// --- Sub-list (parenthesized group) ---
 		// [[col op val or col op val] and ...]  → (...) AND ...
-		if elems[i].Parent().Equal(TList) {
+		if elems[i].Parent().Equal(core.TList) {
 			inner, err := w.whereClauseIn(elems[i], word)
 			if err != nil {
 				return "", err
@@ -990,7 +993,7 @@ func (w *valueWalk) whereClause(condList Value, word string) (string, error) {
 
 // parseSingleCondition parses one condition starting at elems[start].
 // Returns the SQL string and the new index after the condition.
-func parseSingleCondition(elems []Value, start int) (string, int, error) {
+func parseSingleCondition(elems []core.Value, start int) (string, int, error) {
 	i := start
 	col := valueToColName(elems[i])
 	if col == "" {
@@ -1014,7 +1017,7 @@ func parseSingleCondition(elems []Value, start int) (string, int, error) {
 		next := valueToColName(elems[i])
 		if next == "null" {
 			i++
-			return fmt.Sprintf("%s IS NULL", quoteIdent(col)), i, nil
+			return fmt.Sprintf("%s IS NULL", sqlite.QuoteIdent(col)), i, nil
 		} else if next == "not" {
 			i++
 			if i >= len(elems) {
@@ -1025,7 +1028,7 @@ func parseSingleCondition(elems []Value, start int) (string, int, error) {
 				return "", i, fmt.Errorf("expected null after is not, got %q", nn)
 			}
 			i++
-			return fmt.Sprintf("%s IS NOT NULL", quoteIdent(col)), i, nil
+			return fmt.Sprintf("%s IS NOT NULL", sqlite.QuoteIdent(col)), i, nil
 		} else {
 			return "", i, fmt.Errorf("expected null or not after is, got %q", next)
 		}
@@ -1046,7 +1049,7 @@ func parseSingleCondition(elems []Value, start int) (string, int, error) {
 			return "", i, err
 		}
 		i++
-		return fmt.Sprintf("%s BETWEEN %s AND %s", quoteIdent(col), lo, hi), i, nil
+		return fmt.Sprintf("%s BETWEEN %s AND %s", sqlite.QuoteIdent(col), lo, hi), i, nil
 
 	case "in":
 		// in [v1 v2 v3]
@@ -1059,7 +1062,7 @@ func parseSingleCondition(elems []Value, start int) (string, int, error) {
 			return "", i, err
 		}
 		i++
-		return fmt.Sprintf("%s IN (%s)", quoteIdent(col), inSQL), i, nil
+		return fmt.Sprintf("%s IN (%s)", sqlite.QuoteIdent(col), inSQL), i, nil
 
 	case "not":
 		// not between / not in
@@ -1084,7 +1087,7 @@ func parseSingleCondition(elems []Value, start int) (string, int, error) {
 				return "", i, err
 			}
 			i++
-			return fmt.Sprintf("%s NOT BETWEEN %s AND %s", quoteIdent(col), lo, hi), i, nil
+			return fmt.Sprintf("%s NOT BETWEEN %s AND %s", sqlite.QuoteIdent(col), lo, hi), i, nil
 		case "in":
 			i++
 			if i >= len(elems) {
@@ -1095,7 +1098,7 @@ func parseSingleCondition(elems []Value, start int) (string, int, error) {
 				return "", i, err
 			}
 			i++
-			return fmt.Sprintf("%s NOT IN (%s)", quoteIdent(col), inSQL), i, nil
+			return fmt.Sprintf("%s NOT IN (%s)", sqlite.QuoteIdent(col), inSQL), i, nil
 		default:
 			return "", i, fmt.Errorf("expected between or in after not, got %q", next)
 		}
@@ -1142,14 +1145,14 @@ func parseSingleCondition(elems []Value, start int) (string, int, error) {
 			}
 		}
 
-		return fmt.Sprintf("%s %s %s%s", quoteIdent(col), sqlOp, sqlVal, collateSuffix), i, nil
+		return fmt.Sprintf("%s %s %s%s", sqlite.QuoteIdent(col), sqlOp, sqlVal, collateSuffix), i, nil
 	}
 }
 
 // buildInList converts a list value to a comma-separated SQL value list.
 // If the value is a table result (from a subquery), extracts the first column values.
-func buildInList(v Value) (string, error) {
-	if !v.Parent().Equal(TList) {
+func buildInList(v core.Value) (string, error) {
+	if !v.Parent().Equal(core.TList) {
 		// Single value
 		sql, err := valueToSQL(v)
 		if err != nil {
@@ -1159,7 +1162,7 @@ func buildInList(v Value) (string, error) {
 	}
 
 	// Check for subquery result: TableData or QueryBuilder.
-	if td, ok := v.Data().(TableData); ok {
+	if td, ok := v.Data().(core.TableData); ok {
 		return buildInListFromTable(td)
 	}
 	if qb, ok := unwrapQB(v); ok {
@@ -1170,7 +1173,7 @@ func buildInList(v Value) (string, error) {
 		return buildInListFromTable(td)
 	}
 
-	_lst, _ := AsList(v)
+	_lst, _ := core.AsList(v)
 	elems := _lst.Elems()
 	if len(elems) == 0 {
 		return "", fmt.Errorf("empty IN list")
@@ -1188,7 +1191,7 @@ func buildInList(v Value) (string, error) {
 
 // buildInListFromTable extracts the first column values from a TableData
 // and returns them as a comma-separated SQL value list for use in IN clauses.
-func buildInListFromTable(td TableData) (string, error) {
+func buildInListFromTable(td core.TableData) (string, error) {
 	cols := td.Record.Fields.Keys()
 	if len(cols) == 0 {
 		return "", fmt.Errorf("in subquery: result has no columns")
@@ -1202,7 +1205,7 @@ func buildInListFromTable(td TableData) (string, error) {
 
 	parts := make([]string, 0, len(td.Rows))
 	for _, row := range td.Rows {
-		m, _ := AsMap(row)
+		m, _ := core.AsMap(row)
 		val, ok := m.Get(firstCol)
 		if !ok {
 			continue
@@ -1220,8 +1223,8 @@ func buildInListFromTable(td TableData) (string, error) {
 }
 
 // isTableOrQuery returns true if the Value wraps a TableData or QueryBuilder.
-func isTableOrQuery(v Value) bool {
-	if _, ok := v.Data().(TableData); ok {
+func isTableOrQuery(v core.Value) bool {
+	if _, ok := v.Data().(core.TableData); ok {
 		return true
 	}
 	if _, ok := unwrapQB(v); ok {
@@ -1232,35 +1235,35 @@ func isTableOrQuery(v Value) bool {
 
 // scalarFromTable extracts a single scalar value from a TableData that has
 // exactly one row. Used for scalar subquery results.
-func scalarFromTable(td TableData) (Value, error) {
+func scalarFromTable(td core.TableData) (core.Value, error) {
 	cols := td.Record.Fields.Keys()
 	if len(cols) == 0 {
-		return Value{}, fmt.Errorf("scalar subquery returned no columns")
+		return core.Value{}, fmt.Errorf("scalar subquery returned no columns")
 	}
 	if len(td.Rows) == 0 {
-		return NewTypeLiteral(TNone), nil
+		return core.NewTypeLiteral(core.TNone), nil
 	}
 	if len(td.Rows) > 1 {
-		return Value{}, fmt.Errorf("scalar subquery returned %d rows, expected 1", len(td.Rows))
+		return core.Value{}, fmt.Errorf("scalar subquery returned %d rows, expected 1", len(td.Rows))
 	}
-	_m, _ := AsMap(td.Rows[0])
+	_m, _ := core.AsMap(td.Rows[0])
 	val, ok := _m.Get(cols[0])
 	if !ok {
-		return NewTypeLiteral(TNone), nil
+		return core.NewTypeLiteral(core.TNone), nil
 	}
 	return val, nil
 }
 
 // resolveScalarValue extracts a scalar value from a Value that may be a
 // TableData or QueryBuilder (result of a scalar subquery).
-func resolveScalarValue(v Value) (Value, error) {
-	if td, ok := v.Data().(TableData); ok {
+func resolveScalarValue(v core.Value) (core.Value, error) {
+	if td, ok := v.Data().(core.TableData); ok {
 		return scalarFromTable(td)
 	}
 	if qb, ok := unwrapQB(v); ok {
 		td, err := qb.Materialize()
 		if err != nil {
-			return Value{}, fmt.Errorf("scalar subquery: %w", err)
+			return core.Value{}, fmt.Errorf("scalar subquery: %w", err)
 		}
 		return scalarFromTable(td)
 	}
@@ -1268,27 +1271,27 @@ func resolveScalarValue(v Value) (Value, error) {
 }
 
 // valueToSQL converts a Value to a SQL literal string.
-func valueToSQL(v Value) (string, error) {
+func valueToSQL(v core.Value) (string, error) {
 	switch {
-	case v.Parent().ConformsTo(TString):
-		_as23, _ := AsString(v)
+	case v.Parent().ConformsTo(core.TString):
+		_as23, _ := core.AsString(v)
 		return "'" + strings.ReplaceAll(_as23, "'", "''") + "'", nil
-	case v.Parent().ConformsTo(TInteger):
-		_as24, _ := AsInteger(v)
+	case v.Parent().ConformsTo(core.TInteger):
+		_as24, _ := core.AsInteger(v)
 		return fmt.Sprintf("%d", _as24), nil
-	case v.Parent().ConformsTo(TBoolean):
-		_as25, _ := AsBoolean(v)
+	case v.Parent().ConformsTo(core.TBoolean):
+		_as25, _ := core.AsBoolean(v)
 		if _as25 {
 			return "'true'", nil
 		}
 		return "'false'", nil
-	case v.Parent().Equal(TAtom):
-		_as26, _ := AsAtom(v)
+	case v.Parent().Equal(core.TAtom):
+		_as26, _ := core.AsAtom(v)
 		return "'" + strings.ReplaceAll(_as26, "'", "''") + "'", nil
-	case v.Parent().Equal(TNone):
+	case v.Parent().Equal(core.TNone):
 		return "NULL", nil
-	case v.Parent().Equal(TWord):
-		_as27, _ := AsWord(&v)
+	case v.Parent().Equal(core.TWord):
+		_as27, _ := core.AsWord(&v)
 		return "'" + strings.ReplaceAll(_as27.Name, "'", "''") + "'", nil
 	default:
 		return "", fmt.Errorf("unsupported value type in condition: %s", v.Parent())
@@ -1296,8 +1299,8 @@ func valueToSQL(v Value) (string, error) {
 }
 
 // buildGroupByClause translates a column list into a SQL GROUP BY clause.
-func buildGroupByClause(colList Value) (string, error) {
-	_lst, _ := AsList(colList)
+func buildGroupByClause(colList core.Value) (string, error) {
+	_lst, _ := core.AsList(colList)
 	elems := _lst.Elems()
 	if len(elems) == 0 {
 		return "", fmt.Errorf("empty group by column list")
@@ -1308,15 +1311,15 @@ func buildGroupByClause(colList Value) (string, error) {
 		if name == "" {
 			return "", fmt.Errorf("groupby: expected column name, got %s", e.Parent())
 		}
-		parts = append(parts, quoteIdent(name))
+		parts = append(parts, sqlite.QuoteIdent(name))
 	}
 	return strings.Join(parts, ", "), nil
 }
 
 // buildJoinCondition translates a condition list into a SQL ON clause.
 // Supports dot-separated qualified names: [a.id eq b.id]
-func buildJoinCondition(condList Value) (string, error) {
-	_lst, _ := AsList(condList)
+func buildJoinCondition(condList core.Value) (string, error) {
+	_lst, _ := core.AsList(condList)
 	elems := _lst.Elems()
 	if len(elems) == 0 {
 		return "1=1", nil
@@ -1371,9 +1374,9 @@ func buildJoinCondition(condList Value) (string, error) {
 // quoteJoinCol quotes a column reference that may be dot-qualified (table.col).
 func quoteJoinCol(name string) string {
 	if idx := strings.IndexByte(name, '.'); idx >= 0 {
-		return quoteIdent(name[:idx]) + "." + quoteIdent(name[idx+1:])
+		return sqlite.QuoteIdent(name[:idx]) + "." + sqlite.QuoteIdent(name[idx+1:])
 	}
-	return quoteIdent(name)
+	return sqlite.QuoteIdent(name)
 }
 
 // buildOrderClause translates a column list into a SQL ORDER BY clause.
@@ -1382,8 +1385,8 @@ func quoteJoinCol(name string) string {
 //   - [col1 asc, col2 desc]          — with direction
 //   - [col1 asc nulls first]         — with nulls placement
 //   - [1, 2 desc]                    — positional (1-based)
-func buildOrderClause(colList Value) (string, error) {
-	_lst, _ := AsList(colList)
+func buildOrderClause(colList core.Value) (string, error) {
+	_lst, _ := core.AsList(colList)
 	elems := _lst.Elems()
 	if len(elems) == 0 {
 		return "", fmt.Errorf("empty order column list")
@@ -1419,8 +1422,8 @@ func buildOrderClause(colList Value) (string, error) {
 	for i < len(elems) {
 		e := elems[i]
 
-		if e.Parent().ConformsTo(TInteger) {
-			_as28, _ := AsInteger(e)
+		if e.Parent().ConformsTo(core.TInteger) {
+			_as28, _ := core.AsInteger(e)
 			parts = append(parts, fmt.Sprintf("%d", _as28))
 			i++
 			continue
@@ -1461,7 +1464,7 @@ func buildOrderClause(colList Value) (string, error) {
 				parts[len(parts)-1] += " " + sql
 			}
 		} else {
-			parts = append(parts, quoteIdent(name))
+			parts = append(parts, sqlite.QuoteIdent(name))
 		}
 		i++
 	}

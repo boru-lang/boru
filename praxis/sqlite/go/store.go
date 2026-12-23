@@ -163,7 +163,7 @@ func (s *Store) StoreTable(name string, td core.TableData) error {
 	ctx := context.Background()
 
 	// Drop the table it replaces, if there is one.
-	_, _ = conn.ExecContext(ctx, fmt.Sprintf("DROP TABLE IF EXISTS %s", quoteIdent(name)))
+	_, _ = conn.ExecContext(ctx, fmt.Sprintf("DROP TABLE IF EXISTS %s", QuoteIdent(name)))
 
 	// Create the table, a typed column per field.
 	colDefs := make([]string, len(columns))
@@ -171,9 +171,9 @@ func (s *Store) StoreTable(name string, td core.TableData) error {
 	for i, col := range columns {
 		fieldVal, _ := td.Record.Fields.Get(col)
 		colTypes[i] = fieldVal.Parent()
-		colDefs[i] = quoteIdent(col) + " " + columnType(fieldVal.Parent())
+		colDefs[i] = QuoteIdent(col) + " " + columnType(fieldVal.Parent())
 	}
-	createSQL := fmt.Sprintf("CREATE TABLE %s (%s)", quoteIdent(name), strings.Join(colDefs, ", "))
+	createSQL := fmt.Sprintf("CREATE TABLE %s (%s)", QuoteIdent(name), strings.Join(colDefs, ", "))
 	if _, err := conn.ExecContext(ctx, createSQL); err != nil {
 		return fmt.Errorf("sqlite create: %w", err)
 	}
@@ -181,7 +181,7 @@ func (s *Store) StoreTable(name string, td core.TableData) error {
 	// Insert the rows, each value as its column's type takes it.
 	if len(td.Rows) > 0 {
 		insertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-			quoteIdent(name), joinQuoted(columns), placeholders(len(columns)))
+			QuoteIdent(name), joinQuoted(columns), placeholders(len(columns)))
 
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
@@ -317,7 +317,7 @@ func (s *Store) DropTable(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conn != nil {
-		_, _ = s.conn.ExecContext(context.Background(), fmt.Sprintf("DROP TABLE IF EXISTS %s", quoteIdent(name)))
+		_, _ = s.conn.ExecContext(context.Background(), fmt.Sprintf("DROP TABLE IF EXISTS %s", QuoteIdent(name)))
 	}
 	delete(s.tables, name)
 }

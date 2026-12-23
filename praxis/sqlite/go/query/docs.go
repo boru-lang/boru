@@ -1,7 +1,8 @@
-package modules
+package query
 
-func init() {
-	registerDocs("boru:query", map[string]string{
+// docs returns boru:query's one-line export docs, keyed by export name.
+func docs() map[string]string {
+	return map[string]string{
 		"select":    "Seed a query, projecting the named columns (empty = all).",
 		"from":      "Set the source table, resolved by name from context.",
 		"where":     "Attach a WHERE condition clause to filter rows.",
@@ -21,13 +22,17 @@ func init() {
 		"unionall":  "Union two queries, keeping duplicates.",
 		"intersect": "Intersection of two queries.",
 		"except":    "Set difference (rows in first, not in second).",
-	})
+	}
+}
 
-	// Query words COMPOSE: each takes the query built so far and returns
-	// it, so a query is written as a left-to-right chain. That shape is
-	// the entire API and no per-word signature shows it, which is why
-	// every word here carries the same worked chain.
-	registerExamples("boru:query", map[string][]string{
+// examples returns boru:query's examples, keyed by export name.
+//
+// Query words COMPOSE: each takes the query built so far and returns
+// it, so a query is written as a left-to-right chain. That shape is
+// the entire API and no per-word signature shows it, which is why
+// every word here carries the same worked chain.
+func examples() map[string][]string {
+	return map[string][]string{
 		"select": {
 			`Query.select [name age] Query.from people Query.where [age gt 25]`,
 			`  Query.order [age desc] Query.limit 10`,
@@ -55,5 +60,5 @@ func init() {
 		"unionall":  {`Query.unionall (Query.select [name] Query.from a) (Query.select [name] Query.from b)   ;# keeps duplicates`},
 		"intersect": {`Query.intersect (Query.select [name] Query.from a) (Query.select [name] Query.from b)`},
 		"except":    {`Query.except (Query.select [name] Query.from a) (Query.select [name] Query.from b)`},
-	})
+	}
 }

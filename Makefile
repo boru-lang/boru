@@ -33,8 +33,9 @@
 #                    words that act on the world come here from lang by
 #                    slices. Over the parser, fsnotify, x/sys and x/term
 #   praxis/sqlite/go — the SQLite table store, opened on first use, that
-#                    boru:io's table reads go to; over the kernel, praxis/go
-#                    and modernc.org/sqlite (no C toolchain)
+#                    boru:io's table reads go to, and boru:query, the words
+#                    that query it; over the kernel, pure/go, praxis/go and
+#                    modernc.org/sqlite (no C toolchain)
 #   lang/go        — the language layer (native_* words, modules, the Boru API)
 #   cmd/go         — the boru CLI command
 #   calc/go        — small calculator built directly on core (learning example)

@@ -16,6 +16,7 @@ import (
 	tuimod "github.com/boru-lang/boru/praxis/go/modules/tui"
 	vaultmod "github.com/boru-lang/boru/praxis/go/modules/vault"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	sqlquery "github.com/boru-lang/boru/praxis/sqlite/go/query"
 	"github.com/boru-lang/boru/pure/format/go/grammar"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
@@ -32,7 +33,8 @@ import (
 // pure/go/modules'; emitlang
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
-// minilang is the query family's (pure/query/go/modules); rand,
+// minilang is the query family's (pure/query/go/modules); query is the
+// SQLite store's (praxis/sqlite/go/query); rand,
 // time-util, log, io, net, tui, vault, vm and debug are praxis's
 // (praxis/go/modules/rand, praxis/go/modules/timeutil,
 // praxis/go/modules/log, praxis/go/modules/io, praxis/go/modules/net,
@@ -43,7 +45,6 @@ import (
 // praxis/go/modules/test and praxis/go/modules/repl, on
 // praxis/go/bodymod); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
-	"query": BuildQueryModule,
 	"model": BuildModelModule,
 }
 
@@ -90,8 +91,9 @@ func Resolve(name string, parent *native.Registry) (native.ModuleDesc, error) {
 // find answers the native module name names: one of lang's own, carrying
 // the docs and examples docs.go registers for it, or one of the layers'
 // below lang — pure's (pure/go/modules), the format family's
-// (pure/format/go/modules), the query family's (pure/query/go/modules) or
-// praxis's (praxis/go/modules) — which carry their own. Resolving it
+// (pure/format/go/modules), the query family's (pure/query/go/modules),
+// praxis's (praxis/go/modules) or the SQLite store's
+// (praxis/sqlite/go/query) — which carry their own. Resolving it
 // stamps each exported function with its provenance and docs
 // (pure.NativeModule).
 func find(name string) (pure.NativeModule, bool) {
@@ -106,7 +108,8 @@ func find(name string) (pure.NativeModule, bool) {
 // layerModules are the native modules of the layers below lang, by name:
 // pure's (pure/go/modules), the format family's (pure/format/go/modules,
 // and boru:parse from pure/format/go/grammar), the query family's
-// (pure/query/go/modules) and praxis's (praxis/go/modules/rand,
+// (pure/query/go/modules), the SQLite store's boru:query
+// (praxis/sqlite/go/query) and praxis's (praxis/go/modules/rand,
 // praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io,
 // praxis/go/modules/net, praxis/go/modules/tui, praxis/go/modules/vault,
 // praxis/go/modules/vm and praxis/go/modules/debug, and the modules
@@ -131,7 +134,7 @@ func find(name string) (pure.NativeModule, bool) {
 // language (bodyModules).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
-	for _, m := range append(append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module()), bodyModules()...) {
+	for _, m := range append(append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module(), sqlquery.Module()), bodyModules()...) {
 		byName[m.Name] = m
 	}
 	str := puremods.StringUtilWith(normalize.Unicode)
@@ -203,7 +206,7 @@ func InstallMatrixExports(r *native.Registry) error {
 // and host shim for `import "boru:<m.Name>"`.
 func installModuleExports(r *native.Registry, m pure.NativeModule) error {
 	desc, err := m.Build(r)
-	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util, boru:log, boru:io, boru:net and boru:debug, whose builds fail only where pure.ModuleHome or pure.RegisterNatives does — on a native name core.ValidateWordName refuses, and their natives' names (boru:net's API words, prepare and direct, among them) are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
+	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util, boru:log, boru:io, boru:net, boru:query and boru:debug, whose builds fail only where pure.ModuleHome or pure.RegisterNatives does — on a native name core.ValidateWordName refuses, and their natives' names (boru:net's API words, prepare and direct, among them) are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
 		return err
 	}
 	for name, exportMap := range desc.Exports {
@@ -258,6 +261,14 @@ func InstallIOExports(r *native.Registry) error {
 // setup, so `Net.fetch` etc. resolve without wiring the full resolver.
 func InstallNetExports(r *native.Registry) error {
 	return installModuleExports(r, netModule())
+}
+
+// InstallQueryExports builds the query module and installs its exports as
+// defs — the convenience equivalent of running `import "boru:query"` in
+// test setup, so `Query.select` etc. resolve without wiring the full
+// resolver.
+func InstallQueryExports(r *native.Registry) error {
+	return installModuleExports(r, sqlquery.Module())
 }
 
 // InstallLogExports builds the log module (logModule) and installs its

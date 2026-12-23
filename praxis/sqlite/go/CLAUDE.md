@@ -3,18 +3,20 @@
 The `sqlite` module (`github.com/boru-lang/boru/praxis/sqlite/go`,
 package `sqlite`) is boru's table store: a SQLite database held in
 memory, where a program's tables are stored (`boru:io` stores each table
-it reads) and queried (`boru:query`'s words). It is a module of the
-praxis family beside `praxis/go`, whose root package it imports for the
-slot's key (`praxis.CapSQLite`) and the host's policy, and it sits below
-`lang`:
+it reads) and queried (`boru:query`'s words, its package `query`). It
+is a module of the praxis family beside `praxis/go`, whose root package
+it imports for the slot's key (`praxis.CapSQLite`) and the host's
+policy, and it sits below `lang`:
 
 ```
 core/go  ←  praxis/go  ←  praxis/sqlite/go  ←  lang/go  ←  cmd/go
 ```
 
-It came from `lang/go/native` in item `praxis-sqlite`'s first slice
-(design/CLI-BASE-LAYER.0.md §3.6). `boru:query` is still lang's and
-comes here in the next slice.
+The store came from `lang/go/native` in item `praxis-sqlite`'s first
+slice, and `boru:query`, from `lang/go/native` and `lang/go/modules`, in
+its second (design/CLI-BASE-LAYER.0.md §3.6). The query package also
+imports `pure/go` for the native-module kit its exports are built with;
+a praxis host links pure already.
 
 ## A leaf a host may leave out
 
@@ -26,8 +28,8 @@ platform it builds for. So nothing in `praxis/go` may import this
 module, and nothing here may grow a dependency a praxis host would then
 link: what the store needs from praxis is the root package's slot and
 policy, nothing more. `lang` installs the store in every registry it
-builds (`native/setup.go` calls `sqlite.Install`), and `HostSQLite`
-forwards to `HostStore`.
+builds (`native/setup.go` calls `sqlite.Install`) and offers
+`boru:query` (`modules/modules.go`).
 
 ## What lives here
 
@@ -36,7 +38,8 @@ forwards to `HostStore`.
   `praxis.CapSQLite`, emptied by a nil store or by a policy that
   uninstalls the scope `sqlite`.
 - `sql.go` — what both builds share: `ErrClosed`, `columnType` (a
-  field's type to its column's), `quoteIdent` (backticks, and why),
+  field's type to its column's), `QuoteIdent` (backticks, and why;
+  exported because the query words quote every name with it),
   `joinQuoted` and `placeholders`.
 - `store.go` (`!js`) — the store over modernc: `open` (on first use, one
   connection held for the store's life, the attach limit, the cleanup),
@@ -50,6 +53,13 @@ forwards to `HostStore`.
   `fault_test.go` (a `database/sql` driver that fails at a chosen step),
   `convert_test.go`, `host_test.go` (the slot, the policy, goroutines and
   the cleanup), `helpers_test.go` and `example_test.go`.
+- `query/` — package `query`, `boru:query`: `doc.go`; `module.go`
+  (`Module`, and `build`, which wraps each word as an export); `words.go`
+  (the words and their handlers); `query.go` (the query builder, the SQL
+  it writes, and how it runs on the store); `walk.go` (the depth count a
+  clause's walkers share); `docs.go` (each export's page and examples).
+  Its tests run programs on a registry with basic's and pure's words and
+  a store (`helpers_test.go`'s `newRegistry`).
 
 ## Rules that bite
 
