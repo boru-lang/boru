@@ -42,14 +42,14 @@ and links, and what it calls — on every pull request.
 
 ```go
 r.Modules.Resolver = pure.NativeResolver(modules.MiniLang())
-r.BindSugarWord(core.SugarMini, "mini")
 // import "boru:minilang"  ('a1b22c333' mini re '[0-9]+').lst.m   answers '333'
 // import "boru:minilang"  'report.txt' +gex/*.txt/              answers 'report.txt'
 // import "boru:minilang"  [1 2 3] mini jq 'map(. * 10)'         answers [[10 20 30]]
 ```
 
 The registry is a pure host's: pure's sets and its macro words
-(`pure.InstallMacro`), which hold `mini`. `MiniLang.kinds` lists the
+(`pure.InstallMacro`), which hold `mini` and bind its literal sugar.
+`MiniLang.kinds` lists the
 kinds, and a kind the module does not hold is refused
 (`mini_unknown_lang`). The package's `Example` is this program, and
 `go test` runs it.
@@ -82,11 +82,10 @@ holds it. `ExampleNewMiniLangFn` shows one.
 
 ## What a host should know
 
-- **The sugar is the host's.** The literal `+re/[a-z]+/` is a sugar the
-  host binds to `mini` (`r.BindSugarWord(core.SugarMini, "mini")`), as it
-  binds each sugar role; pure binds none. A host that does not has the
-  literal refused (`sugar_unbound`), and `mini re '[a-z]+'` works either
-  way.
+- **The sugar comes with the word.** The literal `+re/[a-z]+/` is a sugar
+  for `mini`, which pure's macro set binds as it installs the word
+  (`pure.InstallMacro`). A host without the macro set has the literal
+  refused (`sugar_unbound`), as it has `mini` refused.
 - **A jq filter reads its input and nothing else.** Its `env` and `$ENV`
   are empty, and `input`, `inputs`, `import` and `include` are refused,
   whatever its host gives.

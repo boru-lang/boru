@@ -547,7 +547,8 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	// name does not end in the "on" suffix (micron.go).
 	"micron_name": SeverityError,
 	// A strict read (getr/dotr) whose miss is statically decidable — a
-	// known Micron kind with a concrete unknown key (native_micron.go), a
+	// known Micron kind with a concrete unknown key (basic/go/content:
+	// micron_access.go getrMicronReturns), a
 	// concrete map / class schema / module export the key provably misses
 	// (pure/go: accessor.go getrNodeReturns / getrObjectReturns,
 	// module_fields.go), or a statically-None strict-read parent.

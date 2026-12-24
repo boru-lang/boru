@@ -106,19 +106,3 @@ func TestDelKeyShapesMatchSet(t *testing.T) {
 		}
 	}
 }
-
-// del over a Micron is refused as set is — a Micron is immutable — and its
-// check-mode mirror is total: the Micron rows are lang's (micronNatives),
-// the other receivers' del is pure's (pure/go/storage_del_test.go).
-func TestDelMicronRefusal(t *testing.T) {
-	r := w9Reg(t)
-	_, err := delMicronHandler([]Value{NewString("kind"), NewTypeLiteral(TMicron)}, nil, nil, r)
-	w9wantErr(t, err, "immutable")
-	if got := delMicronDetail(nil); !strings.Contains(got, "Micron values are immutable") {
-		t.Errorf("delMicronDetail fallback = %q, want the bare Micron name", got)
-	}
-	// Arity guard: a short arg list must not panic and must not mirror.
-	if got := delMicronReturns(nil, r); len(got) != 0 {
-		t.Errorf("delMicronReturns(nil) = %v, want empty", got)
-	}
-}

@@ -40,14 +40,6 @@ func bare(pol policy.Policy) (*core.Registry, error) {
 			return nil, err
 		}
 	}
-	for kind, word := range map[core.SugarKind]string{
-		core.SugarUsurp: "usurp", core.SugarStackArgs: "stack-args",
-		core.SugarForwardArgs: "forward-args", core.SugarForceArity: "force-arity",
-		core.SugarLambda: "afn", core.SugarGenHead: "gen",
-		core.SugarGenApply: "of", core.SugarGenDefault: "default",
-	} {
-		r.BindSugarWord(kind, word)
-	}
 	return r, nil
 }
 

@@ -538,25 +538,6 @@ var (
 	// `make` helpers, ported alongside the make word in core/go/core_make.go.
 	makeFieldValue   = core.MakeFieldValue
 	ResolveFieldType = core.ResolveFieldType
-
-	// `get`/`set` helper, ported with those words to eng/go/core_storage.go.
-	getKey = core.GetKey
-)
-
-// Sugar roles (core/go/sugar.go — ADR-012 rule 3, 2026-08-04
-// amendment): the keys bindSugarWords binds boru's word names to.
-const (
-	SugarUsurp       = core.SugarUsurp
-	SugarStackArgs   = core.SugarStackArgs
-	SugarForwardArgs = core.SugarForwardArgs
-	SugarForceArity  = core.SugarForceArity
-	SugarMini        = core.SugarMini
-	SugarLambda      = core.SugarLambda
-	SugarAngle       = core.SugarAngle
-	SugarTypeBound   = core.SugarTypeBound
-	SugarGenHead     = core.SugarGenHead
-	SugarGenApply    = core.SugarGenApply
-	SugarGenDefault  = core.SugarGenDefault
 )
 
 // Re-exports of functions that read a Value through a pointer. They are

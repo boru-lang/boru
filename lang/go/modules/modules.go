@@ -2,9 +2,10 @@
 // imported by names of the form "boru:<name>". Every one is built by a
 // layer below lang — pure, the format and query families, praxis, the
 // SQLite store or the SDK — and lang builds none of its own: this
-// package resolves a name to one (Resolve, InstallResolver) and gives
-// the modules that need it what the language supplies (its *_host.go
-// files, and the aontu kind of parselang_aontu.go).
+// package lists the ones the language offers (All), resolves a name to
+// one behind the run's policy (Resolve, InstallResolver) and gives the
+// modules that need it what the language supplies (its *_host.go files,
+// and the aontu kind of parselang_aontu.go).
 //
 // A native module produces a ModuleDesc with exports, just like a
 // file-based module. The exported words are accessed via dot notation:
@@ -15,11 +16,20 @@
 package modules
 
 import (
+	"slices"
+	"strings"
+	"sync"
+
 	"github.com/boru-lang/boru/lang/go/native"
+	praxis "github.com/boru-lang/boru/praxis/go"
+	climod "github.com/boru-lang/boru/praxis/go/modules/cli"
 	iomod "github.com/boru-lang/boru/praxis/go/modules/io"
+	replmod "github.com/boru-lang/boru/praxis/go/modules/repl"
+	siftmod "github.com/boru-lang/boru/praxis/go/modules/sift"
+	testmod "github.com/boru-lang/boru/praxis/go/modules/test"
 	tuimod "github.com/boru-lang/boru/praxis/go/modules/tui"
 	vaultmod "github.com/boru-lang/boru/praxis/go/modules/vault"
-	"github.com/boru-lang/boru/praxis/go/policy"
+	vaulttuimod "github.com/boru-lang/boru/praxis/go/modules/vaulttui"
 	modelmod "github.com/boru-lang/boru/praxis/sdk/go/model"
 	sqlquery "github.com/boru-lang/boru/praxis/sqlite/go/query"
 	"github.com/boru-lang/boru/pure/format/go/grammar"
@@ -30,114 +40,95 @@ import (
 	querymods "github.com/boru-lang/boru/pure/query/go/modules"
 )
 
-// Resolve resolves a native module name and returns a ModuleDesc.
-// The parent registry is used to generate module IDs and inherit context.
-// This function is intended to be called from the import handler.
+// All returns the native modules the language offers, each once, in
+// name order — the list lang.New's resolver is built from (Resolve). A
+// host that offers a list of its own builds its resolver the same way:
 //
-// Consults the policy installed on parent (if any). The modules
-// scope must allow the "import" op with the resolved module ID; if
-// the policy has modules.install=false, all imports are declined with
-// modules_disabled.
+//	r.Modules.Resolver = praxis.PolicyResolver(pure.NativeResolver(mods...))
+//
+// The list is pure's modules (pure/go/modules); the format family's
+// (pure/format/go/modules, and boru:parse from pure/format/go/grammar);
+// the query family's (pure/query/go/modules); praxis's
+// (praxis/go/modules/…), five of them written in boru — boru:cli,
+// boru:sift, boru:vault-tui, boru:test and boru:repl, whose bodies run
+// on the language (bodyHost); the SQLite store's boru:query
+// (praxis/sqlite/go/query) and the SDK's boru:model
+// (praxis/sdk/go/model). Several take what the language gives them: its
+// boru:string-util normalises Unicode with x/text's normaliser
+// (normalize.Unicode), which pure does not link; its boru:minilang reads
+// Micron literals and answers jq's clock and time-zone functions
+// (miniLangHost); its boru:parselang parses aontu too, after the tabnas
+// kinds (aontuKind); its boru:rand seeds each import's generator from
+// the run's clock (randModule), its boru:time-util reads the time from
+// that clock (timeModule) and its boru:log stamps its records from it
+// (logModule); its boru:net has the SDK's API words after fetch
+// (netModule); its boru:vm runs each sandbox on the language under the
+// sandbox's policy (vmModule); its boru:scry lists the language's
+// modules (scryModule), and its boru:debug lists them too and compiles
+// Debug.disasm's body on the language (debugModule).
+//
+// Each call builds the list afresh; building a module only describes
+// it, and an import builds what it exports (pure.NativeModule).
+func All() []pure.NativeModule {
+	h := bodyHost()
+	mods := []pure.NativeModule{
+		puremods.ArrayUtil(), puremods.BinUtil(), puremods.Fmt(), puremods.FnUtil(),
+		puremods.LogicUtil(), puremods.MathUtil(), puremods.MatrixUtil(), puremods.Report(),
+		scryModule(), puremods.StringUtilWith(normalize.Unicode), puremods.TypeUtil(),
+		fmtmods.EmitLang(), fmtmods.ParseLangWith(aontuKind()), grammar.Parse(),
+		querymods.MiniLangWith(miniLangHost()),
+		randModule(), timeModule(), logModule(), iomod.Module(), netModule(),
+		tuimod.Module(), vaultmod.Module(), vmModule(), debugModule(),
+		climod.Module(h), siftmod.Module(h), vaulttuimod.Module(h), testmod.Module(h), replmod.Module(h),
+		sqlquery.Module(), modelmod.Module(),
+	}
+	slices.SortFunc(mods, func(a, b pure.NativeModule) int { return strings.Compare(a.Name, b.Name) })
+	return mods
+}
+
+// offered is the language's modules as an import reaches them, built
+// from All the first time Resolve or Names asks (offer): the resolver,
+// behind the run's policy, and the names, in order. Building on first
+// use spares a process that imports no module the building, and leaves
+// the modules that reach the language's modules — boru:vm's sandboxes
+// resolve through Resolve, boru:scry and boru:debug list Names — free
+// to name them where they are built: neither variable has an
+// initialiser for theirs to depend on. Nothing All builds may call
+// Resolve or Names while it builds (offerOnce would wait on itself);
+// they call them only as a program runs.
+var (
+	offerOnce sync.Once
+	offered   struct {
+		resolve func(name string, parent *native.Registry) (native.ModuleDesc, error)
+		names   []string
+	}
+)
+
+// offer builds offered once.
+func offer() {
+	offerOnce.Do(func() {
+		mods := All()
+		offered.resolve = praxis.PolicyResolver(pure.NativeResolver(mods...))
+		offered.names = make([]string, len(mods))
+		for i, m := range mods {
+			offered.names[i] = m.Name
+		}
+	})
+}
+
+// Resolve resolves a native module name for parent, the importing
+// registry, and returns its descriptor — the resolver lang.New installs
+// (InstallResolver). The module is one of the language's (All), and the
+// policy installed on parent, if any, must let a program import it
+// (praxis.PolicyResolver): the modules scope must allow the "import" op
+// with the module's id and the kind "native", and neither the scope nor
+// the module's own subscope may be uninstalled. A refusal carries its
+// policy code; a name the language offers no module for is refused
+// uncoded (pure.UnknownNativeModule), and the import gives it its code.
 func Resolve(name string, parent *native.Registry) (native.ModuleDesc, error) {
-	moduleID := "boru:" + name
-	if pol := native.HostPolicy(parent); pol != nil {
-		// kind is always supplied: a where-predicate on an ABSENT arg passes
-		// vacuously, so without it a profile's `where: {kind: ["file"]}`
-		// admission (NUR079's file-module gate) would admit every native
-		// module too. A refusal carries its policy code (PolicyRefusal), as
-		// the file-module gate's does; the scope-level install:false is
-		// Check's own first step.
-		args := policy.Args{"module": moduleID, "kind": "native"}
-		if err := pol.Check("modules", "import", args); err != nil {
-			return native.ModuleDesc{}, native.PolicyRefusal(parent, "import", err)
-		}
-		// Per-module install:false check via the subscope.
-		if !pol.Scope("modules").Scopes[moduleID].Installed() {
-			return native.ModuleDesc{}, native.PolicyRefusal(parent, "import", &policy.Denied{
-				Code:    policy.CodeCapabilityNotInstalled,
-				Scope:   "modules",
-				Op:      "import",
-				Profile: pol.Name(),
-				Blame:   "modules.scopes." + moduleID + ".install=false",
-				Args:    args,
-			})
-		}
-	}
-	m, ok := find(name)
-	if !ok {
-		return native.ModuleDesc{}, pure.UnknownNativeModule(name)
-	}
-	return m.Resolve(parent)
+	offer()
+	return offered.resolve(name, parent)
 }
-
-// find answers the native module name names: one of the layers' below
-// lang — pure's (pure/go/modules), the format family's
-// (pure/format/go/modules), the query family's (pure/query/go/modules),
-// praxis's (praxis/go/modules), the SQLite store's
-// (praxis/sqlite/go/query) or the SDK's (praxis/sdk/go/model) — each
-// carrying its own docs and examples. Resolving it stamps each exported
-// function with its provenance and docs (pure.NativeModule). lang builds
-// no module of its own.
-func find(name string) (pure.NativeModule, bool) {
-	m, ok := layerModules[name]
-	return m, ok
-}
-
-// layerModules are the native modules of the layers below lang, by name:
-// pure's (pure/go/modules), the format family's (pure/format/go/modules,
-// and boru:parse from pure/format/go/grammar), the query family's
-// (pure/query/go/modules), the SQLite store's boru:query
-// (praxis/sqlite/go/query), the SDK's boru:model (praxis/sdk/go/model)
-// and praxis's (praxis/go/modules/rand,
-// praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io,
-// praxis/go/modules/net, praxis/go/modules/tui, praxis/go/modules/vault,
-// praxis/go/modules/vm and praxis/go/modules/debug, and the modules
-// written in boru:
-// praxis/go/modules/cli, praxis/go/modules/sift,
-// praxis/go/modules/vaulttui, praxis/go/modules/test and
-// praxis/go/modules/repl). The language offers them all, so it makes them
-// once. Its boru:string-util normalises Unicode, with x/text's
-// normaliser (normalize.Unicode), which pure does not link; its
-// boru:minilang reads Micron literals and answers jq's clock and
-// time-zone functions with what the language gives it (miniLangHost); its
-// boru:parselang parses aontu too, after the tabnas kinds (aontuKind); its
-// boru:rand seeds each import's generator from the run's clock
-// (randModule), its boru:time-util reads the time from that clock
-// (timeModule), its boru:log stamps its records from it (logModule), its
-// boru:net has the API words after fetch (netModule), its boru:vm runs
-// each sandbox on the language under the sandbox's policy (vmModule), its
-// boru:scry lists the language's modules (scryModule), and its boru:debug
-// lists them too and compiles Debug.disasm's body on the language
-// (debugModule); the bodies of
-// boru:cli, boru:sift, boru:vault-tui, boru:test and boru:repl run on the
-// language (bodyModules).
-var layerModules = func() map[string]pure.NativeModule {
-	byName := map[string]pure.NativeModule{}
-	for _, m := range append(append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module(), sqlquery.Module(), modelmod.Module()), bodyModules()...) {
-		byName[m.Name] = m
-	}
-	str := puremods.StringUtilWith(normalize.Unicode)
-	byName[str.Name] = str
-	mini := querymods.MiniLangWith(miniLangHost())
-	byName[mini.Name] = mini
-	pl := fmtmods.ParseLangWith(aontuKind())
-	byName[pl.Name] = pl
-	rnd := randModule()
-	byName[rnd.Name] = rnd
-	tu := timeModule()
-	byName[tu.Name] = tu
-	vm := vmModule()
-	byName[vm.Name] = vm
-	sc := scryModule()
-	byName[sc.Name] = sc
-	dbg := debugModule()
-	byName[dbg.Name] = dbg
-	lg := logModule()
-	byName[lg.Name] = lg
-	nt := netModule()
-	byName[nt.Name] = nt
-	return byName
-}()
 
 // InstallResolver wires the native-module resolver onto reg — the single
 // production point where `import "boru:<name>"` is enabled. lang.New calls
@@ -212,9 +203,9 @@ func InstallRandExports(r *native.Registry) error {
 }
 
 // InstallTestExports builds the test module (praxis/go/modules/test, on
-// the language: bodyModules) and installs its exports as defs.
+// the language: bodyHost) and installs its exports as defs.
 func InstallTestExports(r *native.Registry) error {
-	desc, err := layerModules["test"].Build(r)
+	desc, err := testmod.Module(bodyHost()).Build(r)
 	if err != nil {
 		return err
 	}
@@ -266,12 +257,9 @@ func InstallDebugExports(r *native.Registry) error {
 	return installModuleExports(r, debugModule())
 }
 
-// Names returns the list of available native module names: the layers'
-// below lang.
+// Names returns the names of the native modules the language offers
+// (All), in order: a copy of its own, the caller's to change.
 func Names() []string {
-	names := make([]string, 0, len(layerModules))
-	for name := range layerModules {
-		names = append(names, name)
-	}
-	return names
+	offer()
+	return slices.Clone(offered.names)
 }

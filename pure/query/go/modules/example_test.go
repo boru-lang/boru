@@ -11,9 +11,9 @@ import (
 	"github.com/boru-lang/boru/pure/query/go/modules"
 )
 
-// A host offers boru:minilang beside pure's sets and its macro words, and
-// binds the mini sugar role so a literal like `+gex/*.txt/` reads as a
-// mini call: a program imports the module, and mini runs a source in the
+// A host offers boru:minilang beside pure's sets and its macro words,
+// which bind the mini sugar role, so a literal like `+gex/*.txt/` reads as
+// a mini call: a program imports the module, and mini runs a source in the
 // kind it names. A host that gives the module nothing has what reads the
 // machine refused: jq's clock, and the Micron literals, whose grammar is
 // the host's.
@@ -32,7 +32,6 @@ func Example() {
 		fmt.Println(err)
 		return
 	}
-	r.BindSugarWord(core.SugarMini, "mini")
 	r.SetParseFunc(parser.Parse)
 	r.Modules.Resolver = pure.NativeResolver(modules.MiniLang())
 	r.MarkReady()

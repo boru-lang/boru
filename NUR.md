@@ -811,7 +811,7 @@ at all 117 literal keys) and `praxis/go/modules/cli/cli.boru` (`(quote …)` at
 `praxis/go/modules/vaulttui/vault_tui.boru` (shipped, `//go:embed`-ed; 77
 bare-word key sites, e.g. `state set screens …`), `kg/report.boru:334`,
 `design/examples/apps/todo-tui.boru:52` and the linguist samples.
-lang/go/CLAUDE.md:303-316 (the "**`dot` / `dotr` vs `get` / `getr`
+lang/go/CLAUDE.md:522-535 (the "**`dot` / `dotr` vs `get` / `getr`
 (CRITICAL)**" bullet). Since 2026-08-21 `has` evaluates its key like
 `get` (maintainer direction; `lang/spec/corpus-core.tsv`, incl. the
 `ERROR:undefined_word` negative), so this covers `set` alone.

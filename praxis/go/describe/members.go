@@ -83,9 +83,10 @@ func prop(name, typ string) Member { return Member{Name: name, Detail: typ, Kind
 
 // micronLeafMembers is the property table for the twelve builtin Scalar/Micron
 // leaves — stored primary fields plus derived properties — mirroring
-// eng.MicronProperty / native.getMicronReturns (a sync test in members_test.go
-// keeps them from drifting). Keyed by the leaf's short type name, which is what
-// the checker's residual stack reports.
+// content.MicronProperty and get's check-mode half for a Micron receiver
+// (basic/go/content/micron_access.go; TestMicronLeafTableSync in
+// members_test.go keeps them from drifting). Keyed by the leaf's short type
+// name, which is what the checker's residual stack reports.
 var micronLeafMembers = map[string][]Member{
 	"Pathon": {
 		prop("parts", "List"), prop("abs", "Boolean"), prop("volume", "String"),

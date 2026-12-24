@@ -16,10 +16,8 @@
 // after which `import "boru:minilang"` binds the MiniLang namespace, and
 // `"a1b2" mini re '\d'` matches. The `mini` word is pure's, in the macro
 // set a host opts in to; it reaches the kinds through the namespace the
-// import binds. The literal form `+re/\d/` is a sugar the host binds to
-// that word, as it binds each sugar role:
-//
-//	r.BindSugarWord(core.SugarMini, "mini")
+// import binds. The literal form `+re/\d/` is a sugar for that word,
+// which the macro set binds as it installs the word.
 //
 // What a pure module cannot know it asks its host for ([MiniLangWith],
 // [MiniLangHost]): the grammar of the Micron literals, which links

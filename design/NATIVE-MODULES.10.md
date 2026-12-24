@@ -252,9 +252,12 @@ Native modules live in `modules/`. Each module:
 3. Packages them into a `ModuleDesc` with named exports
 4. The import handler installs exports as defs via `installExports`
 
-The resolver (`modules.Resolve`) maps module names to their builder
-functions and is wired into the registry via `Registry.NativeModResolver`
-in `boru.go`.
+The resolver is a list a host passes: `pure.NativeResolver(mods...)`
+answers a name from its `pure.NativeModule`s, and praxis's
+`PolicyResolver` puts the run's `modules` policy in front of it. lang's
+list is `All` (`lang/go/modules/modules.go`); `modules.Resolve` answers
+it and `modules.InstallResolver` sets it as a registry's
+`Modules.Resolver`, building the table on the first import.
 
 ## Adding a New Native Module
 

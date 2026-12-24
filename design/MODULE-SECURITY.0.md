@@ -1152,12 +1152,12 @@ the model does *not* cover.
 ### 9.1 Native modules are the trusted computing base
 
 Everything in §2–§8 confines **boru-source** modules. A **native/Go** module —
-anything reached via `import "boru:<name>"` through the static compile-time
-`modules` map, or registered by a host via `(*Boru).Register` /
+anything reached via `import "boru:<name>"` through a host's compile-time
+module list (lang's `modules.All`), or registered by a host via `(*Boru).Register` /
 `RegisterNativeFunc` / `RegisterExternalBuiltin` / `ExtensionPayload` — is
 arbitrary Go. It runs with the process's full authority (files, network, exec,
 memory) and Tratt's original argument applies to it *in full*. Policy gates
-whether a native module is **imported** (`modules.Resolve`), but once loaded its
+whether a native module is **imported** (`praxis.PolicyResolver`), but once loaded its
 Go executes unsandboxed; the fine-grained wrappers only gate the *host
 capabilities* it chooses to route through, not what its Go can do directly.
 

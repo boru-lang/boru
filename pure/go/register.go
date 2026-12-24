@@ -160,10 +160,15 @@ func InstallList(r *core.Registry) error {
 // ParseLang or EmitLang namespace a program imports, or a fn value of the
 // kind's shape. The module that exports a mini-language kind may give mini
 // a compile hook for it on the importing registry
-// (core.Registry.SetMiniCompileHook). A host that does not call
-// InstallMacro links none of the set's code.
+// (core.Registry.SetMiniCompileHook). It binds the literal form of a
+// mini-language, `+re/[0-9]+/` (SugarMini), to mini. A host that does not
+// call InstallMacro links none of the set's code.
 func InstallMacro(r *core.Registry) error {
-	return installNatives(r, "pure/macro", macroNatives())
+	return r.Install("pure/macro", func(r *core.Registry) error {
+		registerNatives(r, macroNatives())
+		r.BindSugarWord(core.SugarMini, "mini")
+		return nil
+	})
 }
 
 // InstallMake installs make: a typed value built from data — a scalar of
@@ -276,9 +281,18 @@ func InstallUnpack(r *core.Registry) error {
 // or a lens read off its receiver), rebind (a lens given a receiver), and
 // usurp, stack-args, forward-args and force-arity (a function wrapped to
 // dispatch with its arguments reversed, from the stack, forward, or with a
-// given count of them).
+// given count of them). It binds the sugars that lower to those four:
+// `/u` to usurp, `/s` to stack-args, `/f` to forward-args and `/N` to
+// force-arity.
 func InstallValof(r *core.Registry) error {
-	return installNatives(r, "pure/valof", valofNatives)
+	return r.Install("pure/valof", func(r *core.Registry) error {
+		registerNatives(r, valofNatives)
+		r.BindSugarWord(core.SugarUsurp, "usurp")
+		r.BindSugarWord(core.SugarStackArgs, "stack-args")
+		r.BindSugarWord(core.SugarForwardArgs, "forward-args")
+		r.BindSugarWord(core.SugarForceArity, "force-arity")
+		return nil
+	})
 }
 
 // InstallWalk installs walk: a visit of every node of a value — the
@@ -300,9 +314,14 @@ func InstallXml(r *core.Registry) error {
 // installNatives installs the words natives as the set called name, once.
 func installNatives(r *core.Registry, name string, natives []core.NativeFunc) error {
 	return r.Install(name, func(r *core.Registry) error {
-		for _, n := range natives {
-			r.RegisterNativeFunc(n)
-		}
+		registerNatives(r, natives)
 		return nil
 	})
+}
+
+// registerNatives registers each of the given native words.
+func registerNatives(r *core.Registry, natives []core.NativeFunc) {
+	for _, n := range natives {
+		r.RegisterNativeFunc(n)
+	}
 }

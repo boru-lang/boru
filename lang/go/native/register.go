@@ -16,8 +16,12 @@ import (
 // language's sets (langSets), once. Called from DefaultRegistry. A set is
 // defined where its words are: the base language's (basic/go) and its
 // content types (basic/go/content), the pure words (pure/go), praxis's
-// (praxis/go), and the rest here, in the native_*.go and feature files
-// beside their handlers.
+// (praxis/go, praxis/sdk/go). lang defines none of its own: it is the
+// umbrella that installs them all. Each set binds the sugar roles of the
+// words it defines (ADR-012 rule 3): basic's definitions bind `=>` to
+// afn, its generics `Name<T>` to gen and of and a parameter's default to
+// default, pure's function-value set the four modifiers `/u /s /f /N`,
+// and its macro set the mini-language literal to mini.
 //
 // The core kernel registers no word of its own. It exposes algorithm
 // primitives (CoerceBoolean, TandValues, TorHandler, ...) that the sets
@@ -85,15 +89,14 @@ func langSets() []func(*Registry) error {
 		// kernel's Object, Record and Table Ideals that refine reaches.
 		pure.InstallTypes,
 		pure.InstallSort,
+		// The content types, with a Micron's rows of the storage and
+		// accessor words (basic/go/content).
 		content.Install,
-		installSet("lang/sugar", bindSugarWords),
 		basic.InstallControl,
 		// raise, and the Error value's fields.
 		pure.InstallError,
 		// The strict and presence readers (getr / dotr / has).
 		pure.InstallAccessor,
-		// Their rows for a Micron, whose properties are its content kind's.
-		nativeSet("lang/micron", micronNatives),
 		// The bytes words: conversion, slicing, concatenation and the
 		// binary frames.
 		pure.InstallBytes,
@@ -142,52 +145,4 @@ func langSets() []func(*Registry) error {
 		// wrap).
 		process.InstallService,
 	}
-}
-
-// nativeSet returns the set called name made of the given groups of native
-// words, installed once.
-func nativeSet(name string, groups ...[]NativeFunc) func(*Registry) error {
-	return func(r *Registry) error {
-		return r.Install(name, func(r *Registry) error {
-			for _, g := range groups {
-				registerNatives(r, g)
-			}
-			return nil
-		})
-	}
-}
-
-// installSet returns the set called name that install puts on a registry,
-// installed once.
-func installSet(name string, install func(*Registry)) func(*Registry) error {
-	return func(r *Registry) error {
-		return r.Install(name, func(r *Registry) error {
-			install(r)
-			return nil
-		})
-	}
-}
-
-// registerNatives registers each of the given native words.
-func registerNatives(r *Registry, natives []NativeFunc) {
-	for _, n := range natives {
-		r.RegisterNativeFunc(n)
-	}
-}
-
-// bindSugarWords binds the kernel's sugar roles to boru's word names
-// (ADR-012 rule 3, 2026-08-04 amendment). The parser emits structural
-// sugar markers; the engine lowers each marker through these bindings
-// at step time (core/go/sugar.go). This table is the ONLY place the
-// surface sugars' word names are decided.
-func bindSugarWords(r *Registry) {
-	r.BindSugarWord(SugarUsurp, "usurp")
-	r.BindSugarWord(SugarStackArgs, "stack-args")
-	r.BindSugarWord(SugarForwardArgs, "forward-args")
-	r.BindSugarWord(SugarForceArity, "force-arity")
-	r.BindSugarWord(SugarMini, "mini")
-	r.BindSugarWord(SugarLambda, "afn")
-	r.BindSugarWord(SugarGenHead, "gen")
-	r.BindSugarWord(SugarGenApply, "of")
-	r.BindSugarWord(SugarGenDefault, "default")
 }

@@ -1,7 +1,6 @@
 package native
 
 import (
-	"strings"
 	"testing"
 
 	parser "github.com/boru-lang/boru/parser/go"
@@ -49,16 +48,4 @@ func w9Top(t *testing.T, src string) Value {
 		t.Fatalf("run %q: empty stack", src)
 	}
 	return out[len(out)-1]
-}
-
-// w9wantErr fails the test unless err is an error whose text contains sub
-// (any error, when sub is empty).
-func w9wantErr(t *testing.T, err error, sub string) {
-	t.Helper()
-	if err == nil {
-		t.Fatalf("expected error containing %q, got nil", sub)
-	}
-	if sub != "" && !strings.Contains(err.Error(), sub) {
-		t.Fatalf("error %q does not contain %q", err.Error(), sub)
-	}
 }

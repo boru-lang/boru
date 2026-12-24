@@ -15,7 +15,8 @@ func installs(r *Registry) (resource, entity int, micron bool) {
 }
 
 // The set installs alone, on a registry with none of basic's words: the
-// definitions and the Ideal, recorded under its name, and no word.
+// definitions, the Ideal and a Micron's rows of the storage and accessor
+// words, recorded under its name, and no other word.
 func TestInstallAlone(t *testing.T) {
 	r := newTestRegistry(t)
 	if resource, entity, micron := installs(r); resource+entity != 0 || micron {
@@ -37,7 +38,18 @@ func TestInstallAlone(t *testing.T) {
 	}
 	for _, w := range []string{"def", "if", "dup", "gen", "make"} {
 		if r.IsBuiltinWord(w) {
-			t.Fatalf("the set installs no word, and %s is one", w)
+			t.Fatalf("the set installs no word but a Micron's rows, and %s is one", w)
+		}
+	}
+	for _, n := range micronAccessNatives {
+		fn := r.Lookup(n.Name)
+		if fn == nil || len(fn.Signatures) != len(n.Signatures) {
+			t.Fatalf("%s holds the Micron rows alone: %v", n.Name, fn)
+		}
+		for _, sig := range fn.Signatures {
+			if recv := sig.Args[len(sig.Args)-1]; !recv.Equal(TMicron) {
+				t.Fatalf("%s has a row over %s", n.Name, recv.Name())
+			}
 		}
 	}
 }
@@ -59,6 +71,9 @@ func TestInstallTwice(t *testing.T) {
 	}
 	if resource, entity, micron := installs(r); resource != 1 || entity != 1 || !micron {
 		t.Fatalf("the set installs each once: Resource %d, Entity %d, Micron Ideal %v", resource, entity, micron)
+	}
+	if fn := r.Lookup("get"); fn == nil || len(fn.Signatures) != 2 {
+		t.Fatalf("a Micron's rows of get are installed once: %v", fn)
 	}
 }
 

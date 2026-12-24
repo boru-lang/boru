@@ -11,9 +11,9 @@ import (
 
 // newTestRegistry is what this package's tests run on: a kernel registry
 // with pure's sets and its macro words (mini among them), the modules
-// behind import, ready to run. It binds the mini sugar role to the mini
-// word, as a host that offers the module does, so a literal `+re/[a-z]+/`
-// reads as `mini re '[a-z]+'`. It has no def or fn — words a host gets
+// behind import, ready to run. The macro set binds the mini sugar role to
+// the mini word, so a literal `+re/[a-z]+/` reads as `mini re '[a-z]+'`.
+// It has no def or fn — words a host gets
 // from lang — so a test program binds a name from Go (bindValue, bindFn)
 // or passes a value inline. Its boru:minilang is the one host's modules
 // answer: All()'s, which its host gives nothing, unless the test names
@@ -30,7 +30,6 @@ func newTestRegistry(mods ...pure.NativeModule) (*core.Registry, error) {
 	if err := pure.InstallMacro(r); err != nil {
 		return nil, err
 	}
-	r.BindSugarWord(core.SugarMini, "mini")
 	r.SetParseFunc(parser.Parse)
 	if len(mods) == 0 {
 		mods = All()
