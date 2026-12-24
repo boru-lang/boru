@@ -97,9 +97,3 @@ func HostStreamProbe(r *Registry) capabilities.StreamProbe { return praxis.HostS
 func SetHostStreamProbe(r *Registry, probe capabilities.StreamProbe) {
 	praxis.SetHostStreamProbe(r, probe)
 }
-
-// PolicyRefusal is praxis.PolicyRefusal: a gate's refusal with the code a
-// program's handler dispatches on.
-func PolicyRefusal(r *Registry, word string, err error) error {
-	return praxis.PolicyRefusal(r, word, err)
-}
