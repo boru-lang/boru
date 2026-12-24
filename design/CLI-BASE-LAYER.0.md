@@ -376,6 +376,29 @@ that `lang.New` always installs whole, so every builder is linked. The
 resolver becomes a list a host passes; `lang.New` passes all of them. A
 module's words are reached only through `import`.
 
+Done (`umbrella`). `lang` installs the sets and defines none of its
+own: its last, a Micron's rows of the storage and accessor words, is
+the content set's (`basic/go/content/micron_access.go`). Each set binds
+the sugar roles of the words it defines — basic's definitions `=>`, its
+generics `Name<T>` and a parameter's default, pure's function-value set
+the modifiers `/u /s /f /N`, its macro set the mini-language literal —
+so a host that installs a set has its syntax, and one that leaves it
+out has that syntax refused (`sugar_unbound`). The default registry's
+signatures are as they were, line for line. The 31 modules are a list,
+`modules.All` in `lang/go/modules`, in name order (`Names` is its
+names), that `Resolve` answers through `pure.NativeResolver`; the run's
+`modules` policy, which lang applied in its resolver, is praxis's gate
+(`praxis.PolicyResolver`), which any host puts in front of its own list
+and which refuses an import before the module is built. A host that
+offers fewer modules gives its registry that resolver over a list of
+its own, from the families' (`All` in `pure/go/modules`,
+`pure/format/go/modules` and `pure/query/go/modules`) and praxis's
+constructors; `host`'s options will take the list. The resolver and the
+names are made on the first import, not when the package initialises:
+`lang/go/modules`' initialisation allocates 704 bytes in 15 allocations
+where it allocated 95,312 in 679, and `boru -e 1` starts in 8.25 ms
+where it took 8.63 (medians of 200 interleaved runs).
+
 Done (`flat-install`). This section planned a second way in, from the
 same table: a module's words installed flat into the registry (`upper`
 as a bare word at tier 2). Ruling 18 removed it before it was built. No
@@ -4042,7 +4065,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done); fetch, `boru:net` and TLS in `modules/net`, which reaches the network through the root's HTTP access and policy and owns the slots of the client identities and the transports, its home natives-only, the language's API words added through `HostWords` (done); `boru:tui` and `boru:vault` in `modules/tui` and `modules/vault`, their backends the host's in slots the packages own, `lang` adding the slots to those a module body inherits, their homes natives-only, `boru:vault-tui` left in `lang` until the whole-language modules move (done); the loader of the modules a file holds in `loader`, the registry a module body runs on and the slots it inherits the host's (done); `help` and `describe`, with the examples computed for a word defined after startup and the members a value of a type answers, in `describe`, and `referent`, which only reads the bindings, in pure's quote set (done); the scaffold of a module written in boru in `bodymod`, its language the host's, and `boru:cli`, `boru:sift` and `boru:vault-tui` on it in `modules/cli`, `modules/sift` and `modules/vaulttui` — sift's words are pure, but its tests run a body written with basic's words, which a pure module may not require (done); `boru:test` on the scaffold in `modules/test`, the registry its shrinker replays a failing generator on the host's, with `boru:rand`'s words seeded (done); `boru:vm` in `modules/vm`, the registry each sandbox runs on the host's, built under the policy the module gives it, and `boru:repl` on the scaffold in `modules/repl`, its body importing `boru:net` and `boru:vm` (done); `boru:debug` in `modules/debug`, the modules it lists and the registry it disassembles on the host's — the last of the groups §3.6 gives praxis (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use. In slices: the store in `praxis/sqlite/go`, opened on first use, its one connection held, its database closed once nothing holds it, and no database attached to it (done); `boru:query` in `praxis/sqlite/go/query`, with the store's reading of a field type's parent, which its words leaned on, put right (done). Found on the way: a cast's type written into the SQL as the program spelled it, which a check of the store's README found (NUR564, done); goroutine tests that failed when a database closed before their count ended its goroutine during it (done); the SDK words' model read and requests, which went past the run's file and network policy and its context, which `praxis-sdk`'s inventory found (NUR565, done); the entity words, `prepare` and `direct` in `praxis/sdk/go`, a host that leaves it out linking no udk (done); `boru:model` in its package `model`, which links no udk, with the aontu include guard moved to praxis, so `lang` builds no module of its own (done) | a host without them links neither; `lang.New()` unchanged |
-| `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
+| `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list (done: lang defines no set of its own and each set binds its own sugar; the 31 modules are a list behind praxis's policy gate, made on the first import) | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |
 
 **host**

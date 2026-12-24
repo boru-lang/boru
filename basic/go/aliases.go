@@ -568,7 +568,9 @@ var (
 )
 
 // Sugar roles (core/go/sugar.go — ADR-012 rule 3, 2026-08-04
-// amendment): the keys bindSugarWords binds boru's word names to.
+// amendment): the keys a set binds the names of its words to — this
+// package's InstallDefinitions and InstallGenerics, and pure's
+// InstallValof and InstallMacro.
 const (
 	SugarUsurp       = core.SugarUsurp
 	SugarStackArgs   = core.SugarStackArgs
@@ -580,6 +582,7 @@ const (
 	SugarTypeBound   = core.SugarTypeBound
 	SugarGenHead     = core.SugarGenHead
 	SugarGenApply    = core.SugarGenApply
+	SugarGenDefault  = core.SugarGenDefault
 )
 
 // Re-exports of functions that read a Value through a pointer. They are

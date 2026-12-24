@@ -1,6 +1,10 @@
 package native
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/boru-lang/boru/basic/go/content"
+)
 
 // The arithmetic words' Micron default is pure's field-wise engine
 // (pure/go/scalar_ops.go), tested there on kinds of its own. What it does
@@ -18,7 +22,7 @@ func TestMicronDefaultKeepsAnOptionalField(t *testing.T) {
 		if err != nil || len(out) != 1 {
 			t.Fatalf("%s = %v, %v", src, out, err)
 		}
-		if p, ok := basicMicronProperty(out[0], "port"); !ok || p.String() != "8080" {
+		if p, ok := content.MicronProperty(out[0], "port"); !ok || p.String() != "8080" {
 			t.Errorf("%s: port %v (%v), want 8080 from the side that has it", src, p, ok)
 		}
 	}

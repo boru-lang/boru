@@ -18,11 +18,7 @@ func reportRegistry(t *testing.T) *native.Registry {
 		t.Fatal(err)
 	}
 	r.SetParseFunc(parser.Parse)
-	m, ok := find("report")
-	if !ok {
-		t.Fatal("the language offers no boru:report")
-	}
-	desc, err := m.Build(r)
+	desc, err := moduleNamed(t, "report").Build(r)
 	if err != nil {
 		t.Fatal(err)
 	}

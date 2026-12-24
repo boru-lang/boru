@@ -57,20 +57,31 @@ func InstallStack(r *Registry) error {
 // afn, fnsig, fnpred, args and const — and the finishing step that gives
 // def its keyword forms (`def f fn […]`, `def Name class {…}`): when the
 // registry is marked ready, def mirrors the signatures of each constructor
-// installed by then.
+// installed by then. It binds the `=>` sugar (SugarLambda) to afn, the
+// word it lowers to.
 func InstallDefinitions(r *Registry) error {
 	return r.Install("basic/definitions", func(r *Registry) error {
 		registerNatives(r, DefinitionNatives)
 		r.RegisterNativeFunc(ConstNative)
+		r.BindSugarWord(SugarLambda, "afn")
 		r.AddFinisher("basic/def-keyword-forms", finishDefKeywordForms)
 		return nil
 	})
 }
 
 // InstallGenerics installs the type-generics words: gen, extends, default
-// and of.
+// and of. It binds the sugar roles they lower: a generic head written
+// `Name<T>` to gen (SugarGenHead), a use site `Name<Integer>` and a bounded
+// type `X/t` to of (SugarGenApply), and a type parameter's default `T =
+// Integer` to default (SugarGenDefault).
 func InstallGenerics(r *Registry) error {
-	return installNatives(r, "basic/generics", GenNatives)
+	return r.Install("basic/generics", func(r *Registry) error {
+		registerNatives(r, GenNatives)
+		r.BindSugarWord(SugarGenHead, "gen")
+		r.BindSugarWord(SugarGenApply, "of")
+		r.BindSugarWord(SugarGenDefault, "default")
+		return nil
+	})
 }
 
 // InstallControl installs the control words: do, if, case, for, while,

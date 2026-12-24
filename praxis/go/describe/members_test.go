@@ -116,7 +116,7 @@ func TestMembersOfTypeDefensive(t *testing.T) {
 // MicronLeafNames lists the builtin Micron leaves that have a property
 // table: each is a builtin type, and MembersOfType answers each without a
 // registry. (Whether a table's properties are the ones the language
-// resolves is lang's TestMicronLeafTableSync.)
+// resolves is TestMicronLeafTableSync.)
 func TestMicronLeafNames(t *testing.T) {
 	leaves := MicronLeafNames()
 	for _, want := range []string{"Emailon", "Semveron"} {
@@ -130,6 +130,51 @@ func TestMicronLeafNames(t *testing.T) {
 		}
 		if len(MembersOfType(leaf, nil)) == 0 {
 			t.Errorf("%s is listed but has no members", leaf)
+		}
+	}
+}
+
+// TestMicronLeafTableSync keeps the property table (members.go, which the
+// LSP's member completion reads) from drifting from the property resolver
+// the language reads, get's check-mode half for a Micron receiver (the
+// content set's row, basic/go/content/micron_access.go): every property the
+// table lists for a leaf narrows a carrier of the leaf to a type or to
+// dynamic, never to the None of a miss, and an invented key misses. A leaf
+// that gains or loses a property fails this until the table follows.
+func TestMicronLeafTableSync(t *testing.T) {
+	r := reg(t)
+	var narrow core.ReturnsFunc
+	if fn := r.Lookup("get"); fn != nil {
+		for _, sig := range fn.Signatures {
+			if len(sig.Args) == 2 && sig.Args[1].Equal(core.TMicron) && sig.ReturnsFn != nil {
+				narrow = sig.ReturnsFn
+				break
+			}
+		}
+	}
+	if narrow == nil {
+		t.Fatal("get has no row for a Micron receiver")
+	}
+	miss := func(out []core.Value) bool {
+		return len(out) == 1 && !core.IsDynamic(&out[0]) && out[0].Parent() != nil && out[0].Parent().Equal(core.TNone)
+	}
+	for _, leaf := range MicronLeafNames() {
+		lt := core.Builtin.Lookup("Scalar/Micron/" + leaf)
+		if lt == nil {
+			t.Fatalf("leaf type Scalar/Micron/%s not registered", leaf)
+		}
+		carrier := core.NewCarrier(lt)
+		for _, m := range MembersOfType(leaf, nil) {
+			out := narrow([]core.Value{core.NewString(m.Name), carrier}, r)
+			if len(out) != 1 {
+				t.Fatalf("%s.%s: get narrows to %d values", leaf, m.Name, len(out))
+			}
+			if miss(out) {
+				t.Errorf("%s.%s is in the table but get reads it as a miss (None)", leaf, m.Name)
+			}
+		}
+		if out := narrow([]core.Value{core.NewString("zzNotAProp"), carrier}, r); !miss(out) {
+			t.Errorf("%s: an invented key does not miss (got %v)", leaf, out)
 		}
 	}
 }

@@ -505,7 +505,13 @@ modules it lists and the registry it disassembles on are the host's.
   `AontuIncludesRefused`, `AontuIncludeRefusal`; NUR560), which the
   language's `parse aontu` and the SDK's `boru:model` share. `PolicyRefusalCoded`
   (`policy_error.go`) gives a gate's refusal its code; the codes are
-  registered by `lang`, which owns them. A slot's key goes with the
+  registered by `lang`, which owns them. `PolicyResolver`
+  (`import_policy.go`) is the gate on `import "boru:…"`: it wraps a
+  host's native-module resolver, asks the policy's `modules` scope
+  (`import`, with the module's id and `kind: native`) and the module's
+  own `install` flag, and refuses with those codes before the module is
+  built; lang's resolver is `PolicyResolver` over `pure.NativeResolver`
+  of its list. A slot's key goes with the
   family that owns it, as boru:log's sinks, boru:io's formats,
   extensions and buffered standard input, boru:net's TLS identities and
   transports, and the backends of boru:tui and boru:vault have. The

@@ -519,9 +519,10 @@ func resolveNativeMod(r *core.Registry, path string) error {
 	}
 	desc, err := r.Modules.Resolver(name, r)
 	if err != nil {
-		// A policy refusal arrives CODED (modules.Resolve, PolicyRefusal) and
-		// is surfaced as it is, so its code reaches the program; any other
-		// failure keeps the import prefix.
+		// A refusal arrives CODED — a host's gate in front of the
+		// resolver, such as praxis.PolicyResolver, answers a
+		// *core.BoruError — and is surfaced as it is, so its code reaches
+		// the program; any other failure keeps the import prefix.
 		var be *core.BoruError
 		if errors.As(err, &be) {
 			return err

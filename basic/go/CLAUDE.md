@@ -107,8 +107,8 @@ itself (a slot). It is not a reason to add a dependency edge.
   ADR-012 rule 1 middle home), in the package `content`
   (`basic/go/content`) and a set of their own: `content.Install`
   installs what a registry holds of them, under `basic/content` — the
-  Resource/Entity definitions and the Micron Ideal — and lang lists it
-  among its sets. They are apart from the words so that the root
+  Resource/Entity definitions, the Micron Ideal and a Micron's rows of
+  the storage and accessor words — and lang lists it among its sets. They are apart from the words so that the root
   package links no network code: the structured scalars validate with
   `net`, `net/mail` and `net/url`, which make a build with cgo on
   dynamically linked, and `test/go/tiergate` holds a binary of the
@@ -118,6 +118,13 @@ itself (a slot). It is not a reason to add a dependency edge.
   and the root's tests cannot reach it — a content test lives in
   `content`.
   - `content/register.go` — `Install`, the set.
+  - `content/micron_access.go` — a Micron's rows of `set`, `del`,
+    `get`, `dot`, `getr`, `dotr` and `has`: the words are pure's
+    (`pure.InstallStorage`, `pure.InstallAccessor`), and a Micron's
+    properties are its content kind's, so its rows are here, read
+    through `MicronProperty` (`set` and `del` are errors: a Micron is
+    immutable). No row ties with another receiver's, so the words keep
+    one order whichever set installs first.
   - `content/native_temporal.go` — the `Scalar/Time` family (FixedIDs
     1000-1003): registrations, Behaviors/Comparers, constructors,
     and the `boru:time-util` module mints.

@@ -538,25 +538,6 @@ var (
 	// `make` helpers, ported alongside the make word in core/go/core_make.go.
 	makeFieldValue   = core.MakeFieldValue
 	ResolveFieldType = core.ResolveFieldType
-
-	// `get`/`set` helper, ported with those words to eng/go/core_storage.go.
-	getKey = core.GetKey
-)
-
-// Sugar roles (core/go/sugar.go — ADR-012 rule 3, 2026-08-04
-// amendment): the keys bindSugarWords binds boru's word names to.
-const (
-	SugarUsurp       = core.SugarUsurp
-	SugarStackArgs   = core.SugarStackArgs
-	SugarForwardArgs = core.SugarForwardArgs
-	SugarForceArity  = core.SugarForceArity
-	SugarMini        = core.SugarMini
-	SugarLambda      = core.SugarLambda
-	SugarAngle       = core.SugarAngle
-	SugarTypeBound   = core.SugarTypeBound
-	SugarGenHead     = core.SugarGenHead
-	SugarGenApply    = core.SugarGenApply
-	SugarGenDefault  = core.SugarGenDefault
 )
 
 // Re-exports of functions that read a Value through a pointer. They are
@@ -585,15 +566,12 @@ func IsTypedMap(v *core.Value) bool                          { return core.IsTyp
 func IsWord(v *core.Value) bool                              { return core.IsWord(v) }
 func AsForward(v *core.Value) (core.ForwardInfo, error)      { return core.AsForward(v) }
 func AsWord(v *core.Value) (core.WordInfo, error)            { return core.AsWord(v) }
-func NodeOf(t *core.Type) *core.Type                         { return core.NodeOf(t) }
 func IsBareTypeNode(v *core.Value) bool                      { return core.IsBareTypeNode(v) }
 func IsConcrete(v *core.Value) bool                          { return core.IsConcrete(v) }
 func IsTypeBody(v *core.Value) bool                          { return core.IsTypeBody(v) }
 func IsTypeLiteral(v *core.Value) bool                       { return core.IsTypeLiteral(v) }
 func NewValueRaw(t *core.Type, data core.Payload) core.Value { return core.NewValueRaw(t, data) }
 func NewCarrier(t *core.Type) core.Value                     { return core.NewCarrier(t) }
-func NewCarrierTypedList(elem *core.Type) core.Value         { return core.NewCarrierTypedList(elem) }
-func NewDynamicCarrier(t *core.Type) core.Value              { return core.NewDynamicCarrier(t) }
 func NewClassInstance(t *core.Type, info core.ClassInstanceInfo) core.Value {
 	return core.NewClassInstance(t, info)
 }
@@ -611,8 +589,9 @@ func makeConvert(src core.Value, targetType *core.Type) (core.Value, error) {
 func FnDefOf(d any) (*core.FnDefInfo, bool)  { return core.FnDefOf(d) }
 func FnDefCopy(d any) (core.FnDefInfo, bool) { return core.FnDefCopy(d) }
 
-// The occurrence state (core/go/occurrence.go): the identity and the flags,
-// read through the holder, never as fields of the value. (Its writer,
-// core.SetQuoted, lost its last caller here when boru:debug moved to praxis.)
-func IDOf(v *core.Value) string    { return core.IDOf(v) }
-func IsDynamic(v *core.Value) bool { return core.IsDynamic(v) }
+// The occurrence state (core/go/occurrence.go): the identity, read through
+// the holder, never as a field of the value. (Its flags lost their last
+// callers here: the writer core.SetQuoted when boru:debug moved to praxis,
+// the reader core.IsDynamic when a Micron's rows moved to basic's content
+// set.)
+func IDOf(v *core.Value) string { return core.IDOf(v) }

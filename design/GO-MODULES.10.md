@@ -13,7 +13,7 @@ boru is **sealed at compile time**. Go reaches the language only through
 host-wired native words (`RegisterNativeFunc`) and native modules
 (`BuildXxxModule` → `ModuleDesc`, imported as `import "boru:math-util"`,
 see [NATIVE-MODULES.10.md](NATIVE-MODULES.10.md)). Every importable name is
-gated through a *static map* (`lang/go/modules/modules.go`'s `modules`).
+gated through a compiled-in list (`lang/go/modules/modules.go`'s `All`).
 There is no FFI, no runtime `reflect`, no dynamic loading.
 
 The goal here is to let a host expose **any** Go package's functions and
@@ -251,7 +251,7 @@ Two gates, in order:
    name an unregistered package, and reflection cannot reach a symbol the
    host did not hand over.
 2. **Policy** gates the `go:` import op the same way native-module imports
-   are gated today (`lang/go/policy/`, `modules.Resolve` consults
+   are gated today (`praxis/go/policy/`; `praxis.PolicyResolver` consults
    `HostPolicy`): a policy can disable `go:` imports wholesale or per
    package. Because a `go:` call executes arbitrary host Go, deployments
    that sandbox should keep it off by default.

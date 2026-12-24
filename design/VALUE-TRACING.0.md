@@ -765,10 +765,11 @@ The stance:
   `Registry.NoteEffect()`** so the compiled-mode fallback fence (`effects.go`)
   knows an observable effect escaped and cannot silently re-run the program.
 
-**Module gating is free.** `modules.Resolve` (`lang/go/modules/modules.go:63`)
-already checks `pol.Installed("modules")`, `pol.Check("modules","import",…)` and
-the per-module subscope, so a profile can deny `boru:origin` outright with no new
-machinery. `KnownScopes` (`lang/go/policy/policy.go:108`) has no `debug` scope —
+**Module gating is free.** `praxis.PolicyResolver` (`praxis/go/import_policy.go`)
+already checks `pol.Check("modules","import",…)` (which also refuses an
+uninstalled `modules` scope) and the per-module subscope, so a profile can deny
+`boru:origin` outright with no new machinery. `KnownScopes`
+(`praxis/go/policy/policy.go:119`) has no `debug` scope —
 the one `DEBUG-MODULE.0.md` §8 proposed was never added — so a dedicated
 `trace` scope would be new policy surface. Whether that is wanted is Q2.
 

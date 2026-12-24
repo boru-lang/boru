@@ -64,9 +64,10 @@ refused, whatever the host gives (`jq.go`).
   (`vars_test.go`) refuses a package-level `var` and an `init` function.
 - **The kinds' order is pinned.** `MiniLang.kinds` answers the exports'
   order (lang/spec/module-minilang.tsv): a new kind goes at the end.
-- **The sugar is the host's.** `+re/…/` reads as a `mini` call only when
-  the host binds the mini sugar role (`r.BindSugarWord(core.SugarMini,
-  "mini")`); pure binds none. The tests' registry binds it, as lang does.
+- **The sugar comes with the word.** `+re/…/` reads as a `mini` call
+  wherever pure's macro set is installed: `pure.InstallMacro` binds the
+  mini sugar role to the word it installs, as each set binds the roles of
+  its own words. The tests' registry installs it.
 - **Depth.** The subjects of jp and jq, and the trees sp and xp mirror
   theirs into, are walked on `core.ValueWalk`'s count; data nested past
   `core.MaxValueDepth`, or a value that holds itself, is refused with

@@ -24,9 +24,8 @@ import (
 
 // stackformReg builds the registry every test here runs on: the kernel's
 // words, basic's and pure's, with pure's string words (upper, lower, …)
-// at the root, the parser wired, and the `=>` lambda sugar bound to
-// basic's afn — the one binding of lang's sugar table
-// (lang/go/native/register.go, bindSugarWords) these programs use.
+// at the root and the parser wired. basic's definitions bind the `=>`
+// lambda sugar these programs use to afn.
 func stackformReg(t *testing.T) *core.Registry {
 	t.Helper()
 	r, err := core.NewRegistry()
@@ -46,7 +45,6 @@ func stackformReg(t *testing.T) *core.Registry {
 		t.Fatal(err)
 	}
 	r.InitRootContext()
-	r.BindSugarWord(core.SugarLambda, "afn")
 	r.MarkReady()
 	r.SetParseFunc(parser.Parse)
 	return r

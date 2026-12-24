@@ -760,7 +760,7 @@ exact-equality one-liners:
 
 `praxis/go/modules/tui/tui.go` (`Module()`, built on pure's native-module
 kit: a home of its own + trivial-delegation wrappers, **inner sigs
-`BarrierPos:-1`**) · offered by `lang`'s `layerModules`
+`BarrierPos:-1`**) · offered by `lang`'s list, `All`
 (`lang/go/modules/modules.go`) · catalog row in `pure/go/help/help_render.go`
 (`tui  Terminal UIs: full-screen apps, declarative widget trees, remote attach.`)
 · `docs.go` (every export documented — the package's `docs_test.go` and

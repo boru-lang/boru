@@ -16,11 +16,7 @@ var scrySeven = []string{"body", "defs", "deps", "modules", "shape", "sig", "wor
 // given the language's list of modules (scryModule).
 func scryOfLanguage(t *testing.T) native.ModuleDesc {
 	t.Helper()
-	m, ok := find("scry")
-	if !ok {
-		t.Fatal("the language offers no boru:scry")
-	}
-	desc, err := m.Resolve(pcovReg(t))
+	desc, err := moduleNamed(t, "scry").Resolve(pcovReg(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,11 +32,7 @@ func TestScryExportsTheSelfKnowledgeWords(t *testing.T) {
 	if !slices.Equal(got, scrySeven) {
 		t.Errorf("Scry exports %v, want %v", got, scrySeven)
 	}
-	m, ok := find("debug")
-	if !ok {
-		t.Fatal("the language offers no boru:debug")
-	}
-	desc, err := m.Resolve(pcovReg(t))
+	desc, err := moduleNamed(t, "debug").Resolve(pcovReg(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +44,7 @@ func TestScryExportsTheSelfKnowledgeWords(t *testing.T) {
 }
 
 // Scry.modules and Debug.modules list the language's native modules —
-// lang's own and the layers' below it (Names) — each as boru:<name>,
+// those of the layers below lang it offers (Names) — each as boru:<name>,
 // sorted.
 func TestScryListsTheLanguagesModules(t *testing.T) {
 	var want []string
@@ -94,9 +86,9 @@ func TestDebugSelfKnowledgeIsDeprecatedToScry(t *testing.T) {
 	for _, w := range scrySeven {
 		seven[w] = true
 	}
-	debug, ok := find("debug")
-	if !ok || len(debug.Docs) == 0 {
-		t.Fatal("the language offers no documented boru:debug")
+	debug := moduleNamed(t, "debug")
+	if len(debug.Docs) == 0 {
+		t.Fatal("the language's boru:debug has no docs")
 	}
 	for w, doc := range debug.Docs {
 		deprecated := strings.Contains(doc, "Deprecated")
@@ -108,7 +100,7 @@ func TestDebugSelfKnowledgeIsDeprecatedToScry(t *testing.T) {
 			t.Errorf("Debug.%s is not one of the seven and must not be marked deprecated: %q", w, doc)
 		}
 	}
-	m, _ := find("scry")
+	m := moduleNamed(t, "scry")
 	for _, w := range scrySeven {
 		if doc := m.Docs[w]; doc == "" || strings.Contains(doc, "Deprecated") {
 			t.Errorf("Scry.%s must be documented as the canonical word, got %q", w, doc)

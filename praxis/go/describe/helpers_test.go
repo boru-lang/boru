@@ -45,17 +45,6 @@ func buildRegistry(ops capabilities.FileOps) (*core.Registry, error) {
 			return nil, err
 		}
 	}
-	// The surface sugars lower to the words the language binds them to
-	// (lang/go/native/register.go's bindSugarWords); mini's word is
-	// boru:minilang's, which this registry has not got.
-	for kind, word := range map[core.SugarKind]string{
-		core.SugarUsurp: "usurp", core.SugarStackArgs: "stack-args",
-		core.SugarForwardArgs: "forward-args", core.SugarForceArity: "force-arity",
-		core.SugarLambda: "afn", core.SugarGenHead: "gen",
-		core.SugarGenApply: "of", core.SugarGenDefault: "default",
-	} {
-		r.BindSugarWord(kind, word)
-	}
 	r.SetParseFunc(parser.Parse)
 	r.Modules.Resolver = pure.NativeResolver(modules.All()...)
 	loader.Install(r, loader.Host{NewRegistry: func() (*core.Registry, error) {

@@ -358,7 +358,8 @@ asserts about is byte-for-byte the graph the documentation draws.
   transforms, and the per-format serialisers (all string building).
 - `lang/go/modules/viz.go` — a `bodymod.Module` and its `Module(h)`,
   on the `boru:cli` pattern (`praxis/go/modules/cli/cli.go`), offered
-  with the others in `lang/go/modules/body_host.go`'s `bodyModules`.
+  with the others in `lang/go/modules/modules.go`'s `All`, built with
+  `bodyHost()` (`lang/go/modules/body_host.go`).
 - `lang/go/modules/docs_viz.go`, catalog row, `lang/spec/module-viz.tsv`,
   `viz_test.boru` + Go golden tests (§10).
 

@@ -7,12 +7,12 @@ import (
 )
 
 // debugModule is boru:debug (praxis/go/modules/debug) on the language:
-// Debug.modules lists the language's native modules (moduleNames), and
+// Debug.modules lists the language's native modules (Names), and
 // Debug.disasm compiles its body on a default registry
 // (newDefaultRegistry, read at each call so a test's seam reaches it).
 func debugModule() pure.NativeModule {
 	return debugmod.Module(debugmod.Host{
-		ModuleNames: moduleNames,
+		ModuleNames: Names,
 		NewRegistry: func() (*native.Registry, error) { return newDefaultRegistry() },
 	})
 }

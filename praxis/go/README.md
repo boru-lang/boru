@@ -286,7 +286,10 @@ has twenty-six packages so far:
   source that may include a file is refused unless they do
   (`AontuIncludeRefusal`), because aontu reads an include itself.
   `PolicyRefusalCoded` gives a refusal the error code a program
-  dispatches on.
+  dispatches on, and `PolicyResolver` puts the policy in front of a
+  host's native-module resolver: an import the `modules` scope denies,
+  or of a module whose own `install` is false, is refused with that
+  code before the module is built.
 - **`policy`** (`github.com/boru-lang/boru/praxis/go/policy`), the
   permissions model. A profile holds scopes — `engine`, `modules`,
   `fileops`, `network`, `sqlite`, `formats`, `env`, `process`, `clock`,

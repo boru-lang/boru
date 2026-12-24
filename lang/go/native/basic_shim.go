@@ -19,11 +19,8 @@ import (
 // by its historical spelling, by the keyword-form tests.
 var registerDefKeywordForms = basic.RegisterDefKeywordForms
 
-// Helpers still referenced by the word files that stay in this package.
-var (
-	doEvalList          = basic.DoEvalList
-	basicMicronProperty = content.MicronProperty
-)
+// A helper this package's tests reach under its historical spelling.
+var doEvalList = basic.DoEvalList
 
 // Exported passthroughs used by sibling packages (lang/go/modules, the
 // public lang API, cmd/go).
@@ -108,9 +105,3 @@ var (
 	NewInstant              = content.NewInstant
 	AsInstant               = content.AsInstant
 )
-
-// Re-exports of functions that read a Value through a pointer. They are
-// wrapper functions rather than variables, so a call is direct: it can
-// inline, and escape analysis sees that the pointer does not escape (a
-// call through a function variable would move every &v to the heap).
-func basicMicronSchemaFor(t *basic.Type) (*basic.OrderedMap, bool) { return content.MicronSchemaFor(t) }

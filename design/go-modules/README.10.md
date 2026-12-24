@@ -155,9 +155,10 @@ It builds its tables in functions, never in package variables, so a
 host links only the modules it offers (`TestNoPackageVariables`). A
 module with effects is praxis's: `praxis/go/modules/io` (`Module`, a
 `pure.NativeModule` whose words reach the host through praxis's slots)
-is the capability-backed reference, and `lang/go/modules/modules.go`
-offers it from `layerModules`. The effectful modules still in `lang`
-keep their builders in the `modules` map there.
+is the capability-backed reference. A host offers a module by naming
+it in its list: lang's is `All` in `lang/go/modules/modules.go`, which
+`Resolve` answers through `pure.NativeResolver` behind praxis's
+`PolicyResolver` (the run's `modules` policy).
 
 ### Argument order & dispatch (CRITICAL)
 
@@ -259,7 +260,7 @@ Each `<PKG>.10.md` follows this structure:
    the domain (or "none").
 9. **Examples** — 3–5 args-before snippets.
 10. **Open questions / out of scope**.
-11. **Implementation sketch** — builder + `docs_<id>.go` + `modules` map
-    entry + `lang/spec/module-<id>.tsv`, pointing at `math.go` (pure) or
+11. **Implementation sketch** — builder + `docs_<id>.go` + its entry in
+    lang's list (`All`) + `lang/spec/module-<id>.tsv`, pointing at `math.go` (pure) or
     `praxis/go/modules/io` (capability-backed) as the reference. No
     code, just the wiring checklist.

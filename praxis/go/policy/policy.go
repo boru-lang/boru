@@ -52,7 +52,7 @@ type Policy interface {
 
 	// Scope returns a snapshot view of the named scope (or an empty
 	// Scope if absent). Used by callers that need to inspect
-	// subscopes — e.g. the modules.Resolve hook checks per-module
+	// subscopes — e.g. praxis.PolicyResolver checks per-module
 	// install flags.
 	Scope(name string) Scope
 

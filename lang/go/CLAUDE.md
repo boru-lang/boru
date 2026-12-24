@@ -59,10 +59,11 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go` (ADR-013; the content types are its package
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
-  language as named sets of words (`langSets`; basic's four, its
-  content set and pure's twenty-three among them — the macro set, which
-  `pure.Register` leaves out, too — `basic.InstallStack` …
-  `content.Install`, `pure.InstallAccessor`, `pure.InstallArithmetic`,
+  language as named sets of words (`langSets`): basic's four and its
+  content set, pure's twenty-three — the macro set, which
+  `pure.Register` leaves out, too — and praxis's seven
+  (`basic.InstallStack` … `content.Install`, `pure.InstallAccessor`,
+  `pure.InstallArithmetic`,
   `pure.InstallArray`, `pure.InstallBoolean`, `pure.InstallBytes`,
   `pure.InstallComparison`, `pure.InstallError`, `pure.InstallFlex`,
   `pure.InstallInspect`, `pure.InstallList`, `pure.InstallMacro`,
@@ -70,8 +71,21 @@ alongside as `<component>/ts/`. The Go modules are:
   `pure.InstallQuote`,
   `pure.InstallSort`, `pure.InstallStorage`, `pure.InstallTypes`,
   `pure.InstallUnify`, `pure.InstallUnpack`, `pure.InstallValof`,
-  `pure.InstallWalk`, `pure.InstallXml`),
-  each once per registry (core's `Install`).
+  `pure.InstallWalk`, `pure.InstallXml`; `fileinfo.Install`,
+  `describe.Install`, `output.InstallPrint`, `sdk.Install`,
+  `process.InstallPatrun`, `process.InstallProcess`,
+  `process.InstallService`),
+  each once per registry (core's `Install`). lang defines no set of its
+  own: it is the umbrella that installs them. A Micron's rows of the
+  storage and accessor words are the content set's
+  (`basic/go/content/micron_access.go`), and each set binds the sugar
+  roles of the words it defines (ADR-012 rule 3) — basic's definitions
+  `=>` to `afn`, its generics `Name<T>` to `gen` and `of` and a
+  parameter's default to `default`, pure's function-value set the
+  modifiers `/u` `/s` `/f` `/N`, its macro set the mini-language literal
+  to `mini` — so a host that installs a set has its syntax too, and
+  one that leaves a set out has that syntax refused
+  (`sugar_unbound`).
   The order no longer matters: the kernel places each signature where
   it sorts, and the two registrations that need every set first —
   def's keyword forms and the scalar defaults on the arithmetic words —
@@ -230,9 +244,16 @@ Language-agnostic content stays at the top of each component:
   (`pure/query/go/modules`, offered with what `modules/minilang_host.go`
   gives it); `Resolve` answers them, and praxis's (`praxis/go/modules`),
   the SQLite store's `boru:query` (`praxis/sqlite/go/query`) and the
-  SDK's `boru:model` (`praxis/sdk/go/model`), from one table,
-  `layerModules` (`modules/modules.go`), each module carrying its own
-  docs and examples. lang builds no module of its own. lang's
+  SDK's `boru:model` (`praxis/sdk/go/model`), from one list, `All`
+  (`modules/modules.go`), each module carrying its own docs and
+  examples. lang builds no module of its own. `Resolve` answers the
+  list through `pure.NativeResolver`, behind praxis's `PolicyResolver`
+  (the run's `modules` scope and a module's own `install:false` refuse
+  an import, coded, before the module is built); the resolver and
+  `Names` are made on the first call, so a run that imports nothing
+  builds no module. A module is offered by adding it to `All`
+  (`TestAllOffersEveryFamilysModules` fails on one a family lists and
+  lang does not); `Names` is its names, sorted. lang's
   `boru:string-util` is `StringUtilWith(normalize.Unicode)`: its
   `normalize` word and the `norm` options normalise Unicode with
   `golang.org/x/text`, through the format family's `normalize` package

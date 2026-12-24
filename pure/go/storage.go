@@ -204,8 +204,8 @@ var storageNatives = []core.NativeFunc{
 		//   - Class: a declared field cannot be removed — the shape is
 		//     SEALED. Registered refusal.
 		//   - Micron: immutable. Registered refusal, mirroring set's;
-		//     a Micron's rows are the whole language's (lang's
-		//     micronNatives), as its properties are its content kind's.
+		//     a Micron's rows are its content kind's, as its properties
+		//     are (basic/go/content/micron_access.go).
 		//   - List / FlexList / WeakFlexList: index removal SHIFTS the
 		//     tail, which is not the inverse of set's in-place replace.
 		//     Registered refusal naming the words that do it.

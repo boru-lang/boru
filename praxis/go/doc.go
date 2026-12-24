@@ -52,6 +52,10 @@
 // [PolicyRefusal] gives a capability gate's refusal the code a program's
 // error handler dispatches on: permission_denied when a rule said no,
 // capability_not_installed when the policy took the capability away.
+// [PolicyResolver] is that gate for `import "boru:…"`: in front of a
+// host's native-module resolver it refuses, with the same codes and before
+// the module is built, an import the policy's modules scope denies or a
+// module its per-module install:false takes away.
 //
 // The keys of the slots are the Cap constants. [CapSQLite] holds the
 // host's table store: boru:io stores a table it reads there, and the

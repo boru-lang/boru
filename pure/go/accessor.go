@@ -304,7 +304,8 @@ func getrXmlReturns(args []core.Value, r *core.Registry) []core.Value {
 }
 
 // getrNodeReturns is getNodeReturns plus the strict-read static-miss
-// contract (the map/list twin of lang's getrMicronReturns): getr means
+// contract (the map/list twin of content's getrMicronReturns,
+// basic/go/content/micron_access.go): getr means
 // REQUIRED, so a miss the checker can prove — a concrete key absent from a
 // concrete map, or a concrete list read with a non-integer key — is a
 // guaranteed runtime error, flagged with the byte-identical getrMapHandler
