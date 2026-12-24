@@ -1368,6 +1368,10 @@ arguments, it reads its input, it writes its output, and it chooses an exit
 code. `boru:cli` supplies the first, `boru:io` the rest, and `boru build` turns
 the result into an executable that needs no `boru` on the target machine.
 
+This recipe writes the tool in boru. To write it in Go instead, with boru as a
+library inside it — your own commands over as much of the language as you
+choose — read [Building a CLI on boru](examples/README.md).
+
 The whole shape of a tool:
 
 ```boru

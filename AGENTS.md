@@ -129,6 +129,7 @@ Full REPL reference: [CLI.md → REPL meta-commands](CLI.md#repl-meta-commands).
 | Know which of several equivalent spellings to write | [STYLE-GUIDE.md](STYLE-GUIDE.md) — house style, and what `boru fmt` does and does not enforce |
 | Understand *why* boru is designed the way it is | [EXPLANATION.md](EXPLANATION.md) |
 | Drive the `boru` binary (every subcommand, REPL) | [CLI.md](CLI.md) |
+| Build a CLI of your own on boru from Go — choose a tier, add host words, run a program you did not write | [examples/README.md](examples/README.md) — the code is `examples/go/`, a CLI on each tier |
 | The key architectural decisions and their rationale | [ADR.md](ADR.md) |
 | The recorded non-uniformities of the language and their verdicts | [NUR.md](NUR.md) |
 | The formal semantics | [FORMAL-SPEC.md](FORMAL-SPEC.md) |
@@ -334,6 +335,7 @@ A few rules from those guides that bite hardest when missed:
 | `lang/spec/` | The executable language spec (TSV files). |
 | `spec/` | The Lean specification of the kernel: `core/go` as total Lean functions, checked against `core/spec` and against `core/go` itself (`make -C spec check`). The core only — nothing above it. |
 | `calc/go/` | A small calculator built on `core` + `parser` (learning example). |
+| `examples/go/` | A CLI on each tier, 0 to 5, from the kernel alone to `lang.New` — the code of [examples/README.md](examples/README.md), "Building a CLI on boru". Tested, held static by `test/go/tiergate`, built for every platform by `make tiers`; not published. |
 | `wpg/` | The wasm web playground. |
 | `test/` | Shared TSV spec-runner scaffolding and HTTP fixtures. |
 | `kg/` | The project knowledge graph: an evidence-backed boru pipeline and its generated bundle. |

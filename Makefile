@@ -43,6 +43,9 @@
 #                    pure/go, praxis/go and voxgig/udk
 #   lang/go        — the language layer (native_* words, modules, the Boru API)
 #   cmd/go         — the boru CLI command
+#   examples/go    — a CLI on each tier, 0 to 5, the code of the guide
+#                    "Building a CLI on boru" (examples/README.md); not
+#                    published
 #   calc/go        — small calculator built directly on core (learning example)
 #   wpg            — wasm playground (wasm build + serve)
 #   test/go        — shared TSV spec-runner scaffolding and the langspec gates
@@ -55,7 +58,7 @@
 
 # Order matters for `make test`: core must build before basic, basic
 # before lang, etc.
-MODULES := core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go praxis/sdk/go lang/go cmd/go calc/go wpg test/go test/specfix test/solardemo
+MODULES := core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go praxis/sdk/go lang/go cmd/go examples/go calc/go wpg test/go test/specfix test/solardemo
 
 # The modules a release tags, each after the ones it requires. Their tests
 # must pass where a consumer has the module — from a module cache, with
@@ -289,7 +292,8 @@ vet-copies:
 # of the kernel's refused names complete; then the gate over pure/ —
 # requirements, imports, the import closure on four platforms with cgo on,
 # and the calls analyser run as go vet's vet tool; then the tier programs
-# (test/go/tiergate), built with cgo on, which must come out static.
+# and the tier examples (test/go/tiergate), built with cgo on, which must
+# come out static.
 .PHONY: purity-gate
 purity-gate:
 	cd tools/puritygate && go test ./...
@@ -329,6 +333,17 @@ brand-audit:
 #   make test-modcache M="core/go basic/go" these
 test-modcache:
 	@scripts/test-modcache.sh $(if $(M),-m "$(M)")
+
+# tiers — the tier examples (examples/go) and the published libraries on
+# every platform boru supports: the examples' tests, each example built for
+# each platform, and every library compiled for each platform it builds for
+# (scripts/tiers.sh is the definition, and names the platforms and what
+# does not build where).
+#   make tiers                    every group
+#   make tiers G="native other"   these groups
+.PHONY: tiers
+tiers:
+	@scripts/tiers.sh $(G)
 
 # vuln — the vulnerability gate: govulncheck over every module, each on its
 # own go.mod. A module that reaches a known vulnerability in a dependency

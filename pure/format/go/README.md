@@ -189,10 +189,13 @@ r.Modules.Resolver = pure.NativeResolver(puremods.StringUtilWith(normalize.Unico
 The module holds the readers, the writers and the format registry's
 defaults, which came from lang's native package, and `boru:emitlang`,
 `boru:parselang`, `boru:parse` and the normaliser, which came from lang's
-modules and native packages. The words that read and write a file
-through a format are lang's, `read` and `write`, as is the aontu parse
-kind, whose reader reads an include from the disk. The module is at
-major version zero, and a release may change its API. It needs Go 1.27
-or newer.
+modules and native packages. The words that read and write a file through
+a format are lang's, `read` and `write`, as is the aontu parse kind, whose
+reader reads an include from the disk. The module is at major version
+zero, and a release may change its API. It needs Go 1.27 or newer. It
+builds, with cgo off, for linux on amd64, arm64, 386 and arm, darwin and
+windows on amd64 and arm64, freebsd/amd64, js/wasm and wasip1/wasm, and
+runs its tests as linux/386 binaries as well; CI compiles every package
+for each platform (`scripts/tiers.sh`).
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

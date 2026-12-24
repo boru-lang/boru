@@ -11,6 +11,7 @@ use (
 	./check/go
 	./cmd/go
 	./core/go
+	./examples/go
 	./lang/go
 	./parser/go
 	./praxis/go

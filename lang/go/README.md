@@ -73,12 +73,18 @@ The package's examples show each of these, and `go test` runs them.
 
 ## Status
 
-The module is at major version zero, and a release may change its API.
-It needs Go 1.27 or newer and builds for 64-bit platforms. The kernel's
-modules (core, parser, check, basic) build for 32-bit ones too; this one
-waits on a dependency that does not yet: `github.com/voxgig/struct/go`,
-which `github.com/voxgig/udk/go` requires, behind the API words of
-[praxis/sdk](https://pkg.go.dev/github.com/boru-lang/boru/praxis/sdk/go).
+The module is at major version zero, and a release may change its API. It
+needs Go 1.27 or newer, and builds, with cgo off, for linux/amd64 and
+linux/arm64, darwin and windows on amd64 and arm64, freebsd/amd64 and
+js/wasm; CI compiles every package for each (`scripts/tiers.sh`). It does
+not build for linux/386 or linux/arm, where `github.com/voxgig/struct/go`,
+which `github.com/voxgig/udk/go` requires behind the API words of
+[praxis/sdk](https://pkg.go.dev/github.com/boru-lang/boru/praxis/sdk/go),
+does not compile, nor for wasip1/wasm, where `modernc.org/libc`, behind
+the SQLite driver of
+[praxis/sqlite](https://pkg.go.dev/github.com/boru-lang/boru/praxis/sqlite/go),
+has no files. Every library module below it but those two builds for all
+three.
 
 The language itself is documented in the repository:
 [tutorial](https://github.com/boru-lang/boru/blob/main/TUTORIAL.md),
