@@ -3957,7 +3957,10 @@ versions. In the order the plan takes them:
    - the format kinds parse 11–28% slower and xml 67% slower, toml 35%
      faster.
 
-   One defect stays upstream: two yaml parses at once race (NUR556).
+   One defect stayed upstream, two yaml parses at once racing (NUR556).
+   It is fixed there: `yaml` v0.5.35 keeps a parse's state on the parse's
+   own context, and boru consumes that release (2026-12-25), so the yaml
+   kind joined the concurrency tests of the other kinds.
 3. **With their modules:** `modernc.org/sqlite` v1.46.1 → v1.64.0 as
    `praxis/sqlite` is cut (done, `praxis-sqlite`); the voxgig family
    (`aontu` v0.1.6 → v0.76.3, `model`, `udk`, and `struct` v0.1.2 →

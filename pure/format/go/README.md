@@ -165,11 +165,7 @@ r.Modules.Resolver = pure.NativeResolver(puremods.StringUtilWith(normalize.Unico
   whose answer the text is.
 - **Goroutines.** The package keeps no state: it has no package variable
   and builds nothing at init. Its readers and writers may run on several
-  goroutines at once, but for the yaml reader. The tabnas yaml module
-  shares one parser across the process, so two yaml reads at once race
-  ([NUR556](https://github.com/boru-lang/boru/blob/main/NUR.md#nur556)),
-  and a host that reads yaml on several goroutines serialises those reads
-  until boru consumes the fixed release.
+  goroutines at once.
 - **Linking.** Nothing the module links reaches the network or cgo, so a
   binary built on it is statically linked even when cgo is on. Added to
   a host of the kernel, basic and pure (linux/amd64), the module adds

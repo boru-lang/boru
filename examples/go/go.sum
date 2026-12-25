@@ -70,8 +70,8 @@ github.com/tabnas/toml/go v0.5.23 h1:IhbVGpnEjypnuJUhbc91yehVLjP2tDLVAG5WmJAxGE8
 github.com/tabnas/toml/go v0.5.23/go.mod h1:QgoeijgEQEAGcJ78itd5/3A29zKGrlCMfH61uOSRBZ4=
 github.com/tabnas/xml/go v0.7.20 h1:zAFu8NJiG1TAvyWtLMxY2B8QqI8pvXA7TEXd6rD/l0I=
 github.com/tabnas/xml/go v0.7.20/go.mod h1:NYRsJHX8fCqD2SdX87HvMEsmBNSKQPsp6USq6+IGHpA=
-github.com/tabnas/yaml/go v0.5.34 h1:jDiZ9gdudfHIWKUtsLQblnYnG97EGYi8lXAoRF83l2s=
-github.com/tabnas/yaml/go v0.5.34/go.mod h1:Cei3iqhBBYNFa+bo3qKNfuR/l7vx6Y2urQZwWuPAAMc=
+github.com/tabnas/yaml/go v0.5.35 h1:RSp/D00a9SoKwYsjyMUfUJ19QE2prv5psdhEZieTaMY=
+github.com/tabnas/yaml/go v0.5.35/go.mod h1:Cei3iqhBBYNFa+bo3qKNfuR/l7vx6Y2urQZwWuPAAMc=
 github.com/tabnas/zon/go v0.5.20 h1:3b3LFTEoEAlF0Gyon6hLvOqVPWga8xgRD0mzmjYmhJk=
 github.com/tabnas/zon/go v0.5.20/go.mod h1:c3zRdJ+DDMd6g/JejHw4cvhd+nL58nC3Zl0WNChKTLw=
 github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1 h1:Jx8KGNN/S/04FTjrTq83Tk4mTQJ76uq4HQgGFNL+T94=
