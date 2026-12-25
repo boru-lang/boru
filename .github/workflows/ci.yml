@@ -215,7 +215,7 @@ jobs:
   # second pass over the suites. cover-gate.yml re-profiles every module
   # from scratch nightly, as the backstop.
   coverage:
-    needs: [test-core, test-lang, test-cmd, test-langspec]
+    needs: [test-core, test-lang, test-cmd, test-langspec, tiers]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -304,6 +304,34 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh test-32bit
+
+  # The tier examples (examples/go, the code of "Building a CLI on boru";
+  # scripts/tiers.sh): their tests, every example linked for every platform
+  # boru supports, and every package of the published libraries compiled
+  # for each platform its README names, in three legs to stay under the
+  # ceiling (a cold leg was 76 to 89 s on four cores). The native leg's
+  # tests run under COVER=1, and the coverage job merges their profile.
+  tiers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [native, darwin-windows, other]
+    env:
+      COVER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-name: tiers-${{ matrix.group }}
+      - run: scripts/ci-steps.sh tiers ${{ matrix.group }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.group == 'native'
+        with:
+          name: cover-test-tiers
+          path: coverage/ci/*.xout
+          if-no-files-found: error
+          retention-days: 3
 
   # The current compiler beside the modules' own Go line in `checks`: a new
   # Go release adds deprecation checks (reflect.Ptr for reflect.Pointer was

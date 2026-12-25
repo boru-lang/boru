@@ -140,6 +140,11 @@ The module holds the store and `boru:query`, which came from lang
 (design/CLI-BASE-LAYER.0.md §3.6). lang installs the store in every
 registry it builds and offers `boru:query`, as it always has. The module
 is at major version zero, and a release may change its API. It needs Go
-1.27 or newer.
+1.27 or newer. It builds, with cgo off, for linux on amd64, arm64, 386 and
+arm, darwin and windows on amd64 and arm64, freebsd/amd64 and js/wasm, and
+runs its tests as linux/386 binaries as well; CI compiles every package
+for each platform (`scripts/tiers.sh`). It does not build for wasip1/wasm,
+where `modernc.org/libc`, the C library translated to Go that the SQLite
+driver runs on, has no files.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

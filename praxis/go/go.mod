@@ -31,7 +31,7 @@ require (
 	github.com/tabnas/parser/go v0.12.22 // indirect
 	github.com/tabnas/toml/go v0.5.23 // indirect
 	github.com/tabnas/xml/go v0.7.20 // indirect
-	github.com/tabnas/yaml/go v0.5.34 // indirect
+	github.com/tabnas/yaml/go v0.5.35 // indirect
 	github.com/tabnas/zon/go v0.5.20 // indirect
 )
 

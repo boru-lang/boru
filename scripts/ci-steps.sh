@@ -40,6 +40,11 @@
 #   test-32bit           the kernel's modules on 32-bit platforms: their
 #                        tests built for linux/386 and linux/arm, and run
 #                        as linux/386 binaries (make test-32bit)
+#   tiers [GROUP…]       the tier examples (scripts/tiers.sh): their tests,
+#                        each example built for every platform boru
+#                        supports, and the published libraries compiled
+#                        for each platform they build for; CI runs the
+#                        groups as three legs
 #   cover-check-ci       the merged ADR-008 gate over the profiles the test
 #                        jobs wrote under COVER=1 (coverage/ci/*.xout)
 #   vuln                 the vulnerability gate (scripts/vuln.sh): fails when
@@ -148,6 +153,7 @@ case "$step" in
     ( cd core/go && run go test . -run 'TestUnifyRegistryArmedConcurrentNoRace|TestOneRegistryPerGoroutine' -race ) ;;
   wasm)             run make -C wpg wasm ;;
   test-32bit)       run make test-32bit ;;
+  tiers)            run scripts/tiers.sh "$@" ;;
   spec)
     if command -v "${LAKE:-lake}" >/dev/null 2>&1; then
       run make -C spec check
@@ -181,7 +187,7 @@ case "$step" in
     done
     exit $rc ;;
   all)
-    for s in build-cli kg-verify vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit wasm vuln spec; do
+    for s in build-cli kg-verify vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit tiers wasm vuln spec; do
       "$0" "$s"
     done
     echo "==> [ci] every CI step ran" ;;

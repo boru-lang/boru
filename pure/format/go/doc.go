@@ -60,6 +60,5 @@
 //
 // The package keeps no state: it has no package variable, and builds
 // nothing at init. Its readers and writers may run on several goroutines
-// at once, but for the yaml reader, whose parser the tabnas yaml module
-// shares across the process (NUR556).
+// at once.
 package format

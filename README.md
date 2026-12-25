@@ -181,6 +181,11 @@ is tagged, the modules require one another at `v0.0.0` through local
 `replace` directives, so use them from a clone, with a `go.work` file or
 `replace` directives of your own.
 
+To build a command-line tool of your own on boru, read
+[Building a CLI on boru](examples/README.md): a working CLI on each tier,
+from the kernel and the parser alone to the whole language, with what
+each one links and what a host decides for a program it did not write.
+
 ## Documentation
 
 The manual is organised into four documents, one for each kind of

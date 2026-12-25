@@ -109,10 +109,8 @@ run's file access is unrestricted (NUR560).
   refused with `evaluation_limit`, never left to overflow the Go stack;
   `depth_test.go` holds each reader and writer to it.
 - **Concurrency.** Every reader and writer may run on several goroutines
-  at once, but for yaml (NUR556): `tabnas_concurrency_test.go` parses
-  each other kind on eight goroutines and holds every answer to the one a
-  parse alone gives. The yaml kind joins it when boru consumes the fixed
-  release.
+  at once: `tabnas_concurrency_test.go` parses each kind on eight
+  goroutines and holds every answer to the one a parse alone gives.
 - **A module's tests run on pure.** `modules`' and `grammar`'s tests
   build their registry the way a pure host does (`newTestRegistry`:
   pure's sets, its macro words, and the package's modules through the

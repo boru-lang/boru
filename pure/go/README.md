@@ -252,13 +252,16 @@ them.
   significant digits half-even, unless `with-decimal` sets the precision
   and rounding for a body: `with-decimal {precision: 5} [0d1.0 div 0d3.0]`
   is `0d0.33333`.
-- **The same answers on 32 bits.** An index, a count or a size a
-  program gives is tested as the Integer it is before it becomes a Go
-  `int`, so a program answers the same where an `int` has 32 bits —
-  `[10 20 30] has 4294967296` is false there too — and `force-arity`
-  takes no more arguments than a signature may declare (`core.MaxArgs`)
-  or the function's own longest signature. The module's tests run as
-  linux/386 binaries in CI (`make test-32bit`).
+- **The same answers on 32 bits.** An index, a count or a size a program
+  gives is tested as the Integer it is before it becomes a Go `int`, so a
+  program answers the same where an `int` has 32 bits — `[10 20 30] has
+  4294967296` is false there too — and `force-arity` takes no more
+  arguments than a signature may declare (`core.MaxArgs`) or the
+  function's own longest signature. The module's tests run as linux/386
+  binaries in CI (`make test-32bit`), and the module builds, with cgo off,
+  for linux on amd64, arm64, 386 and arm, darwin and windows on amd64 and
+  arm64, freebsd/amd64, js/wasm and wasip1/wasm: CI compiles every package
+  for each (`scripts/tiers.sh`).
 - **Go data.** `ValueToAny` converts a value to the Go data a serialiser
   or a Go library takes — a number to a `float64`, a map to a
   `map[string]any`, a list to a `[]any`, an instance to its fields —

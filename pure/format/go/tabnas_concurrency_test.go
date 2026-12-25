@@ -26,19 +26,14 @@ var tabnasConcurrentSrcs = map[string][2]string{
 	"feed":     {`<rss version="2.0"><channel><title>t</title><item><title>i</title></item></channel></rss>`, `<rss><channel>`},
 }
 
-// concurrentKinds is each format kind with its two documents, less the
-// kinds whose parser shares a parse's state today.
+// concurrentKinds is each format kind, and fails the test for a kind
+// with no documents to parse.
 func concurrentKinds(t *testing.T) []TabnasKind {
 	t.Helper()
 	var kinds []TabnasKind
 	for _, k := range TabnasKinds() {
 		if _, ok := tabnasConcurrentSrcs[k.Name]; !ok {
 			t.Errorf("%s: no documents to parse concurrently", k.Name)
-			continue
-		}
-		if k.Name == "yaml" {
-			// NUR556: tabnas/yaml keeps a parse's state where every parse
-			// shares it. It joins once its fixed release is consumed.
 			continue
 		}
 		kinds = append(kinds, k)
@@ -84,7 +79,9 @@ type parseResult struct {
 // detector (the daily race-modules lane) it also fails on state two
 // parses share: tabnas/ini v0.5.2 kept the sections a parse had declared
 // on the one parser every parse used, and two parses at once ended the
-// process with a concurrent map write.
+// process with a concurrent map write; tabnas/yaml through v0.5.34 kept a
+// parse's whole working state there, and a parse beside another refused
+// a well-formed document or read another value (NUR556).
 func TestTabnasKindsParseConcurrently(t *testing.T) {
 	for _, k := range concurrentKinds(t) {
 		src := tabnasConcurrentSrcs[k.Name][0]

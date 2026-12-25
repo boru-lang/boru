@@ -100,11 +100,13 @@ is a small calculator, REPL included, built on core and the parser alone.
 
 ## Status
 
-The module is at major version zero: its exported surface is the
-kernel's own, large, and may change in any release. It needs Go 1.27 or
-newer. It answers a program the same way on 32-bit platforms as on
-64-bit ones: CI runs its tests as linux/386 binaries as well, and builds
-them for linux/arm.
+The module is at major version zero: its exported surface is the kernel's
+own, large, and may change in any release. It needs Go 1.27 or newer. It
+answers a program the same way on 32-bit platforms as on 64-bit ones: CI
+runs its tests as linux/386 binaries as well, and builds them for
+linux/arm. It builds, with cgo off, for linux on amd64, arm64, 386 and
+arm, darwin and windows on amd64 and arm64, freebsd/amd64, js/wasm and
+wasip1/wasm, and CI compiles every package for each (`scripts/tiers.sh`).
 
 The language itself is documented in the repository:
 [tutorial](https://github.com/boru-lang/boru/blob/main/TUTORIAL.md),

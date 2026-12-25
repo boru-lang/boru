@@ -45,10 +45,13 @@ registry to a result, and `go test` runs it.
 
 ## Status
 
-The module is at major version zero, and a release may change its API.
-It needs Go 1.27 or newer. It reads a program the same way on 32-bit
+The module is at major version zero, and a release may change its API. It
+needs Go 1.27 or newer. It reads a program the same way on 32-bit
 platforms as on 64-bit ones: CI runs its tests as linux/386 binaries as
-well, and builds them for linux/arm. Its grammar is built on the
+well, and builds them for linux/arm. It builds, with cgo off, for linux on
+amd64, arm64, 386 and arm, darwin and windows on amd64 and arm64,
+freebsd/amd64, js/wasm and wasip1/wasm, and CI compiles every package for
+each (`scripts/tiers.sh`). Its grammar is built on the
 [tabnas](https://github.com/tabnas) parser family; the language is
 documented in the repository's
 [tutorial](https://github.com/boru-lang/boru/blob/main/TUTORIAL.md) and

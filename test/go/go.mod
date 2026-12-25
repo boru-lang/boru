@@ -48,7 +48,7 @@ require (
 	github.com/tabnas/path/go v0.3.13 // indirect
 	github.com/tabnas/toml/go v0.5.23 // indirect
 	github.com/tabnas/xml/go v0.7.20 // indirect
-	github.com/tabnas/yaml/go v0.5.34 // indirect
+	github.com/tabnas/yaml/go v0.5.35 // indirect
 	github.com/tabnas/zon/go v0.5.20 // indirect
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1 // indirect
 	github.com/voxgig/struct/go v0.1.2 // indirect

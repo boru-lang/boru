@@ -13,8 +13,9 @@
 #                       the ratchet itself changed)
 #   lang/go touched     the assertion lint
 #   pure/, the gate,    the purity gate (make purity-gate)
-#   core/go, go.work or
-#   the tier gate
+#   core/go, go.work,
+#   the tier gate or the
+#   tier examples
 #   touched
 #   a Go module touched its unit tests — every package of a small module;
 #                       for lang/go and cmd/go the changed packages only
@@ -128,8 +129,8 @@ elif [ -n "$touched_modules" ]; then
   lane "vet-copies ($touched_modules )" scripts/vet-copies.sh -m "$(echo $touched_modules)"
 fi
 # The purity gate, when a pure module, the gate, the kernel whose names it
-# refuses, the workspace or the tier programs changed.
-if echo "$changed" | grep -q '^pure/\|^tools/puritygate/\|^core/go/\|^go\.work$\|^test/go/tiergate/'; then
+# refuses, the workspace, the tier programs or the tier examples changed.
+if echo "$changed" | grep -q '^pure/\|^tools/puritygate/\|^core/go/\|^go\.work$\|^test/go/tiergate/\|^examples/go/'; then
   lane "purity gate" make -s purity-gate
 fi
 

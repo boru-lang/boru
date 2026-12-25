@@ -147,6 +147,11 @@ The module holds the words and `boru:model`, which came from lang
 (design/CLI-BASE-LAYER.0.md §3.6). lang installs the words in every
 registry it builds, offers `boru:net` with `prepare` and `direct`, and
 offers `boru:model`, as it always has. The module is at major version
-zero, and a release may change its API. It needs Go 1.27 or newer.
+zero, and a release may change its API. It needs Go 1.27 or newer. Its
+root package builds, with cgo off, for linux/amd64 and linux/arm64, darwin
+and windows on amd64 and arm64, freebsd/amd64, js/wasm and wasip1/wasm,
+and not for linux/386 or linux/arm (above); the `model` package builds for
+those too. CI compiles every package for each platform it builds for
+(`scripts/tiers.sh`).
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

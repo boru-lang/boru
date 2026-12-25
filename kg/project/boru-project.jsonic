@@ -570,6 +570,7 @@
     { key: "core-go", type: "SoftwareModule", label: "core/go module" }
     { key: "check-go", type: "SoftwareModule", label: "check/go module" }
     { key: "calc-go", type: "SoftwareModule", label: "calc/go module" }
+    { key: "examples-go", type: "SoftwareModule", label: "examples/go module" }
     { key: "wpg", type: "SoftwareModule", label: "wpg module" }
     { key: "parser-go", type: "SoftwareModule", label: "parser/go module" }
     # kg is a boru pipeline, not a Go module — no go.mod, so no code
@@ -585,6 +586,8 @@
     { key: "boru-cli", type: "Product", label: "boru:cli module"
       attributes: { path: "praxis/go/modules/cli/cli.boru", language: "boru" } }
     { key: "readme", type: "Document", label: "README.md" }
+    { key: "examples-guide", type: "Document", label: "examples/README.md"
+      attributes: { role: "Building a CLI on boru: a CLI on each tier, from the kernel and the parser alone to the whole language, what each links, and what a host decides for a program it did not write" } }
     { key: "agents-md", type: "Document", label: "AGENTS.md" }
     { key: "tutorial", type: "Document", label: "TUTORIAL.md" }
     { key: "howto", type: "Document", label: "HOWTO.md" }
@@ -748,6 +751,11 @@
       object: { kind: "entity", entity: "core-go" }
       evidence: [{ source: "src:agents", locator: "Task router",
         quote: "The kernel stated in Lean — a machine-checked, executable description of core/go" }]
+      confidence: 0.95 }
+    { subject: "examples-guide", predicate: "supports"
+      object: { kind: "entity", entity: "examples-go" }
+      evidence: [{ source: "src:agents", locator: "Repository layout",
+        quote: "examples/go/ | A CLI on each tier, 0 to 5, from the kernel alone to lang.New — the code of examples/README.md, \"Building a CLI on boru\"." }]
       confidence: 0.95 }
     { subject: "utils", predicate: "part_of"
       object: { kind: "entity", entity: "repo" }

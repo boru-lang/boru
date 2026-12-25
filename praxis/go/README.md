@@ -592,12 +592,13 @@ from the kernel, `basic` and the pure modules has no code that opens a
 file or a socket, whatever a program asks of it, and one that links
 praxis has its effects in one place, behind a policy.
 
-The module builds for linux, darwin, windows and freebsd, js/wasm and
-wasip1, and for 32-bit linux, where its tests run as linux/386 binaries
-(`make test-32bit`). What a platform does not have is refused with an
-error, not emulated: memory maps on wasm, and extended attributes
-anywhere but linux and darwin. A file lock on wasm, where no other
-process shares the file, holds nothing.
+The module builds, with cgo off, for linux on amd64, arm64, 386 and arm,
+darwin and windows on amd64 and arm64, freebsd/amd64, js/wasm and
+wasip1/wasm, and CI compiles every package for each (`scripts/tiers.sh`);
+its tests run as linux/386 binaries as well (`make test-32bit`). What a
+platform does not have is refused with an error, not emulated: memory maps
+on wasm, and extended attributes anywhere but linux and darwin. A file
+lock on wasm, where no other process shares the file, holds nothing.
 
 Its tests are the packages' own and need nothing of the repository
 around them; those that run programs build their registry from the
