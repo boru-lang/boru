@@ -1,8 +1,8 @@
 name: Release
 
 # Cut a release of the published Go modules (core, parser, check, basic,
-# pure, pure/format, pure/query, praxis, praxis/sqlite, praxis/sdk, lang, cmd) and move the release
-# branch to it. RELEASING.md is the guide.
+# pure, pure/format, pure/query, host, praxis, praxis/sqlite, praxis/sdk,
+# lang, cmd) and move the release branch to it. RELEASING.md is the guide.
 #
 #   gh workflow run release.yml                    # a dry run: the plan, nothing pushed
 #   gh workflow run release.yml -f dry-run=false   # the release

@@ -2,12 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"strings"
 	"testing"
 
-	core "github.com/boru-lang/boru/core/go"
+	host "github.com/boru-lang/boru/host/go"
 )
 
 func TestRun(t *testing.T) {
@@ -31,7 +32,7 @@ func TestRun(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if got := run(tc.args, &stdout, &stderr); got != tc.status {
+			if got := run(context.Background(), tc.args, &stdout, &stderr); got != tc.status {
 				t.Errorf("status %d, want %d; standard error:\n%s", got, tc.status, stderr.String())
 			}
 			if got := stdout.String(); got != tc.stdout {
@@ -51,7 +52,7 @@ func TestARunIsBounded(t *testing.T) {
 	t.Cleanup(func() { maxSteps = saved })
 	maxSteps = 1000
 	var stdout, stderr bytes.Buffer
-	if got := run([]string{`while [true] []`}, &stdout, &stderr); got != 1 {
+	if got := run(context.Background(), []string{`while [true] []`}, &stdout, &stderr); got != 1 {
 		t.Errorf("status %d, want 1", got)
 	}
 	if got, want := stderr.String(), "error: [boru/evaluation_limit]: evaluation exceeded the run's step limit of 1000"; !strings.HasPrefix(got, want) {
@@ -64,13 +65,30 @@ func TestARunIsBounded(t *testing.T) {
 func TestASetFails(t *testing.T) {
 	saved := sets
 	t.Cleanup(func() { sets = saved })
-	sets = append(sets[:len(sets):len(sets)], func(*core.Registry) error { return errors.New("no \x1b[2J words") })
+	sets = append(sets[:len(sets):len(sets)], func(*host.Registry) error { return errors.New("no \x1b[2J words") })
 	var stdout, stderr bytes.Buffer
-	if got := run([]string{`greet "world"`}, &stdout, &stderr); got != 1 {
+	if got := run(context.Background(), []string{`greet "world"`}, &stdout, &stderr); got != 1 {
 		t.Errorf("status %d, want 1", got)
 	}
 	if got, want := stderr.String(), "error: no \\u001b[2J words\n"; got != want {
 		t.Errorf("standard error %q, want %q", got, want)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("standard output %q, want none", stdout.String())
+	}
+}
+
+// A run ends with its context: an interrupt cancels it, and the program
+// fails as cancelled.
+func TestARunEndsWithItsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var stdout, stderr bytes.Buffer
+	if got := run(ctx, []string{`greet "world"`}, &stdout, &stderr); got != 1 {
+		t.Errorf("status %d, want 1", got)
+	}
+	if got, want := stderr.String(), "error: [boru/cancelled]: the run was cancelled"; !strings.HasPrefix(got, want) {
+		t.Errorf("standard error %q, want it to start %q", got, want)
 	}
 	if stdout.Len() != 0 {
 		t.Errorf("standard output %q, want none", stdout.String())

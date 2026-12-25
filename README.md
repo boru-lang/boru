@@ -154,6 +154,7 @@ as it needs. Each module's README says how to start:
 
 | Module | What it gives a program |
 |--------|-------------------------|
+| [`host`](host/go/README.md) | the engine a Go program embeds boru with: built from options — the sets of words a program has, its modules, streams and limits, the static check — with the host's own words declared in a line each, data bound in, and every failure one error type; it links the kernel and nothing else |
 | [`core`](core/go/README.md) | the kernel: values, the step loop, and the host's own words |
 | [`parser`](parser/go/README.md) | source text to values |
 | [`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words; and, in its `content` package, the predefined types (times, e-mail addresses, URLs) |
@@ -165,6 +166,19 @@ as it needs. Each module's README says how to start:
 | [`sdk`](praxis/sdk/go/README.md) | the API words: `list`, `create`, `load`, `update` and `remove` over an entity of a service's API, and `boru:net`'s `prepare` and `direct`, through the SDKs voxgig/udk makes from the models a host points it at; a host that leaves it out links no udk, and has none of these words; its package `model` is `boru:model`, which builds a service's system model with voxgig/model and links no udk |
 | [`check`](check/go/README.md) | the static check |
 | [`lang`](lang/go/README.md) | the whole language and its modules |
+
+A program that offers boru to its users starts from `host`, with the sets
+of words it chooses:
+
+```go
+eng, err := host.New(host.Options{Install: []host.Set{basic.Register, pure.Register}})
+if err != nil {
+	return err
+}
+out, err := eng.Eval(ctx, `1 add 2`) // out[0] is the Integer 3
+```
+
+`lang` is the whole language in one call:
 
 ```go
 b, err := lang.New()
@@ -183,7 +197,7 @@ is tagged, the modules require one another at `v0.0.0` through local
 
 To build a command-line tool of your own on boru, read
 [Building a CLI on boru](examples/README.md): a working CLI on each tier,
-from the kernel and the parser alone to the whole language, with what
+from the kernel alone to the whole language, built on `host`, with what
 each one links and what a host decides for a program it did not write.
 
 ## Documentation

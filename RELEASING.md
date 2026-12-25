@@ -8,7 +8,7 @@ go install github.com/boru-lang/boru/cmd/go/boru@latest
 
 ## How the modules fit together
 
-This repo is a **multi-module** monorepo. Twelve modules are published:
+This repo is a **multi-module** monorepo. Thirteen modules are published:
 
 | Module | Path | Depends on |
 |---|---|---|
@@ -19,6 +19,7 @@ This repo is a **multi-module** monorepo. Twelve modules are published:
 | pure words | `github.com/boru-lang/boru/pure/go` | core/go, check/go (parser/go for its tests) |
 | formats | `github.com/boru-lang/boru/pure/format/go` | core/go, parser/go, pure/go |
 | query languages | `github.com/boru-lang/boru/pure/query/go` | core/go, check/go, pure/go (parser/go for its tests) |
+| embedding | `github.com/boru-lang/boru/host/go` | core/go, parser/go, check/go (basic/go and pure/go for its tests) |
 | effects | `github.com/boru-lang/boru/praxis/go` | core/go, parser/go, pure/go (basic/go for its tests) |
 | SQLite table store | `github.com/boru-lang/boru/praxis/sqlite/go` | core/go, pure/go, praxis/go (basic/go and parser/go for its tests) |
 | API words | `github.com/boru-lang/boru/praxis/sdk/go` | core/go, check/go, pure/go, praxis/go, voxgig/udk (basic/go and parser/go for its tests) |
@@ -72,8 +73,8 @@ gh workflow run release.yml -f dry-run=false   # the release
    (`gh workflow run daily.yml`) and release once it is green.
 2. **The release** (`scripts/release.sh`), on a work branch at that commit. For
    `core/go` → `parser/go` → `check/go` → `basic/go` → `pure/go` → `pure/format/go` →
-   `pure/query/go` → `praxis/go` → `praxis/sqlite/go` → `praxis/sdk/go` → `lang/go` → `cmd/go`, in
-   dependency order, it bumps the module's patch from its latest `<module>/vX.Y.Z`
+   `pure/query/go` → `host/go` → `praxis/go` → `praxis/sqlite/go` → `praxis/sdk/go` →
+   `lang/go` → `cmd/go`, in dependency order, it bumps the module's patch from its latest `<module>/vX.Y.Z`
    tag (or `v0.0.1` for a first release), strips the local `replace` directives, pins
    the sibling `require`s to the versions being released, runs `go mod tidy`, commits,
    tags `<module>/vX.Y.Z` and pushes the tag. Because each module is tagged **before**

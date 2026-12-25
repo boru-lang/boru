@@ -15,6 +15,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -22,13 +23,13 @@ import (
 
 	basic "github.com/boru-lang/boru/basic/go"
 	core "github.com/boru-lang/boru/core/go"
-	parser "github.com/boru-lang/boru/parser/go"
+	host "github.com/boru-lang/boru/host/go"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
-// sets are what the host offers a program, installed in this order.
-var sets = []func(*core.Registry) error{basic.Register, pure.Register, pure.InstallMacro, hostWords}
+// sets are the words the host offers a program, installed in this order.
+var sets = []host.Set{basic.Register, pure.Register, pure.InstallMacro}
 
 // modules are the native modules a program may import: the pure ones, which
 // reach nothing outside the run either.
@@ -43,92 +44,56 @@ var maxSteps = 10_000_000
 var exit = os.Exit
 
 func main() {
-	exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // run runs args as one program and answers the process's exit status: 0
-// when the program ran, 1 when it failed, 2 when there was none.
-func run(args []string, stdout, stderr io.Writer) int {
+// when the program ran, 1 when it failed, 2 when there was none. The run
+// ends with ctx: a host that gives it a deadline, or cancels it, has the
+// program fail as cancelled.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "usage: tier2 program...")
 		return 2
 	}
-	r, err := registry()
+	eng, err := engine()
+	var out []core.Value
 	if err == nil {
-		err = eval(r, strings.Join(args, " "), stdout)
+		out, err = eng.Eval(ctx, strings.Join(args, " "))
 	}
-	if err != nil {
-		// A boru error's text is its whole report: the code, the
-		// position and the source it points at. DiagText escapes what a
-		// terminal would act on in any error's text.
-		fmt.Fprintln(stderr, "error:", core.DiagText(err.Error()))
-		return 1
-	}
-	return 0
-}
-
-// registry builds the registry a program runs on: a new one, which has no
-// words, with the sets installed, the run bounded, and the registry made
-// ready to run.
-func registry() (*core.Registry, error) {
-	r, err := core.NewRegistry()
-	for _, install := range sets {
-		if err == nil {
-			err = install(r)
-		}
-	}
-	if err != nil {
-		return nil, err
-	}
-	// A program imports what modules offers, and may define modules of its
-	// own (`import module [...]`), whose bodies run on a registry built as
-	// this one is.
-	r.Modules.Resolver = pure.NativeResolver(modules...)
-	r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return registry() }
-	r.SetRunStepLimit(maxSteps)
-	r.MarkReady()
-	r.InitRootContext()
-	return r, r.Err()
-}
-
-// eval parses src, runs it on r, and prints each value the run leaves as
-// the REPL does: a string quoted, and every character a terminal would act
-// on escaped.
-func eval(r *core.Registry, src string, stdout io.Writer) error {
-	program, err := parser.Parse(src)
-	if err != nil {
-		return err
-	}
-	e := core.NewTop(r)
-	e.SetSource(src) // so an error's report quotes the line it points at
-	out, err := e.Run(program)
-	if err != nil {
-		return err
-	}
+	// Each value is printed as the REPL echoes it: a string quoted, and
+	// every character a terminal would act on escaped.
 	for _, v := range out {
 		fmt.Fprintln(stdout, v.String())
 	}
-	return nil
+	// Report writes the error's whole report — its code, its position and
+	// the line it points at — escaped the same way, and answers the status.
+	return host.Report(stderr, err)
 }
 
-// hostWords installs the host's own words.
-func hostWords(r *core.Registry) error {
-	r.RegisterNativeFunc(greet)
-	return r.Err()
+// engine builds the engine a program runs on: the sets installed, the
+// modules offered, the run bounded, each program checked before it runs,
+// and the host's own words declared. A program imports what modules
+// offers, and may define modules of its own (`import module [...]`), whose
+// bodies have the program's words.
+func engine() (*host.Engine, error) {
+	eng, err := host.New(host.Options{
+		Install: sets,
+		Modules: pure.NativeResolver(modules...),
+		Limits:  host.Limits{Steps: maxSteps},
+		Check:   true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return eng, eng.Command("greet", host.Args(core.TString).Returns(core.TString), greet)
 }
 
-// greet is a word of the host's: `greet "world"` is 'hello, world'. Its
-// signature takes one String, and core.BarrierAllForward lets the
-// argument be written after the word, as boru's own words take theirs.
-var greet = core.NativeFunc{
-	Name: "greet",
-	Signatures: []core.Signature{{
-		Args:       []*core.Type{core.TString},
-		Returns:    []*core.Type{core.TString},
-		BarrierPos: core.BarrierAllForward,
-		Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
-			name, err := core.AsString(args[0])
-			return []core.Value{core.NewString("hello, " + name)}, err
-		}),
-	}},
+// greet is a word of the host's: `greet "world"` is 'hello, world'. It
+// takes one String and gives one back, and its argument is written after
+// the word, as boru's own words take theirs.
+func greet(c *host.Call) error {
+	name, err := core.AsString(c.Arg(0))
+	c.Return(core.NewString("hello, " + name))
+	return err
 }

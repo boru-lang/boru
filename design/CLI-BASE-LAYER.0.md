@@ -3464,7 +3464,8 @@ ends at tier 5 changes a list of sets and no call.
 
 ### 4.2 Shape
 
-A sketch — the names are settled in the implementing change:
+A sketch — the names are settled in the implementing change, and §4.6
+has them as built:
 
 ```go
 eng, err := host.New(host.Options{
@@ -3526,6 +3527,153 @@ sdkgen's generated `main` and `words` fragments are rewritten on `host`
 and lose the ritual; the same three example programs (tiers 0, 1, 2)
 live in the repository, are built by CI, and are built again by the
 release check from the published modules.
+
+### 4.6 As built
+
+Done for `host`. The engine is a module, `host/go`, whose package `host`
+is what a Go program embeds boru through. It links the kernel — `core`,
+`parser` and `check` — and no other part of boru, so its third-party
+code is the kernel's (§3.2, rule 3); `basic` and `pure` are in its
+`go.mod` for its tests and its `Example`s alone. The names the sketch of
+§4.2 left open are settled:
+
+- `host.New(host.Options{…})` builds an `*Engine`. `Install` is the sets,
+  each a `host.Set`: the installer every module already offers,
+  `func(*host.Registry) error` (`basic.Register`, `pure.Register`), where
+  `host.Registry` is the kernel's registry under the package's name.
+  `Grant` is the sets that give a program what it may reach outside the
+  run, installed before `Install` and on no module body's registry.
+  `Modules` is the resolver of the modules `import` finds. `In`, `Out`
+  and `Err` are the program's streams: with none passed, a program reads
+  nothing and what it writes is discarded. `Limits` holds `Steps`,
+  `Depth` and `SourceBytes`. `Check` has each source checked before it
+  runs.
+- `eng.Eval(ctx, src)` checks the source, if the engine checks, runs it,
+  and returns the values it leaves, as `[]core.Value`.
+  `eng.Check(ctx, src)` runs the check alone and returns its
+  diagnostics, and `eng.Diagnostics()` gives the last check's, the
+  warnings among them.
+- `eng.Command(name, spec, handler)` declares a word of the host's own in
+  one line. `host.Args(types…)` is its signature, in forward form:
+  `.Returns(types…)` declares what it gives back, `.Quote(positions…)`
+  takes an argument unevaluated, and `.Optional(position)` lets one
+  argument be left out — the optional-trailing-map pattern, which is two
+  signatures of one word. The handler takes a `*host.Call`: `Arg`,
+  `Has`, `Return`, `Context`, `In`, `Out`, `ErrOut`, `Modelled`, `Name`
+  and `Registry`.
+- `eng.Bind(name, value)` makes host data a named value, which is never
+  read as source, and `host.Quote(text)` is the literal that always reads
+  back, for the rare source a host must put together from text (§4.4).
+- `host.Report(w, err)` writes an error's report, escaped, and answers
+  the process's status; `host.ErrorText` and `host.ExitCode` are its two
+  halves. `host.ErrRefused` marks the error of a source the check
+  refused. `host.BodyBuilder(r)` gives a loader of file modules the
+  engine's way of building a body's registry.
+
+**One recipe builds every registry.** The registry programs run on, the
+one the check runs on, and the one of each module body are built by one
+function, in one order: the streams (the program's registry only), the
+module resolver and the builder of a body's registry, the grants (not for
+a body), the sets, the words the host declared, the limits, and then the
+registry's finishing steps and its `Err`. So a module body has the words
+and the limits its importer has, and nothing a grant would give it
+afresh: it has what its importer's loader hands down.
+
+**The check runs on a twin.** A check pass leaves what it defined, and
+the modules it loaded, on the registry it ran on. So the engine checks on
+a registry of its own, built as the program's is, at the first check — as
+the `boru` command checks on a second `lang.New`. The twin is kept in
+step with the program's registry: a source that passes leaves its
+definitions on the twin, as its run leaves them on the program's, and one
+that is refused, or whose check fails, is rolled back. A rollback
+restores the definitions, the type table and the contexts. With the
+definitions alone restored, a type the source declared stays registered,
+and the next check of the same source fails (`type_error`: the name
+"conflicts with an existing type name"). A line's transaction needs the
+same three (§5). One gap is left to `session`: a source whose run fails
+part-way has left all its definitions on the twin and only those it
+reached on the program's registry, so a later source that uses one it
+did not reach passes the check and fails as it runs.
+
+**What a declared word sees under a check.** In the program proper a
+check calls no handler: what a word gives is its declared returns. In a
+module body loaded during a check, the kernel runs the body with its
+effects modelled. There a declared word's handler is called if the word
+declares returns — `Call.Modelled()` tells it so, and it must then do
+nothing outside the run — and is not called if it declares none. A body's
+output is discarded under a check.
+
+**One error type.** Every error `Eval` and `Check` return is a
+`*core.BoruError`. The kernel's are returned as they are. A command's
+plain Go error, and its handler's panic, is a `host_error`, the module's
+one code of its own, and `Unwrap` reaches the handler's error. Another
+word's plain error — some fifty sites of the kernel and the sets return
+one, with no code and no position — becomes a `runtime_error` placed at
+the word the run had reached, which is where a failed run's pointer
+rests. A plain error that wraps a boru error, as `import module` wraps
+its body's, is returned as that error: its code and its position, with
+the wrapper's words in front. A source longer than `SourceBytes` is an
+`evaluation_limit`. A source the check refuses is returned as the check's
+first error, at its place, with a note that nothing was run and of how
+many errors the check found, and `errors.Is(err, host.ErrRefused)` holds
+for it. `New` returns a failing set's own error unchanged. `Command` and
+`Bind` refuse a name that is no word's, a built-in's name, a nil handler
+or type, and a position outside the signature. Two of the kernel's
+errors still reach a host with no position, `evaluation_limit` and
+`cancelled`, which the step loop raises, and their hints name the `boru`
+command's flags; both are the kernel's to put right.
+
+**Nothing ambient.** The package reads nothing from the environment,
+writes to no stream the host did not pass, and keeps no state outside an
+engine. An engine is not safe for concurrent use, and says so; one
+engine per goroutine runs under the race detector in CI
+(`TestOneEnginePerGoroutine`).
+
+**The examples.** Tiers 0 to 4 of `examples/go` are rewritten on the
+engine, and the guide with them (`examples/README.md`): the six
+`main.go` files are 87 to 170 lines, where they were 118 to 190. From the
+kernel the five take `Value`, `TString`, `NewString` and `AsString`, and
+the tier gate holds them to it. `TestTierExamplesAreBuiltOnHost` reads
+the kernel's declarations for its types and for the functions that make
+a value or read one, and refuses any other name of the kernel in an
+example, and an import of the parser. `TestHostCarriesTheKernelAlone`
+holds the module: its `go.mod` requires boru's modules and the kernel's
+requirements and nothing else, and on each platform every package it
+links is its own, the kernel's or a kernel requirement's. Each fails on
+its mutation: an example that names `core.NewRegistry`, and a `host`
+that imports `basic`. Tier 5 is `lang.New`, and moves to the engine with
+`boru-on-host`.
+
+**What it costs.** Stripped, for linux/amd64, tier 0 is 6,410,400 bytes
+(6,074,528 before: the engine links the check, which an example on the
+kernel and the parser alone did not), tier 1 7,012,512 (6,701,216),
+tier 2 9,547,936 (9,486,496), tier 3 14,274,720 (14,221,472) and tier 4
+17,440,928 (17,359,008); tier 5 is unchanged. A run of `greet "world"`,
+the median of 500 interleaved runs, is 3.17 ms at tier 0 (3.06 before),
+3.59 at tier 1 (3.29), 4.63 at tier 2 (3.95), 5.76 at tier 3 (5.11) and
+9.73 at tier 4 (8.39). The examples now check each program before they
+run it, which they did not: the check is 0.01 ms of a run at tier 0,
+0.17 at tier 1 and 0.52 to 0.64 at tiers 2 to 4 — a second registry, and
+a pass over the program. Tier 4 also has an interrupt end the run and not
+the process, which is 0.41 ms of its start; tiers 0 to 3 leave the
+interrupt to the operating system. A set is installed once for each
+registry, so a set that is slow is slow twice: tier 4 loads its policy
+once, outside its grant, because loading a profile takes 2 ms.
+
+**Where it is listed.** The module is in `go.work`; in the Makefile's
+lists, so the commit gate, the coverage gate, the vulnerability step,
+the race lane and the 32-bit lane take it; in the release script, after
+`pure/query/go`; in the no-copy ratchet, at zero; and in the knowledge
+graph.
+
+**Left to later items.** The flag parser of §4.4 and the JSON of §4.3
+are `host-json`'s. `Session` and a line's transaction are `session`'s.
+`lang.Boru` on the engine, tier 5 with it, and the options the `boru`
+command needs that the engine has not — a seed, the warnings' hook, the
+stack a run starts with — are `boru-on-host`'s. sdkgen's generated
+`main` and `words` are rewritten on the engine in `sdkgen`, after the
+release (ruling 14), and the release check that builds the examples from
+the published modules is `release-tools`'.
 
 ---
 
@@ -4080,7 +4228,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 
 | | Change | Done when |
 |---|---|---|
-| `host` | `host/go`: engine, options, limits, commands, binds, `Eval(ctx)` | the tier examples use nothing from `core` but values and types |
+| `host` | `host/go`: engine, options, limits, commands, binds, `Eval(ctx)` (done, §4.6: the module links the kernel and nothing else; the static check runs on a registry of its own; every error is a `*core.BoruError` with a position where the run had one; tiers 0 to 4 of the examples are rewritten on it, and two checks of the tier gate hold the module to the kernel and the examples to the engine) | the tier examples use nothing from `core` but values and types |
 | `host-json` | JSON in and out | exact integers and key order on a round trip; the targets of §7 |
 | `session` | `Session` and `host/repl` | a failed line leaves no definition behind; scripted-session tests |
 | `term` | `host/term/go` on `chzyer/readline` | multi-line entry, history, completion, Ctrl-C returns to the prompt |

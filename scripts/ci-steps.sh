@@ -113,11 +113,11 @@ case "$step" in
   purity-gate)      run make purity-gate ;;
   test-module)      run make test-module M="${1:?module dir}" ONLY="${2:-}" ;;
   test-modules-core)
-    for m in core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go praxis/sdk/go calc/go wpg test/specfix test/solardemo; do
+    for m in core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go host/go praxis/go praxis/sqlite/go praxis/sdk/go calc/go wpg test/specfix test/solardemo; do
       run make test-module M="$m"
     done ;;
   test-modules)     run make test-modules ;;
-  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go praxis/sdk/go" ;;
+  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go host/go praxis/go praxis/sqlite/go praxis/sdk/go" ;;
   test-modcache)    run scripts/test-modcache.sh ;;
   test-langspec)    run make test-langspec SHARD="${1:?shard number}" ;;
   test-langspec-all)
@@ -150,7 +150,11 @@ case "$step" in
     # stack (the test walks' parallel rows found it). One registry per
     # goroutine is the kernel's concurrency promise to a host (core's
     # package comment), and TestOneRegistryPerGoroutine holds it to that.
-    ( cd core/go && run go test . -run 'TestUnifyRegistryArmedConcurrentNoRace|TestOneRegistryPerGoroutine' -race ) ;;
+    # host makes the same promise of its engines (its package comment):
+    # one engine per goroutine, as many as a host likes, and
+    # TestOneEnginePerGoroutine holds it to that.
+    ( cd core/go && run go test . -run 'TestUnifyRegistryArmedConcurrentNoRace|TestOneRegistryPerGoroutine' -race )
+    ( cd host/go && run go test . -run 'TestOneEnginePerGoroutine' -race ) ;;
   wasm)             run make -C wpg wasm ;;
   test-32bit)       run make test-32bit ;;
   tiers)            run scripts/tiers.sh "$@" ;;

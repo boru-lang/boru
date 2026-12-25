@@ -55,6 +55,7 @@ that module:
 - The SQLite table store (the store a read of a table fills and `boru:query` reads, opened on first use): [praxis/sqlite/go/CLAUDE.md](praxis/sqlite/go/CLAUDE.md)
 - The API words (`list`, `create`, `load`, `update` and `remove` over an SDK entity, and `boru:net`'s `prepare` and `direct`; the SDKs bound to the run) and `boru:model`: [praxis/sdk/go/CLAUDE.md](praxis/sdk/go/CLAUDE.md)
 - Language layer (native words, modules, registry): [lang/go/CLAUDE.md](lang/go/CLAUDE.md)
+- Embedding layer (the engine a Go program embeds boru with: the one recipe every registry is built by, the static check's twin registry, the one error type): [host/go/CLAUDE.md](host/go/CLAUDE.md)
 - Knowledge-graph pipeline (schema, ids, resolution, validation): [kg/README.md](kg/README.md)
 
 Before committing, run the **commit gate** from the repo root — three
