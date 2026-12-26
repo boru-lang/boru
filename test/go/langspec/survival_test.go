@@ -6,9 +6,10 @@ package langspec
 // runs an operation that runs it again, and a value a program nests past
 // the bound — each run in a child process (child_sweep_test.go), so that a
 // death is one finding and the run goes on. A program is held to an answer
-// or an error within survivalHang: a crash, a kill by the system (most
-// often for memory), a hang or an internal error is a finding. Which
-// answer or error a program ends in is not this lane's to pin.
+// or an error within survivalHang, in a child that holds no more than
+// survivalMemory: a crash, a kill by the system, memory past that ceiling,
+// a hang or an internal error is a finding. Which answer or error a
+// program ends in is not this lane's to pin.
 //
 // The children run under limits well inside the defaults (survivalSteps,
 // survivalGrows), so a program whose cost grows with the work it does ends
@@ -55,6 +56,11 @@ const (
 	// a tape of a million cells and a recursion as deep as the nesting
 	// count lets it go.
 	survivalWorkers = 2
+	// survivalMemory is the memory one child may hold: 4 GiB. A recursion
+	// that goes as deep as the limits let it holds up to 2 GiB, most of it
+	// the Go stack of the runs nested in it; the two children together
+	// may hold half of a hosted runner's 16 GB.
+	survivalMemory = 4 << 30
 )
 
 // survivalCall is the call a recursion makes of itself.
@@ -63,6 +69,20 @@ const survivalCall = "f (n add 1)"
 // survivalWraps are words that run a body, each around %s. A recursion
 // through one nests a body inside a body at every level; through two or
 // three, each kind meets the others inside it.
+//
+// The template renders the call in its hole and drops the text: what the
+// level answers is n. Answered, the text met a container among the wraps
+// at every level — a list or a map written around it, or the list `each`
+// answers — and the next level's template rendered that container: the
+// text inside it quoted, and every quote and backslash already in it
+// escaped. Each level doubled the text, by the words' own definitions:
+// `${[f (n add 1)]}` answers 534 bytes at 10 levels, 524,330 at 20 and
+// 33,554,486 at 26, so a gigabyte at 31. A `do` among the wraps turns the
+// refusal that ends a recursion with no bottom into an answer, which the
+// levels above it render the same way. Memory has no bound of its own
+// (design/CLI-BASE-LAYER.0.md §6.3), so such a program asked for all the
+// memory there was: three of one day's thousand, each holding 10 GB
+// within seventeen seconds.
 var survivalWraps = []string{
 	"do [%s]",
 	"if true [%s] [0]",
@@ -76,7 +96,7 @@ var survivalWraps = []string{
 	"(%s)",
 	"[%s]",
 	"{a: (%s)}",
-	"`${%s}`",
+	"`${%s}` drop n",
 	"def g (fn [[] [Any] [%s]]) g",
 	"([] => [%s]) apply",
 	"0 (a:Any => [%s]) apply",
@@ -327,7 +347,7 @@ func TestSurvival(t *testing.T) {
 			"program": progs[i], "min": progs[i], "error": r.outcome + ": " + r.detail,
 		})
 	}
-	results := sweepInChildren(t, "survival lane", "TestSurvival", survivalHang, survivalWorkers, progs, finding)
+	results := sweepInChildren(t, "survival lane", "TestSurvival", survivalHang, survivalWorkers, survivalMemory, progs, finding)
 
 	failures := 0
 	counts := map[string]int{}

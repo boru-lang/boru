@@ -4397,7 +4397,32 @@ line that begins with a slash is completed as a command.
   the tape. Each cost the square of the depth — four programs the lane
   wrote ran for a minute or more, or did not finish — and each is linear
   now: an abandon unwinds its group alone, and the mark is found back
-  from the loop's move.
+  from the loop's move. A third cost was found on 2026-12-26, by
+  running the lane again from earlier days' seeds: a signal that a loop
+  takes inside an argument group. The group's loop found the group's
+  end by counting from the group's open, and read its paren depth back
+  from there after the resolution — two passes over the whole group for
+  every signal, and a function that calls itself from inside one group
+  keeps every level of the recursion in it. A loop going round on
+  `continue` at the foot of 30,000 levels took 20 seconds over 1.2
+  million steps and had not reached its limit of two million after 100;
+  it reaches it in 1.3 seconds. The loop reads forward from the signal
+  to the loop that takes it, and gives up the parens the signal left
+  (`loopInGroup`).
+- NUR571 (done), found the same way: a run ends where its tape runs
+  out. An edit past the tape's ceiling is dropped, and the run is
+  to end with `tape_exhausted` before it takes another step. The main
+  loop and a sealed region's loop asked; the other three loops that
+  step tokens — an argument group's, the steps after a call that
+  completes at the end of the input, and a group's re-run at its close
+  — stepped on over a tape that had lost an edit. A function that ran
+  the tape out from inside a group answered `tape_exhausted` only once
+  every level had unwound, the words after the lost call run on the
+  way: 3.9 seconds under a ceiling of 147,000 cells, 28 under one of
+  397,000 and 201 under the lane's 1,071,000, where the lane calls a
+  minute a hang. Every loop asks now (`Engine.tapeSpent`): the same
+  program ends in 0.28, 0.55 and 1.5 seconds, and the report stands
+  where the tape ran out.
 - NUR563 (done), found by a race test written for `praxis`' tenth
   slice: a program's forks — an `await` branch, a timer's body, a
   server's handler for a connection — share their maker's capability
@@ -4427,11 +4452,29 @@ line that begins with a slash is completed as a command.
   that run a body, a type whose `behave` slots run an operation that runs
   a slot again, a value nested past the bound — with each program run in
   a child process, so that a death is one finding and the run goes on
-  (`TestSurvival`). A crash, a kill by the system, a hang or an internal
-  error is a finding, filed as the property fuzzers' are. A PR runs 40
-  programs, and the daily build 1,000 from that day's seeds. The cases
-  above were found by reading and probing, and the last two by the
-  lane's first runs; none by the property fuzzers.
+  (`TestSurvival`). A crash, a kill by the system, memory past a child's
+  ceiling, a hang or an internal error is a finding, filed as the
+  property fuzzers' are. A PR runs 40 programs, and the daily build
+  1,000 from that day's seeds. The cases above were found by reading
+  and probing, and the last two by the lane's first runs; none by the
+  property fuzzers.
+
+  A child holds 4 GiB at most: it watches its own memory, and past the
+  ceiling it names the program it is running and ends itself, which is
+  the finding. The children ran under no limit until 2026-12-26, and
+  from 2026-12-10 the daily build's lane reported nothing: sixteen runs
+  in a row ended with the runner shut down under the job, four to ten
+  minutes in, the lane's output still in a file. The generator wrote
+  programs whose text doubles at every level (§6.3) — three of one
+  day's thousand, each holding 10 GB within seventeen seconds — and
+  two children share a runner of 16 GB. The script echoes each run's
+  progress as it comes now, so a run that dies shows how far it had
+  come. And the generator's template wrap drops its text where it
+  handed it up a level: that shape asks for memory by a word's own
+  definition, which nothing bounds (§6.3), so the lane leaves it out
+  until something does. The lane was then run again from the seeds of
+  the days it had reported nothing, which is how the last cost above
+  and NUR571 were found.
 
 ### 6.3 Bounds a host can set
 
@@ -4505,9 +4548,14 @@ line that begins with a slash is completed as a command.
   default tape stops it, eight times as much as one through a quotation.
   And a program can ask for memory the square of a depth by a word's own
   definition: `flex` at every level of a recursion copies every level
-  beneath it, 4.4 GB at 4,000 levels (the survival lane's first runs). A
-  host that must bound memory runs boru in a process of its own under
-  the system's limit, where running past it ends that process alone.
+  beneath it, 4.4 GB at 4,000 levels (the survival lane's first runs).
+  Text doubles too: a template that renders a list holding the text of
+  the level inside it quotes that text, and each level's quoting
+  escapes the escapes of the level before — 534 bytes at 10 levels,
+  524,330 at 20 and 33,554,486 at 26, so a gigabyte at 31, which no
+  bound above stops. A host that must bound memory runs boru in a
+  process of its own under the system's limit, where running past it
+  ends that process alone.
 
 ### 6.4 Output
 
@@ -4783,6 +4831,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `tabnas` | tabnas upgrade under the parser, and the format kinds with it (done) | corpus and coverage gate green; throughput not worse |
+| `daily-build` | What failed the daily build on every run from 2026-12-10 to 2026-12-25 (fixed): two of `praxis`' tests read Unix into Windows — a directory compared as the text `/work`, which the host writes `\work` there, and one send expected to wait, which Windows takes whole; the survival lane's children hold a ceiling of their own on memory, and the lane run again from those days' seeds found NUR571 and the cost of a signal inside a group (§6.2); the fuzz script echoes its progress. A macOS job that GitHub gave no runner ends `cancelled` after fifteen minutes with nothing run, in nine of the twenty-one runs from 2026-12-05: such a run's failed jobs are run again by hand (AGENTS.md) | the daily build's run on `main` concludes success |
 | `updates` | Update automation; scheduled vulnerability run | first grouped PR opened by the bot |
 | `release-tools` | Release machinery (§10) | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |

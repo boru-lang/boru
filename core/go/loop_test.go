@@ -822,9 +822,27 @@ const signalDepth = 60000
 // reading each cell as a mark and formatting an error for each that was
 // not: n signals over up to 5n cells. It scans back from the move, as the
 // move's own step does (markBefore).
+//
+// Run as a word's argument — `within (7 cleave (n))` — the whole recursion
+// stands in the one group that `within` waits for, and the group's loop
+// resolves every signal. It found the group's end by counting from the
+// group's open, and read the depth back from there after each resolution:
+// two passes over every level still on the tape, n times. It reads forward
+// from the signal to the loop, and no further (loopInGroup).
 func TestLoopSignalOutOfEveryLevelIsLinear(t *testing.T) {
-	for _, signal := range []string{"nbrk", "ncont"} {
+	for _, c := range []struct {
+		signal  string
+		inGroup bool
+	}{{"nbrk", false}, {"ncont", false}, {"nbrk", true}, {"ncont", true}} {
+		signal := c.signal
 		r := loopReg(t)
+		r.RegisterNativeFunc(NativeFunc{Name: "within", Signatures: []Signature{{
+			Args: []*Type{TInteger},
+			Impl: Go(func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+				return []Value{args[0]}, nil
+			}),
+			Returns: []*Type{TInteger}, BarrierPos: 1,
+		}}})
 		r.RegisterNativeFunc(NativeFunc{Name: "cleave", Signatures: []Signature{{
 			Args: []*Type{TInteger},
 			Impl: Go(func(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
@@ -848,13 +866,123 @@ func TestLoopSignalOutOfEveryLevelIsLinear(t *testing.T) {
 		// loop's mark and its move, and the signal.
 		r.TapeConfig = TapeConfig{MaxGrows: 8}
 		what := fmt.Sprintf("%s out of %d nested counted loops", signal, signalDepth)
-		out, err := runWithin(t, r, []Value{NewInteger(7), NewWord("cleave"), NewOpenParen(), NewInteger(signalDepth), NewCloseParen()}, 20*time.Second, what)
+		prog := []Value{NewInteger(7), NewWord("cleave"), NewOpenParen(), NewInteger(signalDepth), NewCloseParen()}
+		if c.inGroup {
+			what += ", in a word's argument group"
+			prog = append(append([]Value{NewWord("within"), NewOpenParen()}, prog...), NewCloseParen())
+		}
+		out, err := runWithin(t, r, prog, 20*time.Second, what)
 		if err != nil || renderAll(out) != "7" {
 			t.Fatalf("%s: %s / %v, want 7, every loop left with nothing", what, renderAll(out), err)
 		}
 		if d := r.Defs.Depth("i"); d != 0 {
 			t.Errorf("%s: %d of the loops' indexes outlived them", what, d)
 		}
+	}
+}
+
+// TestSignalInAGroupIsTakenByTheGroupsLoop pins what a group's loop does
+// with a signal that a loop inside the group takes: a break ends that loop
+// and a continue starts its next round, each from inside a paren the round
+// had opened, and the group goes on to its own close — which it knows by
+// the parens still open, less the ones the signal left. The program is
+// `gwith (9 for 3 [gtick (signal)]) tdrop`: a round ticks and raises the
+// signal from a paren of its own, the group answers gwith the 9, and tdrop
+// takes the 9 gwith answers. A count that kept the paren the signal left
+// takes the group's close for that paren's, steps tdrop as one of the
+// group's tokens, and leaves gwith nothing to take.
+func TestSignalInAGroupIsTakenByTheGroupsLoop(t *testing.T) {
+	for _, c := range []struct {
+		signal string
+		rounds int
+	}{{"nbrk", 1}, {"ncont", 3}} {
+		r := loopReg(t)
+		rounds := 0
+		r.RegisterNativeFunc(NativeFunc{Name: "gtick", Signatures: []Signature{{
+			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+				rounds++
+				return nil, nil
+			}),
+			Returns: []*Type{}, BarrierPos: -1,
+		}}})
+		r.RegisterNativeFunc(NativeFunc{Name: "gwith", Signatures: []Signature{{
+			Args: []*Type{TInteger},
+			Impl: Go(func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+				return []Value{args[0]}, nil
+			}),
+			Returns: []*Type{TInteger}, BarrierPos: 1,
+		}}})
+		if err := r.Err(); err != nil {
+			t.Fatal(err)
+		}
+		loop, err := coreSpecFor(r, "for", 0, 3, 1, NewList([]Value{NewWord("gtick"), NewOpenParen(), NewWord(c.signal), NewCloseParen()}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		prog := append([]Value{NewWord("gwith"), NewOpenParen(), NewInteger(9)}, loop...)
+		prog = append(prog, NewCloseParen(), NewWord("tdrop"))
+		out, err := NewTop(r).Run(prog)
+		if err != nil || len(out) != 0 {
+			t.Errorf("%s: Run = %s / %v, want nothing left: gwith answered the group's 9 and tdrop took it", c.signal, renderAll(out), err)
+		}
+		if rounds != c.rounds {
+			t.Errorf("%s: the loop ran %d rounds, want %d", c.signal, rounds, c.rounds)
+		}
+		if r.FlowCtrl != FlowNone {
+			t.Errorf("%s: the signal outlived the loop that took it (%v)", c.signal, r.FlowCtrl)
+		}
+		if d := r.Defs.Depth("i"); d != 0 {
+			t.Errorf("%s: the loop's index outlived it (depth %d)", c.signal, d)
+		}
+	}
+}
+
+// TestLoopInGroupReadsForwardToTheLoop pins what the group's loop looks for
+// when a signal is raised inside it (loopInGroup): the nearest counted
+// loop ahead of the pointer whose mark is on the tape, before the close of
+// the group itself — past a paren that opens and closes on the way, past a
+// driven loop's move, which is no loop for a signal, and past a move whose
+// mark is gone, which it forgets. Where the group closes first, or never
+// closes, the answer is where the group ends.
+func TestLoopInGroupReadsForwardToTheLoop(t *testing.T) {
+	r := loopReg(t)
+	counted := &Loop{Registry: r, IterName: "i"}
+	driven := &Loop{Registry: r, Word: "tl", Count: 1, Driver: &tlDriver{reg: r}}
+	e := New(r)
+
+	// ( mark 1 ( 2 ) move-driven move-gone move ) — the pointer at the 1.
+	e.Tape = NewTape([]Value{
+		NewOpenParen(), NewMark("lgA"), NewInteger(1),
+		NewOpenParen(), NewInteger(2), NewCloseParen(),
+		NewMoveCont("lgD", "tl loop", driven), NewMoveCont("lgGone", "for loop", counted),
+		NewMoveCont("lgA", "for loop", counted), NewCloseParen(),
+	}, StackHeadroom)
+	e.Pointer = 2
+	e.marks = map[string]bool{"lgA": true, "lgD": true, "lgGone": true}
+	markIdx, moveIdx, info, _ := e.loopInGroup(1)
+	if markIdx != 1 || moveIdx != 8 || info.Cont != counted || info.To != "lgA" {
+		t.Errorf("loopInGroup = mark %d, move %d (%q), want mark 1, move 8, the counted loop's", markIdx, moveIdx, info.To)
+	}
+	if e.marks["lgGone"] || !e.marks["lgD"] {
+		t.Errorf("marks after the search = %v, want the move with no mark forgotten and the driven loop's kept", e.marks)
+	}
+
+	// ( 1 ) mark move — the group closes before the loop: not the group's.
+	e.Tape = NewTape([]Value{
+		NewOpenParen(), NewInteger(1), NewCloseParen(),
+		NewMark("lgB"), NewMoveCont("lgB", "for loop", counted),
+	}, StackHeadroom)
+	e.Pointer = 1
+	if _, moveIdx, _, end := e.loopInGroup(1); moveIdx != -1 || end != 3 {
+		t.Errorf("loopInGroup of a group that closes first = move %d, end %d, want no loop and end 3", moveIdx, end)
+	}
+
+	// ( ( 1 — two parens deep, and the group never closes: it ends with
+	// the tape.
+	e.Tape = NewTape([]Value{NewOpenParen(), NewOpenParen(), NewInteger(1), NewCloseParen()}, StackHeadroom)
+	e.Pointer = 2
+	if _, moveIdx, _, end := e.loopInGroup(2); moveIdx != -1 || end != 4 {
+		t.Errorf("loopInGroup of a group that never closes = move %d, end %d, want no loop and end 4", moveIdx, end)
 	}
 }
 

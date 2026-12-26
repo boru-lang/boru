@@ -208,14 +208,15 @@ The daily build runs the two property fuzzers in `test/go/langspec`
 5000 programs each, and the survival lane (`TestSurvival`) at 20 seeds ×
 50 programs, from seeds that change every day
 (`BORU_FUZZ_SEED_BASE`, the UTC date × 100). The survival lane runs each
-program in a child process. Its findings are programs that crash the
-process, get it killed by the system (most often for its memory), stop
-answering for a minute, or hit an internal error. `make fuzz-daily` is the
-same run locally. The report lists each finding with its shrunk program,
-the engine's message and the command that regenerates it. It is in the
-run's summary and its `fuzz-report` artifact. Every finding is also filed
-as a `fuzz` issue, one per distinct shrunk program; a later run that
-finds the same program adds a comment. To act on one:
+program in a child process, which ends itself once it holds more than
+4 GiB. Its findings are programs that crash the process, get it killed by
+the system, pass that memory ceiling, stop answering for a minute, or hit
+an internal error. `make fuzz-daily` is the same run locally. The report
+lists each finding with its shrunk program, the engine's message and the
+command that regenerates it. It is in the run's summary and its
+`fuzz-report` artifact. Every finding is also filed as a `fuzz` issue, one
+per distinct shrunk program; a later run that finds the same program adds
+a comment. To act on one:
 
 1. Reproduce it with the command in the issue. The same seed and
    iteration regenerate the same program; a survival finding runs alone
@@ -232,6 +233,16 @@ workflow keeps one `ci-health` issue ("Daily build is failing", "Merged
 coverage gate is failing"). It opens while the workflow is red on `main`
 and closes itself when the workflow is green again. To check the issue
 plumbing end to end, run `gh workflow run daily.yml -f selftest=true`.
+
+A job of the daily build that ends `cancelled` after fifteen minutes with
+no step run was never given a runner: GitHub's record of it has
+`runner_id` 0 and no steps (`gh api
+repos/boru-lang/boru/actions/jobs/<job id>`). It happened to a macOS job
+in nine of the twenty-one runs from 2026-12-05 to 2026-12-25. Nothing of
+the repository ran, so there is nothing to fix: run the run's failed jobs
+again, once (`gh run rerun <run id> --failed`), and the run concludes as
+they do. That is for a job that never ran: one that ran and failed has a
+cause, and running it again does not find it.
 
 Faster, scoped iteration:
 

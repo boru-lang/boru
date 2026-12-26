@@ -12,7 +12,8 @@
 #   findings  files each finding in a fuzz findings file
 #             (scripts/fuzz-daily.sh) — an internal error, or a program of
 #             the survival lane's that crashed the process running it, got
-#             it killed or stopped answering — as an issue labelled `fuzz`,
+#             it killed, held more memory than the lane lets a child hold
+#             or stopped answering — as an issue labelled `fuzz`,
 #             one per distinct shrunk program. A program already open in an issue
 #             (its "Finding key" line) gets a comment instead. A fuzz issue
 #             never closes itself: tomorrow's seeds generate different
@@ -76,6 +77,7 @@ finding_name() { # finding_name <record>
   case $(jq -r '.outcome // "internal_error"' <<< "$1") in
     crash) echo "crash" ;;
     killed) echo "process killed" ;;
+    memory) echo "memory ceiling passed" ;;
     hang) echo "hang" ;;
     *) echo "internal error" ;;
   esac
@@ -84,6 +86,7 @@ finding_what() { # finding_what <record>
   case $(jq -r '.outcome // "internal_error"' <<< "$1") in
     crash) echo "ends the process that runs it: a crash, which no \`recover\` catches — a Go stack overflow, a fatal runtime error, or a panic outside any guard" ;;
     killed) echo "gets the process that runs it killed by the system, most often for its memory" ;;
+    memory) echo "holds more memory than the survival lane lets one child process hold: the child ended itself at the ceiling" ;;
     hang) echo "stops answering: it ran past the survival lane's time limit" ;;
     *) echo "makes the engine fail internally: an \`internal_error\`, the engine's own failure, not the program's" ;;
   esac
@@ -163,7 +166,7 @@ cmd_findings() { # cmd_findings <findings.jsonl>
     echo "==> findings: none in ${file}"
     return 0
   fi
-  ensure_label "$label" d93f0b "A program the daily fuzz found to fail internally, crash, be killed or hang"
+  ensure_label "$label" d93f0b "A program the daily fuzz found to fail internally, crash, be killed, outgrow its memory or hang"
   local open
   open=$(open_with_label "$label")
   while IFS= read -r rec; do

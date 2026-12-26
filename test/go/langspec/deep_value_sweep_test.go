@@ -282,6 +282,10 @@ const deepSweepHang = 2 * time.Minute
 // deepSweepWorkers is how many children the sweep runs at once.
 const deepSweepWorkers = 4
 
+// deepSweepMemory is the memory one child may hold: 2 GiB, where a child
+// of this sweep holds a third of one at most.
+const deepSweepMemory = 2 << 30
+
 func TestEveryWordOverADeepValue(t *testing.T) {
 	if isSweepChild() {
 		deepSweepChild(t)
@@ -291,7 +295,7 @@ func TestEveryWordOverADeepValue(t *testing.T) {
 	if len(progs) == 0 {
 		t.Fatal("deep-value sweep: no programs to run")
 	}
-	results := sweepInChildren(t, "deep-value sweep", "TestEveryWordOverADeepValue", deepSweepHang, deepSweepWorkers, progs, nil)
+	results := sweepInChildren(t, "deep-value sweep", "TestEveryWordOverADeepValue", deepSweepHang, deepSweepWorkers, deepSweepMemory, progs, nil)
 
 	counts := map[string]int{}
 	for i, r := range results {

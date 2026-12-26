@@ -20,6 +20,7 @@
 4	TestCheckAccuracyRatchet
 4	TestSpecFilterMustSelectEveryPattern
 4	TestEveryWordOverADeepValue
+4	TestChildSweepOutcomes
 1	TestSurvival
 5	TestCheckAnyFrontier
 5	TestSpecWalkVisitsEveryRowOnce

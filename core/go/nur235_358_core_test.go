@@ -305,13 +305,9 @@ func TestNUR365CoreParenOperandEscape(t *testing.T) {
 			t.Fatalf("Run = %s / %v (flow %v), want 7 with the signal taken", renderAll(out), err, r.FlowCtrl)
 		}
 	}
-	// The depth read back counts a closed group's markers out.
+	// The depth a span adds counts a closed group's markers out.
 	if d := openDepthBetween(NewTape([]Value{NewOpenParen(), NewOpenParen(), NewCloseParen(), NewInteger(1)}, StackHeadroom), 0, 4); d != 1 {
 		t.Fatalf("openDepthBetween = %d, want 1", d)
-	}
-	// groupExtent over a group that never closes runs to the tape's end.
-	if n := groupExtent(NewTape([]Value{NewOpenParen(), NewInteger(1)}, StackHeadroom), 0); n != 2 {
-		t.Fatalf("groupExtent of an open group = %d, want 2", n)
 	}
 }
 

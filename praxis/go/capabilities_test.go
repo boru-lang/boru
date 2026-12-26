@@ -272,8 +272,26 @@ func TestEffectiveFileOpsModelsAChecksWrites(t *testing.T) {
 	if !ok || ov.Lower != capabilities.FileOps(host) {
 		t.Fatalf("modelled: %T, want an overlay over the host's file system", EffectiveFileOps(r))
 	}
-	if upper, _ := ov.Upper.(*capabilities.MemFileOps); upper == nil || upper.Cwd != "/work" {
-		t.Errorf("the upper layer resolves relative paths from %+v, want /work", ov.Upper)
+	// Where the host does, which is the host's to say: its file system
+	// writes the directory it was given the platform's way (`\work` on
+	// Windows), and the test compared it with the text "/work" until
+	// 2026-12-26, so it failed there and nowhere else.
+	upper, _ := ov.Upper.(*capabilities.MemFileOps)
+	if upper == nil {
+		t.Fatalf("the upper layer is %T, want a file system in memory", ov.Upper)
+	}
+	for _, rel := range []string{".", "f", "d/f"} {
+		got, gerr := upper.ResolvePath(rel)
+		want, werr := host.ResolvePath(rel)
+		if gerr != nil || werr != nil || got != want {
+			t.Errorf("the upper layer resolves %q to %q (%v), the host to %q (%v)", rel, got, gerr, want, werr)
+		}
+	}
+	// A file system in memory with no directory of its own resolves the
+	// path elsewhere, so the agreement above is the seeding's doing.
+	fresh, _ := capabilities.NewMem().ResolvePath("f")
+	if at, _ := host.ResolvePath("f"); fresh == at {
+		t.Fatalf("a fresh file system in memory resolves f as the host does (%q): the comparison proves nothing", fresh)
 	}
 	if EffectiveFileOps(r) != capabilities.FileOps(ov) {
 		t.Fatal("modelled: not kept after first use")
