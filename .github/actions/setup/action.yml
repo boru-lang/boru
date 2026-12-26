@@ -125,30 +125,38 @@ runs:
         npm ci --prefix core/ts
         npm ci --prefix parser/ts
 
-    # The release binary, not `go install`: building golangci-lint from
-    # source is 85 s on a cold build cache (the first run under a new
-    # cache key, or after an eviction), the download is three seconds
-    # either way. Pinned by the lint-version input above.
+    # The lint tool, at the lint-version input above. Where it comes from
+    # is scripts/install-lint.sh's to say: the directory below when the
+    # cache had it — nothing is fetched then — else the release's archive,
+    # checked against the checksum this repository holds
+    # (scripts/lint-checksums.txt), else a build from source through the
+    # Go proxy. The archive before the build: from source it is 85 s on a
+    # cold build cache, the archive is three seconds.
     #
-    # The installer is the release's own: read at the release's tag, not
-    # at the head of the project's default branch, so the script that
-    # runs here is the one that release shipped. It is fetched to a file,
-    # with retries, and run from there: the raw-content host answers 503
-    # now and then (it failed this step twice running on 2026-12-26, with
-    # nothing of the repository's yet run), and a script piped from a
-    # fetch that is retried could be run in part.
+    # No other project's script is fetched and run here. One was: the
+    # release's installer, from the raw-content host, which answered 503
+    # for this step's whole retry window three times on 2026-12-26, each
+    # time failing a job before anything of the repository had run.
+    #
+    # The cache is keyed by the version alone: one entry serves every job
+    # of every run until the version is raised. (For scripts/prune-caches.sh
+    # the entry is a family of its own, which nothing supersedes.)
+    - name: golangci-lint (the binary, cached by its version)
+      if: contains(inputs.tools, 'lint')
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/boru-lint
+        key: golangci-lint-${{ runner.os }}-${{ runner.arch }}-${{ inputs.lint-version }}
+
     - name: Install golangci-lint
       if: contains(inputs.tools, 'lint')
       shell: bash
       env:
         LINT_VERSION: ${{ inputs.lint-version }}
       run: |
-        installer="$RUNNER_TEMP/golangci-lint-install.sh"
-        curl -sSfL --retry 6 --retry-delay 5 --retry-all-errors -o "$installer" \
-          "https://raw.githubusercontent.com/golangci/golangci-lint/$LINT_VERSION/install.sh"
-        sh "$installer" -b "$(go env GOPATH)/bin" "$LINT_VERSION"
-        echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-        golangci-lint version
+        scripts/install-lint.sh "$LINT_VERSION" "$HOME/.cache/boru-lint"
+        echo "$HOME/.cache/boru-lint" >> "$GITHUB_PATH"
+        "$HOME/.cache/boru-lint/golangci-lint" version
 
     - name: Install govulncheck
       if: contains(inputs.tools, 'vuln')

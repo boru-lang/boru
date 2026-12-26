@@ -300,6 +300,18 @@ The knowledge graph does not go stale on an update: its freshness check
 reads a `go.mod`'s module path and sibling requirements, nothing else.
 The bot does not update the npm packages.
 
+Nor does it see the two tools CI takes from other projects' releases:
+the lint tool (the `lint-version` input of `.github/actions/setup`) and
+elan, which fetches the Lean toolchain (the URL in the `spec` job of
+`ci.yml`). Raising one is a change by hand in two places — the version
+where it is named, and its files' checksums in
+`scripts/pinned-checksums.txt`. CI fetches a release's file only through
+`scripts/fetch-pinned.sh`, which fetches nothing that list does not hold
+and keeps nothing but the file listed. `TestWhatCIFetchesIsPinned` fails
+while a version and the list disagree, and
+`TestCIFetchesOnlyThroughThePinnedFetch` fails a workflow or a script
+that fetches a file any other way.
+
 A vulnerability does not wait for Monday. The gate (`make vuln`) blocks
 every pull request and runs over `main` in the daily build. The last
 release has its own watch, `release-watch.yml`: every day it scans the
