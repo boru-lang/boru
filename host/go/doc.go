@@ -90,6 +90,11 @@
 // host_error, and the engine goes on. Unwrap also reaches context.Canceled
 // and context.DeadlineExceeded from a run its host ended.
 //
+// The report draws the line the failed word is on, in the source that has
+// it: for a word in a function that an earlier source defined — an earlier
+// line of a session — that is the earlier source, not the one that was
+// running.
+//
 // [ExitCode] maps an error to a process status, [ErrorText] is its report
 // with every character a terminal would act on escaped, and [Report]
 // writes the one and returns the other. They take any error: [New] returns
@@ -115,6 +120,23 @@
 // ([Call.Modelled]); such a body's output goes nowhere, and it has no input
 // to read.
 //
+// # A session
+//
+// A [Session] is a conversation with an engine, a line at a time
+// ([Engine.Session]): what a REPL, a notebook or a service that takes a
+// program in pieces is built on. What a line defines stays for the next,
+// and a line is a transaction: one that is refused, fails or is cancelled
+// leaves no definition behind, for the program or for the static check.
+// With SessionOptions.KeepStack the values a line leaves are the stack the
+// next line starts with, as on a calculator. [Session.Cancel] ends the
+// line that is running, from any goroutine. [Session.Unfinished] says
+// whether a source could go on over another line, [Session.Complete] lists
+// the names a line could go on with, and [Engine.Lookup] reads one.
+//
+// Package repl (github.com/boru-lang/boru/host/go/repl) is the loop over a
+// session: prompts, commands, programs over several lines, and scripts
+// from a pipe, with the status for the process.
+//
 // # Limits and cancellation
 //
 // [Limits] bound one evaluation: its steps, counted across every nested run
@@ -139,14 +161,23 @@
 //
 // An Engine is not safe for concurrent use: an evaluation writes the
 // engine's definitions at every step, so one goroutine uses an engine at a
-// time, and a handler does not call back into the engine that is running
-// it. Two engines share nothing a program can write, so a host that runs
+// time. Two engines share nothing a program can write, so a host that runs
 // programs on several goroutines gives each an engine of its own;
 // TestOneEnginePerGoroutine holds the package to that under the race
-// detector. A [Flags] holds the values it was given, and is one
-// goroutine's at a time as well. The package's functions ([Quote],
-// [ExitCode], [ErrorText], [Report], [FromJSON], [JSONValues], [ToJSON],
-// [Print]) keep no state and are safe to call from any goroutine.
+// detector. A [Session] is its engine's, under the same rule, but for
+// [Session.Cancel], which any goroutine may call at any time. A [Flags]
+// holds the values it was given, and is one goroutine's at a time as
+// well. The package's functions ([Quote], [ExitCode], [ErrorText],
+// [Report], [FromJSON], [JSONValues], [ToJSON], [Print]) keep no state and
+// are safe to call from any goroutine.
+//
+// A handler may evaluate on the engine that is running it, on the
+// goroutine it was called on. The source runs inside the run in progress
+// and counts against its limits, and on a session it is a line within the
+// line ([Session]). The one time an engine evaluates nothing is during a
+// static check, where a handler is called only as a module is loaded
+// ([Call.Modelled]): an evaluation asked for there is refused with a
+// host_error.
 //
 // # Stability
 //

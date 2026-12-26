@@ -102,7 +102,8 @@ type command struct {
 // gives nothing back is not called — what it does is an effect — and a
 // word that gives values back is called, with Call.Modelled true: a
 // handler that changes anything outside the program returns before it
-// does.
+// does. An engine in a check evaluates nothing, so a handler that asks its
+// engine to evaluate there is refused (Engine.Eval).
 //
 // Declare a word before the first Eval. A module body loaded earlier does
 // not have a word declared later.

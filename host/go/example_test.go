@@ -384,3 +384,35 @@ func ExamplePrint() {
 	// 'clear \u001b[2J the screen'
 	// [1 'two' {three:3}]
 }
+
+// A session: a line at a time, each a transaction. Under KeepStack the
+// values a line leaves are the stack the next line starts with; the line
+// that fails leaves the stack, and the names, as they were.
+func ExampleSession() {
+	eng, err := host.New(host.Options{Install: []host.Set{basic.Register, pure.Register}})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	s := eng.Session(host.SessionOptions{KeepStack: true})
+	for _, line := range []string{`1 2`, `add`, `def x 10 nosuch`, `x`, `def x 10`, `x mul 2`} {
+		out, err := s.Eval(context.Background(), line)
+		var be *core.BoruError
+		if errors.As(err, &be) {
+			fmt.Printf("%-16s failed: %s\n", line, be.Code)
+			continue
+		}
+		shown := make([]string, len(out))
+		for i := range out {
+			shown[i] = out[i].String()
+		}
+		fmt.Printf("%-16s %s\n", line, strings.Join(shown, " "))
+	}
+	// Output:
+	// 1 2              1 2
+	// add              3
+	// def x 10 nosuch  failed: undefined_word
+	// x                failed: undefined_word
+	// def x 10         3
+	// x mul 2          3 20
+}

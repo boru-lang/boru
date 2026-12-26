@@ -782,3 +782,173 @@ func TestCheckOnAnEngineThatDoesNotCheck(t *testing.T) {
 		t.Errorf("Eval: %s", got)
 	}
 }
+
+// nesting gives e a word, `nest`, whose handler evaluates on its own
+// engine by the way its argument names, whether or not the call is part
+// of a static check, and gives back the Integer it got. got records the
+// error of each such evaluation.
+func nesting(t *testing.T, e *host.Engine) (got *[]error) {
+	t.Helper()
+	got = new([]error)
+	s := e.Session(host.SessionOptions{})
+	must(t, e.Command("nest", host.Args(core.TString).Returns(core.TInteger), func(c *host.Call) error {
+		how, err := core.AsString(c.Arg(0))
+		if err != nil {
+			return err
+		}
+		var out []core.Value
+		switch how {
+		case "eval":
+			out, err = e.Eval(c.Context(), `1 add 2`)
+		case "session":
+			out, err = s.Eval(c.Context(), `1 add 2`)
+		default:
+			_, err = e.Check(c.Context(), `1 add 2`)
+			out = []core.Value{core.NewInteger(3)}
+		}
+		*got = append(*got, err)
+		if err != nil {
+			return err
+		}
+		c.Return(out[0])
+		return nil
+	}))
+	return got
+}
+
+// A static check runs nothing, and an engine in one evaluates nothing. A
+// host word that a module calls as the check loads it is told the call is
+// modelled; one that evaluates on its engine all the same is refused, by
+// Eval, by Check and by a session alike. A second pass begun inside the
+// first would end the first, and the rest of the program would be run
+// where it was to be checked: the host's `fire`, here, for real.
+func TestAnEngineInACheckEvaluatesNothing(t *testing.T) {
+	ctx := context.Background()
+	for _, how := range []string{"eval", "session", "check"} {
+		for _, checks := range []bool{true, false} {
+			calls := new([]string)
+			e := engine(t, host.Options{Check: checks})
+			must(t, e.Command("fire", host.Args(core.TString), func(c *host.Call) error {
+				*calls = append(*calls, "fire")
+				return nil
+			}))
+			got := nesting(t, e)
+			src := `import module [def k (nest '` + how + `')  export "M" {k: k}]  fire "now"  M.k`
+
+			_, err := e.Check(ctx, src)
+			if len(*got) != 1 || (*got)[0] == nil {
+				t.Fatalf("%s, Check=%v: the evaluations asked for during the check ended with %v, want one, refused", how, checks, *got)
+			}
+			refusal := coded(t, (*got)[0])
+			if refusal.Code != "host_error" || !strings.Contains(refusal.Detail, "the engine is in a static check") {
+				t.Errorf("%s, Check=%v: the evaluation was refused with %v", how, checks, refusal)
+			}
+			if err == nil || !strings.Contains(err.Error(), "the engine is in a static check") {
+				t.Errorf("%s, Check=%v: the check ended with %v, want the failure of the module it could not load", how, checks, err)
+			}
+			if len(*calls) != 0 {
+				t.Errorf("%s, Check=%v: the check ran the program: %v", how, checks, *calls)
+			}
+
+			// The engine is whole: it checks, and it evaluates.
+			if diags, err := e.Check(ctx, `fire "x"  nosuch`); err != nil || codes(diags) != "error:undefined_word" || len(*calls) != 0 {
+				t.Errorf("%s, Check=%v: the next check gave %s / %v, and ran %v", how, checks, codes(diags), err, *calls)
+			}
+			if out := eval(t, e, `1 add 2`); out != "3" {
+				t.Errorf("%s, Check=%v: the next evaluation gave %s, want 3", how, checks, out)
+			}
+		}
+	}
+}
+
+// As a program runs, a host word may evaluate on its engine: the check
+// has ended by then. A module's body is loaded twice by a checked Eval,
+// once each way, and a handler that looks at Call.Modelled evaluates in
+// the run alone.
+func TestAHostWordEvaluatesAsTheProgramRuns(t *testing.T) {
+	e := engine(t, host.Options{Check: true})
+	var asked, refused int
+	must(t, e.Command("nest", host.Args().Returns(core.TInteger), func(c *host.Call) error {
+		if c.Modelled() {
+			c.Return(core.NewInteger(0))
+			return nil
+		}
+		asked++
+		out, err := e.Eval(c.Context(), `def within 3  within`)
+		if err != nil {
+			refused++
+			return err
+		}
+		c.Return(out[0])
+		return nil
+	}))
+	if got := eval(t, e, `import module [def k (nest)  export "M" {k: k}]  M.k add (nest)`); got != "6" {
+		t.Errorf("got %s, want 6", got)
+	}
+	if asked != 2 || refused != 0 {
+		t.Errorf("the host's word evaluated %d times as the program ran, %d of them refused; want 2 and 0", asked, refused)
+	}
+	// What the nested source defined is the engine's, for the run and for
+	// the check alike.
+	if got := eval(t, e, `within add 1`); got != "4" {
+		t.Errorf("within add 1 = %s, want 4", got)
+	}
+
+	// What the check found is the outer source's, once it has run: here
+	// the definition nothing uses, which the nested source does not have.
+	eval(t, e, `def spare 1  (nest)`)
+	if got := codes(e.Diagnostics()); got != "warning:unused_def" {
+		t.Errorf("after the source ran, the diagnostics are %q, want its own unused definition", got)
+	}
+}
+
+// An evaluation a host word asks for runs inside the run in progress, and
+// the engine's limits bound the two as one: the steps are one count, and
+// an evaluation that asks for itself is stopped by the limit on nesting.
+func TestANestedEvaluationIsBoundedWithTheRunItIsIn(t *testing.T) {
+	spin := `def spin fn [[n:Integer] [Integer] [(nest) drop  spin (n add 1)]]  spin 0`
+	calls := func(nested bool) (int, *core.BoruError) {
+		e := engine(t, host.Options{Limits: host.Limits{Steps: 20_000}})
+		n := 0
+		must(t, e.Command("nest", host.Args().Returns(core.TInteger), func(c *host.Call) error {
+			n++
+			if !nested {
+				c.Return(core.NewInteger(3))
+				return nil
+			}
+			out, err := e.Eval(c.Context(), `1 add 2 add 3 add 4`)
+			if err != nil {
+				return err
+			}
+			c.Return(out[0])
+			return nil
+		}))
+		return n, fails(t, e, spin)
+	}
+	plain, be := calls(false)
+	if be.Code != "evaluation_limit" {
+		t.Fatalf("the loop ended with %v, want the step limit", be)
+	}
+	nested, be := calls(true)
+	if be.Code != "evaluation_limit" || !strings.Contains(be.Detail, "step limit of 20000") {
+		t.Fatalf("the loop that evaluates at every turn ended with %v, want the step limit", be)
+	}
+	if nested >= plain {
+		t.Errorf("the loop turned %d times with an evaluation at every turn and %d without: the evaluations are to count against the one limit", nested, plain)
+	}
+
+	e := engine(t, host.Options{Limits: host.Limits{Depth: 40}})
+	depth := 0
+	must(t, e.Command("again", host.Args(), func(c *host.Call) error {
+		depth++
+		_, err := e.Eval(c.Context(), `again`)
+		return err
+	}))
+	be = fails(t, e, `again`)
+	if be.Code != "evaluation_limit" || !strings.Contains(be.Detail, "nested too deeply") {
+		t.Fatalf("the evaluation that asks for itself ended with %v, want the limit on nesting", be)
+	}
+	if depth < 2 || depth > 40 {
+		t.Errorf("it was asked for %d times under a limit of 40 runs", depth)
+	}
+}

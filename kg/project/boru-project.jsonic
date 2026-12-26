@@ -873,7 +873,7 @@
     { subject: "host-guide", predicate: "supports"
       object: { kind: "entity", entity: "host-go" }
       evidence: [{ source: "src:agents", locator: "Working in the code",
-        quote: "The embedding layer — the engine a Go program embeds boru with: the one recipe every registry is built by, the twin registry the static check runs on, and the one error type made at the boundary | host/go/CLAUDE.md" }]
+        quote: "The embedding layer — the engine a Go program embeds boru with: the one recipe every registry is built by, the twin registry the static check runs on, the one error type made at the boundary, the session whose line is a transaction, and the REPL loop over it | host/go/CLAUDE.md" }]
       confidence: 0.95 }
     { subject: "core-readme", predicate: "supports"
       object: { kind: "entity", entity: "core-go" }

@@ -152,9 +152,11 @@ case "$step" in
     # package comment), and TestOneRegistryPerGoroutine holds it to that.
     # host makes the same promise of its engines (its package comment):
     # one engine per goroutine, as many as a host likes, and
-    # TestOneEnginePerGoroutine holds it to that.
+    # TestOneEnginePerGoroutine holds it to that. A session's Cancel is
+    # the one call another goroutine may make while a line runs — a signal
+    # handler's — and the TestCancel tests make it.
     ( cd core/go && run go test . -run 'TestUnifyRegistryArmedConcurrentNoRace|TestOneRegistryPerGoroutine' -race )
-    ( cd host/go && run go test . -run 'TestOneEnginePerGoroutine' -race ) ;;
+    ( cd host/go && run go test . -run 'TestOneEnginePerGoroutine|TestCancel' -race ) ;;
   wasm)             run make -C wpg wasm ;;
   test-32bit)       run make test-32bit ;;
   tiers)            run scripts/tiers.sh "$@" ;;

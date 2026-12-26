@@ -3982,6 +3982,143 @@ count back. The spec has the program that showed the defect
 table, its counter and the count in place
 (`core/go/typetable_restore_test.go`).
 
+**The session and the loop (the second slice).** Layers 1 and 2 are in
+the `host/go` module: `host.Session`, and the package `host/go/repl`.
+Both link what the module links, the kernel and the standard library,
+and the tier gate now reads every package of the module, where it read
+the one.
+
+*The session.* `Engine.Session` starts one; an engine may have several,
+which share its definitions and have a stack each. `Session.Eval` is
+`Engine.Eval` as a transaction: one path evaluates for both
+(`Engine.evaluate`), with one flag that says the line ran to its end,
+and a line that did not — refused by the parser or the static check,
+failed, cancelled, ended by a host word's panic or by its own request
+to exit — is undone on the program's registry and on the registry the
+static check runs on. That closes what `host` left open: after a
+checked source whose run failed part-way, the check knew the
+definitions the run had not reached, so a later use passed the check
+and failed in the run. What a line did outside the engine is not
+undone, and the documentation says so in those words: what it printed,
+a file it wrote, a value it put in a store, a change made in place.
+
+`KeepStack` keeps the stack between lines. The kept stack is given to
+the next run as data, so the lines of a session leave what the same
+lines leave as one program with `;` between them; a test compares the
+two over seven cases, a function left on the stack and a type defined
+on an earlier line among them. `Cancel` is callable from any goroutine
+and ends the line in progress, which is undone like any other; it runs
+under the race detector in CI. `Unfinished` is the parser's answer,
+asked of the text and of the text with a line break after it: a string
+in quotes left open is unfinished as the text stands, and no further
+line can close it, since a string in quotes holds no line break.
+`Complete` lists the names that
+begin with a prefix and, after a dot, the members of what the name
+holds; it offers only the keys a program can write after a dot, so
+that a key of other text — one a terminal would act on — is not handed
+to an editor. `Engine.Lookup` is the value a name holds. Neither runs
+anything. The plan named none of the last three; the loop and an
+editor's completion need them, and they are the engine's to answer.
+
+*The loop.* `repl.New(session, options)` and `Loop.Run(ctx)`: a
+prompt (`> `) and a second (`. `) while a structure is open, the
+program evaluated when it closes, and what it left shown on one line.
+The commands begin with `/`: `/help`, `/quit`, `/stack [n]` and
+`/describe [name]`, and the host's own beside them, or in place of
+one. `/describe` shows what the kernel knows of a name —
+its signatures, its documentation and examples, escaped as a report
+is; the richer descriptions are `lang`'s, and a host that has them
+replaces the command. `Show` and `Report` replace how a result and an
+error are written. With `Script` the loop writes no prompt and ends at
+the first line that fails, with status 1, as a shell's script does;
+at a prompt an error is reported and the loop goes on. The status is
+otherwise 0, or the status a program asked to exit with. The loop
+reads through `Editor`, an interface of one method, which is where the
+terminal module goes; without one it reads lines from `In`. It listens
+for no signal and has no state outside its value.
+
+Four things were found by using it, and are fixed here.
+
+- *A long structure took time that grew with the square of its
+  length.* Whether a program is whole is the parser's to say, and
+  saying it reads the program from its start: asked at every line, a
+  list of 2,000 lines took 26 seconds to read and one of 8,000 nearly
+  seven minutes. Past its first 31 lines the loop now counts brackets,
+  a line at a time with the kernel's lexer, and asks the parser when
+  they have closed: 8,000 lines of records take about two seconds. The
+  count never answers for the parser — a test generates programs and
+  requires the parser to refuse every text the count lets by — and it
+  is used only while every line is plain, with no backtick, `<` or
+  `/*`, which begin the structures that are not brackets. What it costs
+  is the moment a mistake inside such a structure is reported.
+- *A program left open was read without limit.* With the count, the
+  parser was no longer asked while brackets were open, and the parser
+  is where the engine's limit on a source's size is met. The loop now
+  asks it again each time the program has doubled, which costs no more
+  than reading the program twice, and a program that never closes is
+  refused before it is twice the limit.
+- *A program's own reads lost input.* The loop and a word that reads a
+  line (`IO.read-line`) each buffered the one input, and the first to
+  read took the other's lines. The loop now reads through a
+  `*bufio.Reader` it is given as it is, so a host shares one between
+  the engine and the loop.
+- *An error in an earlier line's function was drawn on the wrong
+  text.* The kernel pairs the position of the word that failed with
+  the source that is running; a word in a function's body stands in
+  the source that defined the function, so the report drew the current
+  line with a mark past its end. The engine now gives such an error
+  the text that declared the function (`Engine.sited`): when the word
+  is not at its position in the running source, and exactly one
+  declared function's source has it there, the report is drawn on that
+  one; with none or two it keeps the position, draws no text and says
+  why. The test that decides it — is the word at the position — was
+  measured first: of the 1,342 errors the spec corpus's refusal rows
+  raise through the whole language, 1,213 carry a position, a word and
+  a text, and the word is at the position in every one. The kernel's
+  pairing is unchanged, so `boru`'s own REPL has the fault until it is
+  on these layers; a frame that carried its function's source would
+  end it for every host.
+
+*A host word that evaluates on its own engine.* The package comment
+said a handler does not call back into the engine that is running it,
+and nothing held a host to that. It may now, and the cases are
+decided. As a program runs, the source a handler gives its engine runs
+inside the run in progress: the kernel counts its steps and its nesting
+with that run's, so the limits hold across it and an evaluation that
+asks for itself is refused where the nesting limit stands. On a session
+it is a line within the line — a transaction of its own, taken back
+with the line it is in when that fails, the stack with it, and
+`Cancel` ends both. During a static check an engine evaluates nothing.
+A check calls a handler only as it loads a module, and one that
+evaluated there began a second pass on the check's registry, which
+ended the first: the rest of the program was then run where it was to
+be checked, a host's own words with it. That evaluation is refused
+now, and the check fails with the refusal.
+
+*What it costs.* A session's line costs a snapshot of the registry
+beforehand: about 35 microseconds with the pure words installed. The
+loop adds 49 KB to a binary that has the engine. `tier2 --repl` is the
+example: the tier 2 program with a loop over a session that keeps its
+stack, a command of its own, and a script from a pipe, and the guide
+has its transcript.
+
+The review of the change found two more, in what the loop makes of a
+read. A read that failed part-way through a line gave the loop the part
+that had arrived, as a line, and the loop ran it: a program cut short.
+Only the end of the input makes a line of what came before it now, and
+any other failure ends the loop with status 1. And a loop whose context
+ended while it waited for a line, which a host then woke by closing the
+input, returned 0, as if the lines had run out: the loop looks at the
+context after a read as well as before, and returns 1.
+
+*Known limits, each documented where a host's author reads.* A read
+that blocks is not ended by the context: `Run` returns when the line
+is read. A line is read whole, whatever its length. A long program
+with a template string, an XML literal, a type's arguments or a block
+comment in it is put to the parser at every line. The lexer the count
+uses is built at every call, which is nearly all of the two seconds
+above; a lexer the parser kept would make it a tenth of a second.
+
 ---
 
 ## 6. The kernel: robustness and security
@@ -4489,7 +4626,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `host` | `host/go`: engine, options, limits, commands, binds, `Eval(ctx)` (done, §4.6: the module links the kernel and nothing else; the static check runs on a registry of its own; every error is a `*core.BoruError` with a position where the run had one; tiers 0 to 4 of the examples are rewritten on it, and two checks of the tier gate hold the module to the kernel and the examples to the engine) | the tier examples use nothing from `core` but values and types |
 | `host-json` | JSON in and out (done, §4.6: `host.FromJSON` and `host.JSONValues`, a reader of the package's own that is strict and places its refusals; `host.ToJSON`, which refuses what JSON cannot say; `host.Print`, which the tier examples now print with; and `host.Flags`, for `--arg`, `--json`, `--file` and `--json-file`, which opens no file itself) | exact integers and key order on a round trip; the targets of §7 |
-| `session` | `Session` and `host/repl`. In slices: a rollback that keeps the registry's type table (done, §5.1); the session and the loop | a failed line leaves no definition behind; scripted-session tests |
+| `session` | `Session` and `host/repl`. In slices: a rollback that keeps the registry's type table (done, §5.1); the session and the loop (done, §5.1: `host.Session`, whose line is a transaction on the program's registry and the static check's; the package `host/go/repl`, the loop over a reader and a writer; and `tier2 --repl`, the example) | a failed line leaves no definition behind; scripted-session tests |
 | `term` | `host/term/go` on `chzyer/readline` | multi-line entry, history, completion, Ctrl-C returns to the prompt |
 | `boru-on-host` | `lang.Boru` and boru's own REPL on `host`; HOWTO corrected | the existing REPL tests pass against the new loop |
 
