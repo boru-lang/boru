@@ -377,11 +377,16 @@ func TestUnfinished(t *testing.T) {
 	}
 }
 
-// Complete lists the names that begin with a prefix, and after a dot the
-// members of what the name before it holds.
+// Complete lists the names that begin with a prefix — a word, a
+// definition, a type, a constant — and after a dot the members of what
+// the name before it holds.
 func TestComplete(t *testing.T) {
 	s, _ := conversation(t, false, false)
 	line(t, s, `def zapple 1 def zapricot 2 def m {key: 1, kind: {deep: 2}, other: 3} import "boru:math-util"`)
+	// null is a word the kernel answers when nothing defines it, and a
+	// program may define it: it is then a name twice over, and is
+	// listed once.
+	line(t, s, `def ZapType (refine Integer) def null 0`)
 	line(t, s, `def odd {'a b': 1, 'Ok-key_2': 2, "\u001b[2J": 3, '': 4, '$x': 5, '7': 6, 'é': 7, 'a.b': 8}`)
 	for prefix, want := range map[string]string{
 		"zap":            "zapple zapricot",
@@ -397,6 +402,15 @@ func TestComplete(t *testing.T) {
 		"m.key.":         "",
 		"MathUtil.sqr":   "MathUtil.sqrt",
 		"MathUtil.nosuc": "",
+		// A type's name and a constant's are written as a word is, and
+		// are no definition: a kernel type, a type the program defined,
+		// and the words for true, false and none.
+		"Intege": "Integer",
+		"Zap":    "ZapType",
+		"tru":    "true",
+		"fals":   "false",
+		"non":    "none",
+		"nul":    "null",
 		// Only the keys a program writes after a dot: not one with a
 		// space in it, an empty one, or one a terminal would act on.
 		"odd.": "odd.$x odd.7 odd.Ok-key_2",
@@ -408,6 +422,9 @@ func TestComplete(t *testing.T) {
 	all := s.Complete("")
 	if !slices.IsSorted(all) || !slices.Contains(all, "add") || !slices.Contains(all, "zapple") || !slices.Contains(all, "leave") {
 		t.Errorf("Complete(\"\") is to list every name in order, the host's words among them; got %d names", len(all))
+	}
+	if once := slices.Compact(slices.Clone(all)); len(once) != len(all) {
+		t.Errorf("Complete(\"\") lists %d names, %d of them more than once", len(all), len(all)-len(once))
 	}
 }
 

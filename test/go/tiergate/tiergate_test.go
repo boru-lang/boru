@@ -77,6 +77,15 @@
 // host, and take from the kernel its values and types and nothing else —
 // no registry, no word struct, no step loop, no parser (§4.1).
 //
+// A seventh holds the terminal module, host/term/go, to the one library
+// it is a module for (§3.2, rule 3): its go.mod requires boru's own
+// modules, what the kernel's require, the line editor
+// (github.com/chzyer/readline) and what the editor requires; and its
+// package links the engine's module, the kernel's and the editor, and
+// nothing else. The editor imports net, so the terminal is no part of a
+// static tier: the first check keeps it out of tiers 0 to 3, and
+// examples/go/terminal is where a REPL has it.
+//
 // If it fails on a package you changed: the static tiers must not import
 // net, or a package that does. A word that needs the network belongs in
 // a set a host asks for (praxis, design/CLI-BASE-LAYER.0.md §3.6), and a
@@ -113,6 +122,7 @@ import (
 	content "github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
 	host "github.com/boru-lang/boru/host/go"
+	term "github.com/boru-lang/boru/host/term/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
 	logmod "github.com/boru-lang/boru/praxis/go/modules/log"
@@ -138,6 +148,7 @@ var (
 	_ = core.NewRegistry
 	_ = parser.Parse
 	_ = host.New
+	_ = term.New
 	_ = basic.Register
 	_ = content.Install
 	_ = pure.Register
@@ -513,19 +524,7 @@ func TestHostCarriesTheKernelAlone(t *testing.T) {
 				}
 			}
 			for _, root := range packages {
-				graph, _ := packageGraph(t, root, platform)
-				out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}\t{{if .Module}}{{.Module.Path}}{{end}}", root)
-				linked := map[string]bool{}
-				for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-					pkg, module, _ := strings.Cut(line, "\t")
-					if module == "" {
-						continue // the standard library's
-					}
-					linked[module] = true
-					if !kernel[module] {
-						t.Errorf("%s links %s, of %s, for %s: %s", root, pkg, module, name, strings.Join(importChain(graph, root, pkg), " → "))
-					}
-				}
+				linked := linkedModules(t, root, platform, name, kernel)
 				// The gate is seen to look: the engine is built on each of
 				// the kernel's modules, and a list that named none of them
 				// would pass whatever the package linked.
@@ -533,6 +532,81 @@ func TestHostCarriesTheKernelAlone(t *testing.T) {
 					if !linked[boruPrefix+dir] {
 						t.Errorf("%s does not link %s for %s; the gate no longer sees what the package links", root, dir, name)
 					}
+				}
+			}
+		})
+	}
+}
+
+// linkedModules lists the modules whose packages root links for platform
+// (name, as a report calls it), the standard library's left out. It
+// reports each that is not one root may link, with the chain of imports
+// that brought it in.
+func linkedModules(t *testing.T, root, platform, name string, may map[string]bool) map[string]bool {
+	t.Helper()
+	graph, _ := packageGraph(t, root, platform)
+	out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}\t{{if .Module}}{{.Module.Path}}{{end}}", root)
+	linked := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		pkg, module, _ := strings.Cut(line, "\t")
+		if module == "" {
+			continue // the standard library's
+		}
+		linked[module] = true
+		if !may[module] {
+			t.Errorf("%s links %s, of %s, for %s: %s", root, pkg, module, name, strings.Join(importChain(graph, root, pkg), " → "))
+		}
+	}
+	return linked
+}
+
+// TestTermCarriesTheEditorAlone holds the terminal module, host/term/go,
+// to the one library it is a module for (design/CLI-BASE-LAYER.0.md §3.2,
+// rule 3). The engine's module is held from the line editor above; this
+// is the other side. The terminal's go.mod requires boru's own modules,
+// what the kernel's modules require, the editor
+// (github.com/chzyer/readline) and what the editor's own go.mod requires,
+// golang.org/x/sys. Its package links the engine's module, the kernel's
+// and their libraries, and the editor, and nothing else: basic and pure,
+// which its go.mod names, are its tests' alone, so a host that takes the
+// terminal takes no word, format or effect with it. The package is seen
+// to link the engine and the editor, so that a list which named neither
+// does not pass.
+func TestTermCarriesTheEditorAlone(t *testing.T) {
+	const (
+		termModule  = boruPrefix + "host/term/go"
+		editor      = "github.com/chzyer/readline"
+		editorNeeds = "golang.org/x/sys"
+	)
+	may := map[string]bool{termModule: true, hostModule: true, editor: true}
+	for _, dir := range kernelModules {
+		may[boruPrefix+dir] = true
+		for _, req := range requirements(t, dir) {
+			may[req] = true
+		}
+	}
+
+	required := requirements(t, "host/term/go")
+	if !slices.Contains(required, editor) {
+		t.Fatalf("host/term/go's go.mod does not require %s; the gate no longer sees what the module is built on", editor)
+	}
+	for _, req := range required {
+		if !strings.HasPrefix(req, boruPrefix) && !may[req] && req != editorNeeds {
+			t.Errorf("host/term/go's go.mod requires %s: the terminal carries the line editor (%s) and no other third-party module beyond the kernel's", req, editor)
+		}
+	}
+
+	for _, platform := range platforms {
+		name, tag := platform, strings.ReplaceAll(platform, "/", "_")
+		if platform == "" {
+			name, tag = "this machine", "host"
+		}
+		t.Run(tag, func(t *testing.T) {
+			readBoruSources(t, termModule, platform)
+			linked := linkedModules(t, termModule, platform, name, may)
+			for _, want := range []string{hostModule, editor} {
+				if !linked[want] {
+					t.Errorf("%s does not link %s for %s; the gate no longer sees what the package links", termModule, want, name)
 				}
 			}
 		})

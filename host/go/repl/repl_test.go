@@ -447,6 +447,87 @@ func TestAnEditor(t *testing.T) {
 	}
 }
 
+// remembering is an editor that keeps a history and completes: it holds
+// what the loop recorded, and the completion the loop gave it.
+type remembering struct {
+	keys
+	entries  []string
+	complete func(line string) (int, []string)
+}
+
+func (r *remembering) Record(entry string) { r.entries = append(r.entries, entry) }
+
+func (r *remembering) CompleteWith(complete func(line string) (int, []string)) {
+	r.complete = complete
+}
+
+// An editor that keeps a history is given what was entered whole — a
+// program with its lines, before it runs, and a command — and nothing
+// else. One that completes is given the loop's completion.
+func TestAnEditorWithAHistory(t *testing.T) {
+	r := &remembering{keys: keys{lines: []any{
+		`1 add 2`,
+		``,
+		`   `,
+		`/stack`,
+		`[1`,
+		`  2]`,
+		`nope`, // fails, and is what its author wants back
+		`[3`,
+		repl.ErrInterrupt, // given up: never entered whole
+		` 4`,              // as it was typed: what to keep is the editor's to say
+		`/nosuch`,
+		`[5`, // the lines run out in it
+	}}}
+	out, status := run(t, session(t, host.Options{}), repl.Options{Editor: r})
+	if want := []string{"1 add 2", "/stack", "[1\n  2]", "nope", " 4", "/nosuch"}; !slices.Equal(r.entries, want) {
+		t.Errorf("the editor was given %q to record, want %q", r.entries, want)
+	}
+	if status != 0 || !strings.Contains(out, "unfinished_input") {
+		t.Errorf("status %d; the loop wrote:\n%s", status, out)
+	}
+
+	if r.complete == nil {
+		t.Fatal("the editor was given no completion")
+	}
+	if start, got := r.complete("/he"); start != 0 || !slices.Equal(got, []string{"/help"}) {
+		t.Errorf("a command completes from %d with %q", start, got)
+	}
+	if start, got := r.complete("1 ad"); start != 2 || !slices.Contains(got, "add") {
+		t.Errorf("a word completes from %d with %q", start, got)
+	}
+
+	// A program is recorded before it runs, so one that ends the loop is
+	// in the history.
+	r = &remembering{keys: keys{lines: []any{`leave 3`, `never read`}}}
+	if _, status := run(t, session(t, host.Options{}), repl.Options{Editor: r}); status != 3 {
+		t.Errorf("status %d, want the 3 the program asked for", status)
+	}
+	if want := []string{"leave 3"}; !slices.Equal(r.entries, want) {
+		t.Errorf("the editor was given %q to record, want %q", r.entries, want)
+	}
+}
+
+// With Color the loop's own report is drawn in colour, and a report of
+// the host's is the host's.
+func TestTheLoopsReportInColour(t *testing.T) {
+	out, _ := run(t, session(t, host.Options{}), repl.Options{Color: true}, `nope`)
+	if !strings.Contains(out, "error: \x1b[1m\x1b[31m[boru/undefined_word]:\x1b[0m") {
+		t.Errorf("the report is not in colour:\n%q", out)
+	}
+	out, _ = run(t, session(t, host.Options{}), repl.Options{}, `nope`)
+	if !strings.Contains(out, "error: [boru/undefined_word]:") || strings.ContainsRune(out, '\x1b') {
+		t.Errorf("without Color the report is not plain:\n%q", out)
+	}
+	out, _ = run(t, session(t, host.Options{}), repl.Options{
+		Color:  true,
+		Report: func(w io.Writer, err error) { fmt.Fprintln(w, "the host's own report") },
+	}, `nope`)
+	if !strings.Contains(out, "the host's own report") || strings.ContainsRune(out, '\x1b') {
+		t.Errorf("a report of the host's own was not left alone:\n%q", out)
+	}
+}
+
 // The loop's own reader: a last line with no line break, lines that end
 // in a carriage return, and no input at all.
 func TestTheLoopsReader(t *testing.T) {

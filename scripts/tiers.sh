@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # scripts/tiers.sh — the tier examples (examples/go, the code of the guide
-# "Building a CLI on boru") and the published libraries on every platform
-# boru supports (design/CLI-BASE-LAYER.0.md §8 and the `tiers` item): the
-# examples' tests, each example linked for each platform, and every package
-# of every library compiled for each platform it is said to build for. CI
-# runs the groups as the legs of one job, each under the three-minute
-# ceiling (ci.yml, `tiers`); with no group named, every group runs.
+# "Building a CLI on boru": a CLI on each tier, and tier 2 at a terminal)
+# and the published libraries on every platform boru supports
+# (design/CLI-BASE-LAYER.0.md §8 and the `tiers` item): the examples'
+# tests, each example linked for each platform, and every package of every
+# library compiled for each platform it is said to build for. CI runs the
+# groups as the legs of one job, each under the three-minute ceiling
+# (ci.yml, `tiers`); with no group named, every group runs.
 #
 # Usage: scripts/tiers.sh [group…]
 #   native          the examples' tests (make test-module M=examples/go, so
 #                   COVER=1 writes their profile), the tests of tiers 0 to 4
-#                   again as linux/386 binaries, which an amd64 Linux host
-#                   runs as they are, and the builds for linux/386 and
-#                   linux/arm
+#                   and of the terminal example again as linux/386
+#                   binaries, which an amd64 Linux host runs as they are,
+#                   and the builds for linux/386 and linux/arm
 #   darwin-windows  the builds for darwin and windows, amd64 and arm64
 #   other           the builds for linux/arm64, freebsd/amd64, js/wasm and
 #                   wasip1/wasm
@@ -23,10 +24,15 @@
 # the command, cmd/go) that builds for the platform: what the libraries'
 # READMEs say they build for, and `packages` below is where it is written
 # down. The amd64 Linux the other jobs run on is not built again here.
+#
+# The terminal example links the terminal module (host/term/go), whose
+# line editor is there for Unix and Windows; on the other platforms the
+# module has the same API with no terminal behind it, so the example
+# links everywhere and reads a script there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tiers="tier0 tier1 tier2 tier3 tier4 tier5"
+tiers="tier0 tier1 tier2 tier3 tier4 tier5 terminal"
 libs=$(sed -n 's/^PUBLISHED_MODULES := //p' Makefile | tr ' ' '\n' | grep -vx 'cmd/go' | tr '\n' ' ')
 
 # packages MODULE PLATFORM — the package patterns of MODULE that build for
@@ -83,8 +89,8 @@ group() {
   case $1 in
     native)
       make --no-print-directory test-module M=examples/go
-      echo "==> [tiers] linux/386: test tier0 to tier4"
-      (cd examples/go && GOOS=linux GOARCH=386 go test -timeout 10m ./tier0 ./tier1 ./tier2 ./tier3 ./tier4)
+      echo "==> [tiers] linux/386: test tier0 to tier4 and the terminal example"
+      (cd examples/go && GOOS=linux GOARCH=386 go test -timeout 10m ./tier0 ./tier1 ./tier2 ./tier3 ./tier4 ./terminal)
       for p in linux/386 linux/arm; do build "$p"; done ;;
     darwin-windows)
       for p in darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do build "$p"; done ;;

@@ -262,6 +262,15 @@ line that does not run to its end is undone.
   it is reached with `get`, and is not offered. The names before a dot
   are the registry's, which the kernel validated when they were
   defined.
+- **`Complete` offers every name a bare word can be**, not the
+  definitions alone: `Registry.SuggestionCandidates`, the list the
+  kernel's hint for an undefined word draws on. A type's name
+  (`Integer`) and the words for a constant (`true`, `false`, `none`,
+  `null`) are in no definition table, and a program writes them as it
+  writes a word; with the definitions alone, `n:Int` and Tab offered
+  nothing. A name can be in the list twice — `null` is a word the kernel
+  answers when nothing defines it, and a program may define it — and is
+  offered once (`TestComplete`).
 - **What the undo costs.** `mark` clones five indexes: about 35 µs a
   line with the pure words installed, against 44 µs for `1 add 2`
   itself. It is paid by `Session.Eval` alone. If it needs to be cheaper,
@@ -338,6 +347,22 @@ names no stream of the process and no terminal.
   in a template string.
 - **The loop listens for no signal** and keeps no state outside a
   `Loop`: a host's signal handler calls `Session.Cancel`.
+- **What an editor can do beyond reading a line is asked of it, not
+  required of it.** `Editor` stays one method, so the loop's own reader
+  and a test's fake are editors. `New` looks for two more, by type: a
+  `Recorder` is given what was entered, and a `Completer` is given
+  `Loop.Complete`. The loop records a command before it runs it and a
+  program when it is whole, before it evaluates it — the lines as they
+  were entered, joined by line feeds — so a line that failed, or was
+  cancelled, is there to be brought back and corrected. A program that
+  was given up is not recorded, nor one the lines ran out in
+  (`TestAnEditorWithAHistory`). What an editor keeps of an entry is the
+  editor's: the terminal module drops one that begins with a space.
+- **Colour is an option, and the decision is the host's.**
+  `Options.Color` has the default report be `host.ReportColor`. Neither
+  package looks at a stream or at the environment to decide it
+  (`term.Color` does, in the terminal module); a `Report` of the host's
+  own is used as it is.
 
 ## What a declared word sees under a check
 
@@ -394,6 +419,13 @@ where it leaves the engine:
   function's source would make `sited` unnecessary.
 - `New` returns a failing set's own error unchanged. A CLI prints it as
   the set wrote it, with no code it did not choose.
+- `ErrorTextColor` and `ReportColor` are the report in the kernel's
+  colours (`BoruError.Render` with `Color`). What the report quotes is
+  escaped as `ErrorText` escapes it, so the colour sequences are the
+  only ones in the text (`TestErrorTextColor` gives it an error whose
+  message, source and hint carry escape sequences). An error that is not
+  a boru error has no parts to colour and gets `ErrorText`. Whether to
+  call them is the host's: this package reads no stream.
 - `Command` and `Bind` refuse with coded errors (`invalid_word_name`,
   `reserved_word`, `host_error`).
 
@@ -517,9 +549,13 @@ two engines share nothing a program can write;
 - The `Example`s are documentation the README quotes; keep the two in
   step.
 
-## Not here yet
+## Beside this module, and not here yet
 
-Later items of the plan add beside this module, or to it: line editing,
-history and colour, in a module of their own that links a terminal
-library (`term`); and the options the `boru` command needs — a seed,
-warnings, the stack and tape sizes (`boru-on-host`).
+Line editing, a history, and the decision for colour are the terminal
+module's, `host/term/go` ([its guide](../term/go/CLAUDE.md)): it links a
+line-editing library, which this module must not
+(`TestHostCarriesTheKernelAlone`). It gives the loop an `Editor` that is
+a `Recorder` and a `Completer`.
+
+A later item of the plan adds the options the `boru` command needs — a
+seed, warnings, the stack and tape sizes (`boru-on-host`).

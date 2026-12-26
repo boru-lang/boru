@@ -17,6 +17,23 @@ type Editor interface {
 	ReadLine(prompt string) (string, error)
 }
 
+// Recorder is an Editor that keeps a history. The loop gives it each
+// program it has read whole, before it runs it, and each command: the
+// lines as they were entered, with a line feed between the lines of a
+// program that took several. What was never entered whole is not given: a
+// blank line, a program that was given up (ErrInterrupt), and one the
+// lines ran out in.
+type Recorder interface {
+	Record(entry string)
+}
+
+// Completer is an Editor that completes what is being typed. The loop
+// gives it, as the loop is made, what to ask for the candidates:
+// Loop.Complete.
+type Completer interface {
+	CompleteWith(complete func(line string) (start int, candidates []string))
+}
+
 // ErrInterrupt is what an Editor returns for a line that was given up
 // before it was entered (Ctrl-C at a terminal). The loop drops the line,
 // and the program it went on with, and reads the next.

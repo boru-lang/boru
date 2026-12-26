@@ -14,9 +14,9 @@
 #   kg-verify            the committed knowledge graph matches the tree
 #   vet | lint-assertions | lint
 #   lint-hosts           the host-specific filesystem and terminal code
-#                        (lang/go/native, praxis/go/capabilities) linted
-#                        for darwin and windows, which no ubuntu job
-#                        compiles otherwise
+#                        (lang/go/native, praxis/go/capabilities, and
+#                        host/term/go) linted for darwin and windows,
+#                        which no ubuntu job compiles otherwise
 #   vet-copies           the no-copy ratchet: every module's copies of a
 #                        core.Value against tools/vetcopies/ceilings.tsv
 #   purity-gate          the purity gate (make purity-gate): every module
@@ -91,13 +91,16 @@ case "$step" in
   lint)             run make lint ;;
   lint-hosts)
     # Each package is <module dir>:<package>, linted from its own module.
-    # The four runs go side by side, as the module lint does; each one's
-    # output prints once all are done.
+    # The six runs go side by side, as the module lint does; each one's
+    # output prints once all are done. Of the terminal module's Windows
+    # file (host/term/go) the daily build's full-suite runs what needs no
+    # console; the editor at a console is run by no test, and this lint,
+    # vet under GOOS=windows and the tiers job's build are what read it.
     logdir=$(mktemp -d); pids=""; logs=""
     for target_os in darwin windows; do
-      for pkg in lang/go:./native praxis/go:./capabilities; do
+      for pkg in lang/go:./native praxis/go:./capabilities host/term/go:.; do
         mod=${pkg%%:*} pkgpath=${pkg#*:}
-        log="$logdir/$target_os-${mod%%/*}.log"; logs="$logs $log"
+        log="$logdir/$target_os-$(echo "$mod" | tr / -).log"; logs="$logs $log"
         ( echo "==> [ci] GOOS=$target_os golangci-lint run $pkgpath ($mod)"
           cd "$mod" && GOOS=$target_os golangci-lint run --allow-parallel-runners "$pkgpath"
         ) > "$log" 2>&1 &
@@ -113,11 +116,11 @@ case "$step" in
   purity-gate)      run make purity-gate ;;
   test-module)      run make test-module M="${1:?module dir}" ONLY="${2:-}" ;;
   test-modules-core)
-    for m in core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go host/go praxis/go praxis/sqlite/go praxis/sdk/go calc/go wpg test/specfix test/solardemo; do
+    for m in core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go host/go host/term/go praxis/go praxis/sqlite/go praxis/sdk/go calc/go wpg test/specfix test/solardemo; do
       run make test-module M="$m"
     done ;;
   test-modules)     run make test-modules ;;
-  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go host/go praxis/go praxis/sqlite/go praxis/sdk/go" ;;
+  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go host/go host/term/go praxis/go praxis/sqlite/go praxis/sdk/go" ;;
   test-modcache)    run scripts/test-modcache.sh ;;
   test-langspec)    run make test-langspec SHARD="${1:?shard number}" ;;
   test-langspec-all)

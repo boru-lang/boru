@@ -11,6 +11,7 @@ cmd/go	0	0
 core/go	0	0
 examples/go	0	0
 host/go	0	0
+host/term/go	0	0
 lang/go	0	0
 parser/go	0	0
 praxis/go	0	0
