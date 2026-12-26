@@ -275,6 +275,13 @@ stderr. This applies to new tools and to the tasks an agent runs by hand:
 a long command an agent backgrounds still owes the log it watches a
 heartbeat.
 
+A command that prints only at its end is run through
+`scripts/with-heartbeat.sh <label> <command…>`, which says on stderr
+every 20 seconds that it still runs and for how long, and passes the
+command's output and status through (`make -C kg graph` and `make -C kg
+test` do, each over a minute of one program computing). The commit gate
+keeps its own, through every lane.
+
 
 ## Working in the code — module deep guides
 

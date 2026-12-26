@@ -59,6 +59,11 @@ make graph                  # rebuild out/graph.{json,sql,md}
 make verify                 # is the COMMITTED graph still true of the tree?
 ```
 
+`make graph` and `make test` each compute for over a minute — the graph
+is built by one program, and one suite builds it end to end — so both
+say on stderr every 20 seconds that they still run
+(`scripts/with-heartbeat.sh`; `HEARTBEAT=0` turns that off).
+
 **Just want to read it? Read [`out/graph.md`](out/graph.md)** — the same
 graph as a few hundred lines of outline, module dependency view first.
 It exists because `out/graph.json` is ~115 KB of fingerprints and nested

@@ -7,6 +7,14 @@
 
 BORU ?= ../cmd/go/bin/boru
 
+# `graph` and `test` each go over a minute without a line: the graph is
+# built by one program that prints when it is done, and one suite builds
+# the same graph end to end. They run through this, which says on stderr
+# every 20 s that the target still runs and for how long (AGENTS.md,
+# "Transient tasks report progress"). HEARTBEAT=<seconds> sets the
+# interval, 0 turns it off.
+BEAT ?= ../scripts/with-heartbeat.sh
+
 .PHONY: all build check fmt test graph verify
 
 all: fmt check test graph verify
@@ -60,12 +68,12 @@ fmt:
 # directory — and from the day that changed it failed at the first
 # import of the first file.
 test:
-	$(BORU) test tests
+	$(BEAT) "kg test" $(BORU) test tests
 
 # Rebuild the committed project knowledge graph
 # (out/graph.json + .sql + .md).
 graph:
-	$(BORU) main.boru
+	$(BEAT) "kg graph" $(BORU) main.boru
 
 # Is the COMMITTED graph still true of this working tree? Recomputes a
 # content digest of every input — go.work, the project candidate file
