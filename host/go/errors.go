@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	core "github.com/boru-lang/boru/core/go"
 )
@@ -81,6 +83,96 @@ func runError(err error, at core.SrcPos, src string) error {
 		out.Row, out.Col, out.Src, out.FullSource = at.Row, at.Col, at.Src, src
 	}
 	return out
+}
+
+// sited is the error of a run of src with its report drawn on the text
+// its position is in.
+//
+// The kernel places an error at the word that failed and gives it the
+// text of the source that was running. A word in a function's body stands
+// in the source that defined the function, and that is another source
+// when an earlier evaluation defined it: an earlier line of a session.
+// The report then drew the running line under a position that is not in
+// it.
+//
+// A position in the running source has the failed word's text at it —
+// every error of the spec corpus that has a position, a word and a text
+// has — so one that has not is in another source. The registry keeps,
+// with each signature of a function a program defined, the text that
+// defined it. Where one of those texts, and only one, has the word at the
+// position, the report is drawn on that text. Otherwise the error keeps
+// its position and loses its text: the report says where, draws no line
+// that is not the one, and notes why.
+//
+// An error whose text is not the running source's was given that text by
+// what made it — a module's file, a host's word — and is left as it is.
+func (e *Engine) sited(be *core.BoruError, src string) error {
+	if be.FullSource != src || !misplaced(src, be.Row, be.Col, be.Src) {
+		return be
+	}
+	out := *be
+	out.FullSource = e.definedIn(be.Row, be.Col, be.Src, src)
+	if out.FullSource == "" {
+		out.Notes = append(slices.Clone(be.Notes), "the word that failed is in a source evaluated before this one, which the report cannot show")
+	}
+	// A span with no text of its own is drawn on the error's. One placed
+	// in the running source keeps that source.
+	out.Spans = slices.Clone(be.Spans)
+	for i := range out.Spans {
+		if sp := &out.Spans[i]; sp.Source == "" && sp.Pos.Row > 0 && !misplaced(src, sp.Pos.Row, sp.Pos.Col, sp.Pos.Src) {
+			sp.Source = src
+		}
+	}
+	return &out
+}
+
+// definedIn is the one text, of those that defined the functions the
+// registry has, with tok at row and col: the source a word of a
+// function's body stands in. It is "" when no text has it, and when more
+// than one has. running is the source that is running, which is not asked.
+func (e *Engine) definedIn(row, col int, tok, running string) string {
+	found := ""
+	for _, name := range e.reg.Defs.Names() {
+		fn := e.reg.Lookup(name)
+		if fn == nil {
+			continue
+		}
+		for i := range fn.Signatures {
+			text := fn.Signatures[i].Decl.Source
+			if text == "" || text == running || text == found || misplaced(text, row, col, tok) {
+				continue
+			}
+			if found != "" {
+				return ""
+			}
+			found = text
+		}
+	}
+	return found
+}
+
+// misplaced reports whether a position given for tok is not one in text:
+// whether text has something other than tok at row and col, both counted
+// from 1 and col in characters, as a report counts them. A position with
+// no row or no word is not known to be anywhere, and is not misplaced.
+func misplaced(text string, row, col int, tok string) bool {
+	if row < 1 || tok == "" {
+		return false
+	}
+	for ; row > 1; row-- {
+		_, rest, more := strings.Cut(text, "\n")
+		if !more {
+			return true
+		}
+		text = rest
+	}
+	line, _, _ := strings.Cut(text, "\n")
+	for ; col > 1 && line != ""; col-- {
+		_, size := utf8.DecodeRuneInString(line)
+		line = line[size:]
+	}
+	first, _, _ := strings.Cut(tok, "\n")
+	return col > 1 || !strings.HasPrefix(line, first)
 }
 
 // lift is the boru error inner as a host is to see it, when a word wrapped

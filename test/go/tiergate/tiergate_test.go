@@ -68,8 +68,9 @@
 //
 // A fifth check holds the engine those examples are built on, host/go, to
 // the kernel (§3.2, rule 3): its go.mod requires boru's own modules and,
-// of the rest, only what the kernel's modules require; and its package
-// links the kernel and nothing else of boru. Every CLI built on it
+// of the rest, only what the kernel's modules require; and each of its
+// packages — the engine, and the loop a REPL is built on (host/go/repl)
+// — links the kernel and nothing else of boru. Every CLI built on it
 // requires and links what it does.
 //
 // And a sixth holds the examples to the engine: tiers 0 to 4 are built on
@@ -472,9 +473,11 @@ func requirements(t *testing.T, dir string) []string {
 // (design/CLI-BASE-LAYER.0.md §3.2, rule 3). Its go.mod requires boru's
 // own modules and, of the rest, only what the kernel's modules require: a
 // builder who takes the engine takes no library the kernel does not have.
-// And its package links the kernel's modules and their libraries and
-// nothing else: basic and pure, which its go.mod names, are its tests'
-// alone, so a host chooses every word, format and effect itself (§3.7).
+// And every package of the module links the kernel's modules and their
+// libraries and nothing else: basic and pure, which its go.mod names, are
+// its tests' alone, so a host chooses every word, format and effect itself
+// (§3.7). The packages are the ones the go tool finds in the module, so
+// one added later is held as the engine is.
 func TestHostCarriesTheKernelAlone(t *testing.T) {
 	// What the package may link: itself, the kernel's modules, and what
 	// those require.
@@ -502,25 +505,34 @@ func TestHostCarriesTheKernelAlone(t *testing.T) {
 			name, tag = "this machine", "host"
 		}
 		t.Run(tag, func(t *testing.T) {
-			graph, root := packageGraph(t, hostModule, platform)
-			out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}\t{{if .Module}}{{.Module.Path}}{{end}}", hostModule)
-			linked := map[string]bool{}
-			for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-				pkg, module, _ := strings.Cut(line, "\t")
-				if module == "" {
-					continue // the standard library's
-				}
-				linked[module] = true
-				if !kernel[module] {
-					t.Errorf("host/go links %s, of %s, for %s: %s", pkg, module, name, strings.Join(importChain(graph, root, pkg), " → "))
+			readBoruSources(t, hostModule+"/...", platform)
+			packages := strings.Fields(string(goTool(t, platform, "list", hostModule+"/...")))
+			for _, want := range []string{hostModule, hostModule + "/repl"} {
+				if !slices.Contains(packages, want) {
+					t.Fatalf("go list found no package %s for %s; the gate no longer sees what the module holds", want, name)
 				}
 			}
-			// The gate is seen to look: the engine is built on each of the
-			// kernel's modules, and a list that named none of them would
-			// pass whatever the engine linked.
-			for _, dir := range kernelModules {
-				if !linked[boruPrefix+dir] {
-					t.Errorf("host/go does not link %s for %s; the gate no longer sees what the engine links", dir, name)
+			for _, root := range packages {
+				graph, _ := packageGraph(t, root, platform)
+				out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}\t{{if .Module}}{{.Module.Path}}{{end}}", root)
+				linked := map[string]bool{}
+				for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+					pkg, module, _ := strings.Cut(line, "\t")
+					if module == "" {
+						continue // the standard library's
+					}
+					linked[module] = true
+					if !kernel[module] {
+						t.Errorf("%s links %s, of %s, for %s: %s", root, pkg, module, name, strings.Join(importChain(graph, root, pkg), " → "))
+					}
+				}
+				// The gate is seen to look: the engine is built on each of
+				// the kernel's modules, and a list that named none of them
+				// would pass whatever the package linked.
+				for _, dir := range kernelModules {
+					if !linked[boruPrefix+dir] {
+						t.Errorf("%s does not link %s for %s; the gate no longer sees what the package links", root, dir, name)
+					}
 				}
 			}
 		})

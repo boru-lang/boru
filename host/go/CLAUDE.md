@@ -1,12 +1,13 @@
 # host/go — the embedding layer
 
-Read this before changing `host/go`. The module is one package, `host`:
-the `Engine` a Go program embeds boru with. Its package comment
-([doc.go](doc.go)) and [README](README.md) are what a host's author reads;
-this file is what holds while the code changes. The design, and why each
-choice below was made, is in
-[design/CLI-BASE-LAYER.0.md](../../design/CLI-BASE-LAYER.0.md) §4 and its
-record of the `host` item.
+Read this before changing `host/go`. The module has two packages: `host`,
+the `Engine` a Go program embeds boru with and the `Session` it talks to
+one a line at a time; and `host/go/repl`, the loop over a session. Their
+package comments ([doc.go](doc.go), [repl/doc.go](repl/doc.go)) and the
+[README](README.md) are what a host's author reads; this file is what
+holds while the code changes. The design, and why each choice below was
+made, is in [design/CLI-BASE-LAYER.0.md](../../design/CLI-BASE-LAYER.0.md)
+§4 and §5, and its records of the `host` and `session` items.
 
 The kernel's conventions ([core/go/CLAUDE.md](../../core/go/CLAUDE.md))
 apply here: values are handles and are not copied (`make vet-copies`), no
@@ -25,9 +26,12 @@ BigDecimal that is a number (`ToJSON`).
 
 `TestHostCarriesTheKernelAlone` (`test/go/tiergate`, run by
 `make purity-gate`) holds both halves: `go.mod`'s requirements, and the
-packages the package links on four platforms. A helper that would need
-`basic`, `pure` or `praxis` does not belong here; it belongs in that
-module, or in the host.
+packages each package of the module links on four platforms — the ones
+the go tool finds, so `repl` is held as `host` is, and so is a package
+added later. A helper that would need `basic`, `pure` or `praxis` does
+not belong here; it belongs in that module, or in the host. Nor does a
+terminal library: line editing is a module of its own (the `term` item),
+which gives the loop an `Editor`.
 
 ## One recipe builds every registry
 
@@ -150,8 +154,8 @@ forks share the loaded-module table, and each fork adds a context layer.
   goes with the types: its types came out of the table with the rest,
   and an import that finds the module loaded puts nothing back
   (`TestARolledBackCheckLeavesNoModuleLoaded`). Anything that undoes a
-  source — the line transaction the `session` item adds — restores the
-  same five.
+  source restores the same five: a session's line is undone by the same
+  `mark` and `restore`, on the program's registry as on the twin.
 - **The types go back into the registry's table, and the count stays.**
   `marked.restore` calls `core.TypeTable.Restore`, which puts the
   indexes back and leaves the table and its counter in place. Every
@@ -164,14 +168,164 @@ forks share the loaded-module table, and each fork adds a context layer.
   back, so an identity is given out once: a value of a type that was
   taken back, which a store or another process may still hold, is never
   taken for a value of a type made later.
-- The twin knows a source whole. After a source that failed part of the
-  way through its run, the check knows the definitions the run did not
-  reach, and a later use of one passes the check and fails when it runs
-  (`TestCheckAfterARunThatFailed`). That is documented on `Engine.Check`.
-  The `session` item's transaction closes it, by taking a failed source
-  back on the two registries. A type defined after such a source has one
-  identity on the twin and another on the program's registry, which
-  `seen` is there for (`TestCheckKnowsABoundValueByItsTypesName`).
+- The twin knows a source whole. After a source `Engine.Eval` ran that
+  failed part of the way through, the check knows the definitions the
+  run did not reach, and a later use of one passes the check and fails
+  when it runs (`TestCheckAfterARunThatFailed`). That is documented on
+  `Engine.Check`, and `Engine.Eval` stays so: it takes nothing back. A
+  session's line is taken back on the two registries, so there the two
+  agree (`TestAFailedLineIsTakenBackFromTheCheckToo`). A type defined
+  after a failed source has one identity on the twin and another on the
+  program's registry, which `seen` is there for
+  (`TestCheckKnowsABoundValueByItsTypesName`).
+
+## A session's line is a transaction
+
+`Engine.Eval` and `Session.Eval` are one path, `Engine.evaluate`, which
+differs in two arguments: the stack the line starts with, and whether a
+line that does not run to its end is undone.
+
+- **One flag says whether the line is kept.** `evaluate` sets `kept` when
+  the run reaches its end, and each undo is a deferred function that
+  reads it. So every way out is undone alike: the parser's refusal, the
+  check's, an error of the run, a cancelled context, a host word's panic
+  (the kernel returns it as an error), a program's request to exit. Do
+  not add a return that undoes by hand; a new way out is then undone
+  without being thought of (`TestEveryWayALineEndsEarlyUndoesIt` lists
+  them).
+- **The line is undone on both registries.** The program's registry is
+  marked before the run and restored after one that failed. The twin is
+  different: the check's pass has already put the line's definitions on
+  it, before the run starts, so `pass` returns the undo of what it did
+  and `evaluate` calls it when the run fails. `Engine.Check` calls it
+  always, and `Engine.Eval` never calls it after a line the check
+  passed. A mutation that drops the twin's undo fails
+  `TestAFailedLineIsTakenBackFromTheCheckToo`.
+- **What is undone is what `mark` holds**, the five things above. An
+  effect outside the engine is not: output written, a file, a store, a
+  message. Nor is a change made in place to a value that can be changed
+  in place, since the value before the line and the value after it are
+  one. The doc on `Session` says so, and no test may assume more.
+- **The kept stack is data, not source.** Under `KeepStack` the values
+  the last line left go in front of the program, and
+  `core.Engine.StartAt` tells the kernel how many of the run's first
+  values are already resolved (`over`). They are not stepped again as
+  the line starts: a function left on the stack is a function, not a
+  call of it, and a text that spells a word is a text. Writing the
+  values back as source would run them, for the values that have a
+  spelling at all. So the lines of such a session leave what the same
+  lines leave as the statements of one program
+  (`TestAKeptStackIsTheStackOfOneProgram`): the end of a line ends a
+  statement, as `;` does, and no more. The check's pass is given each
+  kept value as `seen` gives a bound one: as it is for data, and by its
+  type's name for a value of a program's type
+  (`TestTheKeptStackKeepsItsTypes`).
+- **`Cancel` is the one thing another goroutine may touch.** A session
+  holds the running line's cancel function behind an atomic pointer and
+  nothing else of it is shared. The `TestCancel` tests run under the
+  race detector in CI's `race-gates` step.
+- **A line within a line.** A host word's handler may evaluate on the
+  session whose line is running it. Three things make that a
+  transaction inside a transaction, and each has a test that fails
+  without it. A failed line puts the session's stack back, since a line
+  within it may have left its own there
+  (`TestALineWithinALine`). The cancel function of a line within a line
+  ends the outer line's too, and the outer's is put back when the inner
+  ends, so `Cancel` ends every line in progress
+  (`TestCancelEndsALineWithinALine`,
+  `TestCancelEndsTheLineALineWithinItHasLeft`). And `evaluate` puts the
+  registry's running source back when its run ends, so a function the
+  outer line defines afterwards is declared in the outer line's text
+  (`TestALineWithinALineLeavesTheRunningSource`). The definitions need
+  nothing more: the inner line's mark is taken inside the outer's, on
+  both registries, so the outer's undo takes the inner's work with it.
+- **The kernel bounds a nested evaluation with the run it is in.**
+  `core.NewTop` on a registry with a run in progress counts on that
+  run's step count and nesting count, so `Limits` hold across a host
+  word that evaluates, and one that evaluates itself without end is
+  refused, not a stack overflow
+  (`TestANestedEvaluationIsBoundedWithTheRunItIsIn`). This rests on the
+  kernel; if a top run ever started its counts afresh, that test is
+  where it would show.
+- **`Unfinished` asks the parser twice**, for the source and for the
+  source with a line break after it. A string in quotes cannot hold a
+  line break, so a line that ends inside one is unfinished to the parser
+  and yet no further line can close it; with the break the parser says
+  what is wrong. A front end that read on would never be let out.
+- **`Complete` and `Lookup` read the definitions and run nothing.** A
+  completion that called a function, or a describe that evaluated a
+  name, would run a program's code on a key press.
+- **`Complete` offers only what can be typed.** A map's key is any
+  text, and a candidate goes to a line editor, which writes it to the
+  terminal. After a dot, only the keys a program can write after a dot
+  are listed (`members`): a key with a space or an escape sequence in
+  it is reached with `get`, and is not offered. The names before a dot
+  are the registry's, which the kernel validated when they were
+  defined.
+- **What the undo costs.** `mark` clones five indexes: about 35 µs a
+  line with the pure words installed, against 44 µs for `1 add 2`
+  itself. It is paid by `Session.Eval` alone. If it needs to be cheaper,
+  the kernel is where to look (a registry that can note its changes),
+  not a mark that holds less.
+
+## The loop reads lines, and nothing else
+
+`host/go/repl` is the loop over a session. It reads through `Editor`
+(one method, `ReadLine`), writes to a writer, and returns a status; it
+names no stream of the process and no terminal.
+
+- **The loop's reader takes a `*bufio.Reader` as it is.** A program that
+  reads its input (`IO.read-line`, a host word) shares the stream with
+  the loop that reads the program's lines. Two buffered readers on one
+  stream each take what the other is to have, so a host gives the engine
+  and the loop one reader, and `newLines` must not wrap a reader that is
+  buffered already (`TestAProgramReadsTheLoopsInput`).
+- **A program over several lines: the parser says when it is whole, and
+  a count spares the parser.** Asking the parser at every line reads an
+  open program from its start each time: a list of 2,000 lines took 26
+  seconds and one of 8,000 nearly seven minutes. Past its first 31 lines
+  `pending` counts brackets, a line at a time with the kernel's lexer
+  (`parser.LexTokens`), and asks the parser when the count says they
+  have closed: 8,000 lines of records take about 2 seconds. The count
+  never answers for the parser. It holds only for plain lines — none
+  with a backtick, a `<` or a `/*`, which begin the structures that are
+  not brackets and can stay open over a line — and a program with any
+  other line is put to the parser at every line, as before.
+  `TestTheCountNeverPassesAWholeProgram` checks the one way the count
+  could be wrong, over generated programs: at no line that it lets by is
+  the program whole. Change `pending` and that test together.
+- **An open program is still put to the parser each time it doubles.**
+  That costs no more than reading the program twice, and it is where
+  `Limits.SourceBytes` is met: without it a program that never closed
+  was read to the end of the input, whatever the engine's limit
+  (`TestAProgramLeftOpenMeetsTheEnginesLimit`). The loop does not know
+  the limit and need not: the parser the session asks refuses.
+- **What the count costs** is where a mistake is reported: inside a
+  structure open past the first lines, when the structure closes or the
+  program has next doubled, not at the line. The package comment tells
+  the host's author.
+- **A line is parsed more than once**: to ask whether the program is
+  whole, by the check, and by the run. Parsed values are not shared
+  between the check's pass and the run, which each change what they are
+  given.
+- **The lexer is built on every call** (about 300 µs), which is the
+  count's whole cost. A lexer the kernel's parser kept would make it
+  some twenty times cheaper; that is the parser's to offer.
+- **A command is a line that starts with a slash, at the main prompt.**
+  Inside an open program a line is program text, and so is a line that
+  starts a comment (`//`, `/*`): `command` decides, and
+  `TestWhatIsACommand` holds the cases. A host's command with the name
+  of one of the loop's takes its place.
+- **`/describe` shows what the kernel knows of a name** — its value, and
+  a function's doc and examples — through `Engine.Lookup`. The richer
+  describe of the `boru` command needs `praxis`, which this module does
+  not link; a host that wants it adds a command of its own.
+- **Statuses.** 0 at the end of the input and at `/quit`; the status a
+  program asked to exit with; 1 for a script's first error, for lines
+  that could not be read, and for a context that ended. An error at a
+  prompt changes no status.
+- **The loop listens for no signal** and keeps no state outside a
+  `Loop`: a host's signal handler calls `Session.Cancel`.
 
 ## What a declared word sees under a check
 
@@ -181,6 +335,19 @@ that gives nothing back is not called, and one that gives values back is
 called with `Call.Modelled` true. A body the check loads writes to
 `io.Discard`. Keep these three together when changing `command.call` or
 `newBody`.
+
+**An engine in a check evaluates nothing** (`Engine.checking`). The
+twin holds one pass at a time: `Check.Begin` empties what the pass in
+progress has found and the pass's end switches check mode off. So a
+handler that evaluated on its engine from a module the check was
+loading ended the outer pass, and the rest of the program was run on the
+twin where it was to be checked — a host's own words called for real
+during `Engine.Check`. `Eval`, `Check` and a session's `Eval` refuse
+there with a `host_error`, the module fails to load, and the check
+fails with that (`TestAnEngineInACheckEvaluatesNothing`). As the program
+runs there is no pass in progress, and a handler may evaluate
+(`TestAHostWordEvaluatesAsTheProgramRuns`); when its run ends,
+`Diagnostics` is again what the outer source's check found.
 
 ## One error type, made at the boundary
 
@@ -195,6 +362,24 @@ where it leaves the engine:
 - A declared word's plain error is a `host_error`, made in the call
   (`command.failure`) so that the kernel stamps the word's position on
   it. A handler's panic is a `host_error` too.
+- `sited` gives a run's error the text its position is in. The kernel
+  places an error at the word that failed and pairs it with the source
+  that was running; a word in a function's body stands in the source
+  that defined the function, which is another source once an earlier
+  `Eval`, or an earlier line of a session, defined it. The report then
+  drew the running line under a column of the earlier one. The rule
+  that tells the two apart: a position in the running source has the
+  failed word's text at it. Of the 1,342 errors the spec corpus's
+  `ERROR` rows raise, 1,213 have a position, a word and a text, and all
+  1,213 have the word at the position. The registry keeps the text that
+  defined each signature of a program's function (`FnSig.Decl.Source`),
+  so `definedIn` looks for the text with the word at the position: one
+  text and the report is drawn on it; none, or two, and the error keeps
+  its position, loses its text and gains a note. A wrong line is never
+  drawn. An error whose text is not the running source was placed by
+  what made it and is not touched, and the error is changed in a copy.
+  The pairing is the kernel's to make: a frame that carried its
+  function's source would make `sited` unnecessary.
 - `New` returns a failing set's own error unchanged. A CLI prints it as
   the set wrote it, with no code it did not choose.
 - `Command` and `Bind` refuse with coded errors (`invalid_word_name`,
@@ -305,13 +490,15 @@ process's streams. A program's streams, modules and capabilities are the
 ones in the `Options`. It keeps no package-level state that changes, so
 two engines share nothing a program can write;
 `TestOneEnginePerGoroutine` runs under the race detector in CI's
-`race-gates` step.
+`race-gates` step, with the session's one call from another goroutine
+(the `TestCancel` tests).
 
 ## Tests
 
-- 100% of statements, by this module's own tests (ADR-008). Do not add a
-  branch no test can reach; `reached`'s guards, for one, are each reached
-  (a context done before the first step leaves a run with no tape).
+- 100% of statements in both packages, by this module's own tests
+  (ADR-008). Do not add a branch no test can reach; `reached`'s guards,
+  for one, are each reached (a context done before the first step leaves
+  a run with no tape).
 - Test programs are run, never assumed. The check folds constants
   (`1 div 0` is refused before it runs), `add` joins text, and `none` and
   `true` are words: each has cost a wrong test here.
@@ -320,7 +507,7 @@ two engines share nothing a program can write;
 
 ## Not here yet
 
-Later items of the plan add to this module: sessions with line
-transactions (`session`), the terminal (`term`), and the options the
-`boru` command needs — a seed, warnings, the stack and tape sizes
-(`boru-on-host`).
+Later items of the plan add beside this module, or to it: line editing,
+history and colour, in a module of their own that links a terminal
+library (`term`); and the options the `boru` command needs — a seed,
+warnings, the stack and tape sizes (`boru-on-host`).

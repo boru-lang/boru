@@ -288,25 +288,86 @@ func (e *Engine) Registry() *Registry { return e.reg }
 // and Unwrap reaches it.
 //
 // What a source defines stays defined for the sources evaluated after it,
-// and what a failed source defined before it failed stays too.
+// and what a failed source defined before it failed stays too. A Session
+// evaluates a source so that one which fails leaves nothing behind.
+//
+// A host word's handler may call Eval on the engine that is running it,
+// on the goroutine it was called on: the source runs inside the run in
+// progress, and counts against the same limits — the steps are one count,
+// and an evaluation that asks for itself without end is stopped by the
+// limit on nesting. Not while the engine is in a static check: there a
+// handler is called only as a module is loaded (Call.Modelled), and an
+// evaluation it asks for is refused with a `host_error`.
 func (e *Engine) Eval(ctx context.Context, src string) ([]core.Value, error) {
+	return e.evaluate(ctx, nil, src, false)
+}
+
+// evaluate runs src with the values of stack beneath it: they are what the
+// program's first words find on the stack, and those it leaves there are
+// the first of what is returned.
+//
+// With undo set, a source that does not run to its end leaves the two
+// registries as it found them (marked): what it had defined is taken
+// back, on the program's registry and, where the check runs, on the
+// check's, which knew the source whole. An error ends a source so, and so
+// does a panic on its way through — the kernel contains a word's, and
+// this holds for one it did not. What the source did beyond its registry
+// — what it wrote, a file, a message it sent — is done.
+func (e *Engine) evaluate(ctx context.Context, stack []core.Value, src string, undo bool) ([]core.Value, error) {
+	if err := e.checking(); err != nil {
+		return nil, err
+	}
+	kept := !undo
 	if e.opts.Check {
-		if err := e.refusal(ctx, src); err != nil {
+		unchecked, err := e.refusal(ctx, stack, src)
+		if err != nil {
 			return nil, err
 		}
+		// What the check found is this source's when its run has ended,
+		// though a host word had the engine check another meanwhile.
+		defer func(found []core.CheckDiagnostic) {
+			e.diags = found
+			if !kept {
+				unchecked()
+			}
+		}(e.diags)
 	}
 	program, err := e.parse(src)
 	if err != nil {
 		return nil, runError(err, core.SrcPos{}, src)
 	}
+	if undo {
+		before := mark(e.reg)
+		defer func() {
+			if !kept {
+				before.restore(e.reg)
+			}
+		}()
+	}
+	// The running source is src until this run ends, and then again the
+	// source of the run this one was asked for from, if a host word asked.
+	defer func(was string) { e.reg.Source = was }(e.reg.Source)
 	e.reg.Source = src
 	run := core.NewTop(e.reg)
 	run.SetSource(src)
-	out, err := run.RunContext(ctx, program)
+	out, err := run.RunContext(ctx, over(run, stack, program))
 	if err != nil {
-		return nil, runError(err, reached(run), src)
+		return nil, e.sited(boruError(runError(err, reached(run), src)), src)
 	}
+	kept = true
 	return out, nil
+}
+
+// over is what run is given to run: program, with the values of stack laid
+// beneath it as values already on the stack, which the run does not step
+// over again.
+func over(run *core.Engine, stack, program []core.Value) []core.Value {
+	if len(stack) == 0 {
+		return program
+	}
+	run.StartAt = len(stack)
+	all := make([]core.Value, 0, len(stack)+len(program))
+	return append(append(all, stack...), program...)
 }
 
 // Check runs the static check over src without running it, and returns
@@ -327,14 +388,35 @@ func (e *Engine) Eval(ctx context.Context, src string) ([]core.Value, error) {
 // its writes going nowhere and no input to read; Command says what a
 // host's own word sees there.
 func (e *Engine) Check(ctx context.Context, src string) ([]core.CheckDiagnostic, error) {
-	return e.check(ctx, src, false)
+	if err := e.checking(); err != nil {
+		return nil, err
+	}
+	diags, undo, err := e.pass(ctx, nil, src)
+	undo()
+	return diags, err
+}
+
+// checking is the refusal of a source the engine is given while its
+// static check is in progress, and nil at any other time. A check runs
+// nothing, with one exception: it loads the modules a program imports,
+// and a host word that gives a value back is called there
+// (Call.Modelled). Such a word's handler may not evaluate on its engine.
+// The check's registry holds one pass at a time, and a second begun inside
+// the first would end it: the rest of the program would be run where it
+// was to be checked.
+func (e *Engine) checking() error {
+	if e.twin == nil || !e.twin.Check.IsActive() {
+		return nil
+	}
+	return hostError("the engine is in a static check and evaluates nothing until the check ends: a host word that a module calls as it is loaded for the check (Call.Modelled) cannot evaluate on its engine", nil)
 }
 
 // Diagnostics returns what the last static check found — the check Eval
 // ran under Options.Check, or the last Check — warnings and notes
 // included. It is nil before the first check, and after a check that
 // refused its source before the pass: one too long, or one that does not
-// parse.
+// parse. After an Eval it is what the check of that Eval's source found,
+// whatever a host word had the engine check as the source ran.
 func (e *Engine) Diagnostics() []core.CheckDiagnostic {
 	return slices.Clone(e.diags)
 }
@@ -556,29 +638,33 @@ func (e *Engine) admit(src string) error {
 
 // refusal is the error for a source the static check refuses, nil for one
 // it passes. A source it passes is about to run, so what the check learnt
-// of its definitions is kept for the next check.
-func (e *Engine) refusal(ctx context.Context, src string) error {
-	diags, err := e.check(ctx, src, true)
-	if err != nil {
-		return err
+// of its definitions is kept for the next check; undo takes it back, for
+// a source whose run then fails. A source it refuses is taken back here.
+func (e *Engine) refusal(ctx context.Context, stack []core.Value, src string) (undo func(), err error) {
+	diags, undo, err := e.pass(ctx, stack, src)
+	if err == nil {
+		err = refused(diags, src)
 	}
-	return refused(diags, src)
+	if err != nil {
+		undo()
+	}
+	return undo, err
 }
 
-// check runs the static pass over src on the engine's twin and returns
-// what it found. The twin keeps the definitions the pass met only when
-// keep is set and the pass found no error — when the source is about to
-// run, that is; otherwise it is put back as it was.
-func (e *Engine) check(ctx context.Context, src string, keep bool) ([]core.CheckDiagnostic, error) {
+// pass runs the static pass over src on the engine's twin, with the
+// values of stack beneath it as the check is given them (seen), and
+// returns what it found. The twin is left with the definitions the pass
+// met, and undo puts it back as it was before the pass.
+func (e *Engine) pass(ctx context.Context, stack []core.Value, src string) (diags []core.CheckDiagnostic, undo func(), err error) {
 	e.diags = nil
 	program, err := e.parse(src)
 	if err != nil {
-		return nil, runError(err, core.SrcPos{}, src)
+		return nil, func() {}, runError(err, core.SrcPos{}, src)
 	}
 	if e.twin == nil {
 		twin, err := e.build(forCheck)
 		if err != nil {
-			return nil, setupError(err)
+			return nil, func() {}, setupError(err)
 		}
 		for _, b := range e.binds {
 			set(twin, b.name, seen(e.reg, twin, b.value))
@@ -587,12 +673,16 @@ func (e *Engine) check(ctx context.Context, src string, keep bool) ([]core.Check
 	}
 	t := e.twin
 	before := mark(t)
+	known := make([]core.Value, len(stack))
+	for i := range stack {
+		known[i] = seen(e.reg, t, stack[i])
+	}
 	t.Source = src
 	end := t.Check.Begin()
 	core.ResetCheckFnCarrierBinds(t)
 	pass := core.NewTop(t)
 	pass.SetSource(src)
-	_, err = pass.RunContext(ctx, program)
+	_, err = pass.RunContext(ctx, over(pass, known, program))
 	at := reached(pass)
 	// The fn bodies queued for analysis, the forward references the pass
 	// has since seen defined, and the end-of-pass findings all read the
@@ -603,10 +693,7 @@ func (e *Engine) check(ctx context.Context, src string, keep bool) ([]core.Check
 	t.Check.EmitLateBindingHints()
 	end()
 	e.diags = slices.Clone(t.Check.Diagnostics)
-	if err != nil || !keep || refused(e.diags, src) != nil {
-		before.restore(t)
-	}
-	return slices.Clone(e.diags), runError(err, at, src)
+	return slices.Clone(e.diags), func() { before.restore(t) }, runError(err, at, src)
 }
 
 // marked is what a source can leave on a registry: the definitions, the

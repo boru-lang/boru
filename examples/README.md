@@ -6,7 +6,8 @@ the whole language, with files, processes and the network. The libraries
 are cut into six tiers, and [`go/`](go/) holds a small CLI on each, `tier0`
 to `tier5`. Each is one `main.go` of 88 to 171 lines with its tests
 (`main_test.go`, at 100% coverage), and each differs from the tier below it
-only by what its tier adds. This guide walks through them.
+only by what its tier adds; `tier2` has a REPL besides. This guide walks
+through them.
 
 Tiers 0 to 4 are built on [`host`](../host/go/README.md), the library a Go
 program embeds boru with: an engine made from options, the host's own
@@ -16,7 +17,8 @@ words declared in a line each, and every failure one error type. Tier 5 is
 Each example runs its arguments, joined with spaces, as one program, and
 prints each value the program leaves, one to a line. A failed program
 prints its error to the standard error and exits 1; no program at all
-prints a usage line and exits 2.
+prints a usage line and exits 2. `tier2 --repl` reads its programs a line
+at a time instead ([A REPL](#a-repl)).
 
 ```sh
 cd examples/go
@@ -696,6 +698,118 @@ On 10,000 records (1.3 MB), `FromJSON` takes about two thirds of the
 time `json.Unmarshal` takes to decode into an `any`, and `ToJSON` about
 two thirds of `json.Marshal`'s.
 
+## A REPL
+
+A CLI that reads its programs a line at a time, at a prompt or from a
+pipe, is the same engine with a session on it and a loop over the
+session. `tier2 --repl` is one:
+
+```go
+func converse(ctx context.Context, eng *host.Engine, stdin io.Reader, stdout, stderr io.Writer) int {
+	loop, err := repl.New(eng.Session(host.SessionOptions{KeepStack: true}), repl.Options{
+		In:       stdin,
+		Out:      stdout,
+		Err:      stderr,
+		Script:   !terminal(stdin),
+		Commands: commands,
+	})
+	if err != nil {
+		return host.Report(stderr, err)
+	}
+	return loop.Run(ctx)
+}
+```
+
+```
+$ tier2 --repl
+> def per fn [[total:Integer n:Integer] [Integer] [total div n]]
+> per 10 4
+2
+> 3
+2 3
+> add
+5
+> [1 2
+.    3]
+5 [1 2 3]
+> def rate 3  per 10 0
+error: [boru/arith_error]: division by zero
+  --> 1:56
+  1 | def per fn [[total:Integer n:Integer] [Integer] [total div n]]
+                                                             ^^^ division by zero
+> rate
+error: [boru/undefined_word]: undefined word: rate
+  --> 1:1
+  1 | rate
+      ^^^^ undefined word: rate
+  = note: the static check refused the program; nothing was run
+> /stack
+  [0] 5
+  [1] [1 2 3]
+> /clear
+> /quit
+```
+
+- **A session** (`Engine.Session`) is a conversation with the engine.
+  What a line defines is there for the next. A line is a transaction:
+  the line that divided by zero had defined `rate` first, and `rate` is
+  not defined after it. A line that is refused, fails or is cancelled
+  leaves the names, the types and the modules as they were. What it did
+  outside the engine is done: with `print`, what it printed is printed.
+- **`KeepStack`** keeps the values a line leaves as the stack the next
+  line starts with, as a calculator does. Without it every line starts
+  empty, and the loop shows what the line left.
+- **The loop** (`host/go/repl`) shows the prompt, reads on with the
+  second prompt while a list, a map, a group or a function's body is
+  open, evaluates the whole, and shows what it left on one line. It
+  answers `/help`, `/quit`, `/stack` and `/describe` itself, and the
+  host adds its own: `/clear` is tier2's.
+
+  ```go
+  var commands = []repl.Command{{
+  	Name: "clear",
+  	Help: "empty the stack",
+  	Run:  func(c *repl.Context) error { c.Session.Clear(); return nil },
+  }}
+  ```
+- **An error is drawn where it happened.** The division is in `per`,
+  which an earlier line defined, and the report draws that line.
+- **From a pipe the lines are a script.** With `Script` the loop writes
+  no prompt, and the first line that fails ends it with status 1:
+
+  ```
+  $ printf 'def x 20\nx add 1\n' | tier2 --repl
+  21
+  $ printf '1 add 2\nnosuch\n3 add 4\n' | tier2 --repl; echo "status $?"
+  3
+  error: [boru/undefined_word]: undefined word: nosuch
+    --> 1:1
+    1 | nosuch
+        ^^^^^^ undefined word: nosuch
+    = note: the static check refused the program; nothing was run
+  status 1
+  ```
+
+  Whether the input is a terminal is the host's to find out. tier2 asks
+  whether it is a character device, which the standard library can say.
+- **The status** is 0 when the lines run out or at `/quit`, the status a
+  program asked to exit with where the host has a word for that, and 1
+  for a script that failed.
+- **Each line is bounded** as a program given whole is: by
+  `Limits.Steps`, and by the context given to `Run`.
+
+The loop reads lines and nothing else. It links no terminal library, so
+it has no line editing, history or completion of its own: it reads
+through an interface of one method, `repl.Editor`, which a line editor
+implements, and `Loop.Complete` is what the editor's completion asks. It
+listens for no signal either: Ctrl-C ends the process, as it does any
+command. A host that wants it to end the line that is running calls
+`Session.Cancel` from its signal handler; the
+[package comment](../host/go/repl/doc.go) has the code. A terminal module
+that does both is the plan's next item.
+
+With the loop, tier2's binary is 49 KB larger.
+
 ## Programs you did not write
 
 A CLI runs what its user types, and a script someone sent them. This is
@@ -854,8 +968,11 @@ in the clone.
 
 - [`host`](../host/go/README.md) and its package documentation
   ([`doc.go`](../host/go/doc.go)): the engine's options, the shapes a host
-  word's call can take, the static check, data in and results out, and
-  what a host should know.
+  word's call can take, the static check, data in and results out,
+  sessions, and what a host should know.
+- [`host/go/repl`](../host/go/repl/doc.go): the loop's options, its
+  commands, and what its author should know of long programs and shared
+  input.
 - Each module's README — its sets and packages, and what a host should
   know — linked from the [top-level README](../README.md#use-boru-from-go).
 - [`lang/go`](../lang/go/README.md), where every set and module is wired

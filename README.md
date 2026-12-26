@@ -154,7 +154,7 @@ as it needs. Each module's README says how to start:
 
 | Module | What it gives a program |
 |--------|-------------------------|
-| [`host`](host/go/README.md) | the engine a Go program embeds boru with: built from options — the sets of words a program has, its modules, streams and limits, the static check — with the host's own words declared in a line each, data bound in, and every failure one error type; it links the kernel and nothing else |
+| [`host`](host/go/README.md) | the engine a Go program embeds boru with: built from options — the sets of words a program has, its modules, streams and limits, the static check — with the host's own words declared in a line each, data bound in, and every failure one error type; a session that takes a program a line at a time, and the REPL loop over it (`host/go/repl`); it links the kernel and nothing else |
 | [`core`](core/go/README.md) | the kernel: values, the step loop, and the host's own words |
 | [`parser`](parser/go/README.md) | source text to values |
 | [`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words; and, in its `content` package, the predefined types (times, e-mail addresses, URLs) |

@@ -139,6 +139,47 @@ about half of what `json.Unmarshal` followed by `core.FromNative` takes;
 `ToJSON` takes about two thirds of `json.Marshal`'s time. The benchmarks
 are in the package (`go test -run '^$' -bench JSON -benchmem`).
 
+## A session, and a REPL
+
+`Engine.Session` starts a conversation with an engine, a line at a time.
+What a line defines stays for the next, and a line is a transaction: one
+that is refused, fails or is cancelled leaves no definition behind.
+
+```go
+s := eng.Session(host.SessionOptions{KeepStack: true})
+s.Eval(ctx, `1 2`)             // 1 2
+s.Eval(ctx, `add`)             // 3: the stack is kept
+s.Eval(ctx, `def x 10 nosuch`) // an error: x is not defined after it
+```
+
+- `Session.Cancel` ends the line that is running, from any goroutine: a
+  signal handler calls it for Ctrl-C.
+- `Session.Unfinished` says whether a source ends inside a structure a
+  further line could close, `Session.Complete` lists the names a line
+  could go on with, and `Engine.Lookup` reads a name without running
+  anything.
+- What a line did beyond the engine is done: what it printed is printed,
+  and a file it wrote is written.
+
+Package [`repl`](https://pkg.go.dev/github.com/boru-lang/boru/host/go/repl)
+is the loop over a session, on a reader and a writer: prompts, programs
+over several lines, the commands `/help`, `/quit`, `/stack` and
+`/describe` beside the host's own, and scripts from a pipe.
+
+```go
+loop, err := repl.New(eng.Session(host.SessionOptions{}), repl.Options{
+	In:     os.Stdin,
+	Out:    os.Stdout,
+	Err:    os.Stderr,
+	Script: !interactive, // no prompt, and the first error ends it
+})
+// handle err
+os.Exit(loop.Run(ctx))
+```
+
+It links nothing beyond this module and the kernel. It has no line
+editing, history or colour: a terminal layer gives the loop an `Editor`.
+
 ## The sets a program has
 
 The zero `Options` are the bottom of the stack: the kernel's values and no
@@ -164,7 +205,10 @@ builds one tool at each level.
   as it reaches `context.Canceled` from a run the host ended. Where such
   an error wraps a boru error, as `import module` wraps what its body
   raised, the code is that error's. A handler that panics fails its call;
-  the engine goes on. `host.ExitCode` maps an error to a process status,
+  the engine goes on. The report draws the line the failed word is on,
+  in the source that has it: for a word in a function an earlier source
+  defined, an earlier line of a session, that source and not the one
+  that was running. `host.ExitCode` maps an error to a process status,
   `host.ErrorText` is its report with every character a terminal would
   act on escaped, and `host.Report` writes the one and returns the other.
   `New` returns the error of a set that failed as the set gave it. The
@@ -203,7 +247,18 @@ builds one tool at each level.
   check knows.
 - **One engine per goroutine.** An engine is not safe for concurrent use.
   Two engines share nothing a program can write, which
-  `TestOneEnginePerGoroutine` checks under the race detector.
+  `TestOneEnginePerGoroutine` checks under the race detector. A session
+  is its engine's; `Session.Cancel` alone may be called from another
+  goroutine.
+- **A host word may evaluate on its own engine**, as the program runs:
+  the source runs inside the run in progress, under the same limits, and
+  on a session it is a line within the line — undone on its own if it
+  fails, and with the line it is in if that fails. During a static check
+  an engine evaluates nothing, and refuses.
+- **A session's line costs a snapshot.** To take a failed line back, a
+  session notes the engine's names, types and modules before each line:
+  about 35 µs with the pure words installed, on top of the line's own
+  run. `Engine.Eval` takes nothing back and pays nothing.
 - **What it costs.** The package links the static check: a stripped
   binary built on the kernel and the parser alone grows by about 350 KB,
   and one that links the pure words, which link the check already, by 70
