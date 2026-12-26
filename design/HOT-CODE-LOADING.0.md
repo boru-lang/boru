@@ -183,8 +183,8 @@ fresh `service` construction (adoption — §5.2).
 ### 2.7 Live injection surfaces already exist
 
 - The CLI REPL keeps **one persistent registry per session**
-  (`cmd/go/internal/repl/repl.go`: "One *Boru per session over the
-  persistent registry") — incremental `def`s and re-imports against a
+  (`cmd/go/internal/repl/repl.go`: one engine, and one `host.Session` on
+  it, for the whole run) — incremental `def`s and re-imports against a
   live engine are the REPL's normal operation.
 - `boru:repl` is that surface as a **network service** (a line-protocol
   REPL server evaluating via `boru:vm`;

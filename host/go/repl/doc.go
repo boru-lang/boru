@@ -75,12 +75,14 @@
 // # An editor
 //
 // An [Editor] is where the loop reads its lines; given none, it reads
-// them from In. An editor that keeps a history ([Recorder]) is given each
-// command and each whole program as it was entered, and one that
-// completes ([Completer]) is given [Loop.Complete] to ask. With
-// [Options.Color] an error is reported in the kernel's colours
-// (host.ReportColor); whether the stream shows them is the host's to
-// find out.
+// them from In. A host with a rule of its own for a line — the lines end
+// at a word, a line that arrives while it is busy is dropped — puts an
+// editor of its own in front of that reader, which [Lines] makes. An
+// editor that keeps a history ([Recorder]) is given each command and each
+// whole program as it was entered, and one that completes ([Completer])
+// is given [Loop.Complete] to ask. With [Options.Color] an error is
+// reported in the kernel's colours (host.ReportColor); whether the stream
+// shows them is the host's to find out.
 //
 // The terminal module, github.com/boru-lang/boru/host/term/go, is all of
 // that for a terminal: an editor with a history and completion, the

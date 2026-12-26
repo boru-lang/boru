@@ -8,6 +8,7 @@ import (
 
 	jsonic "github.com/tabnas/jsonic/go"
 
+	hostrepl "github.com/boru-lang/boru/host/go/repl"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/describe"
@@ -161,7 +162,18 @@ func (mr *MetaRegistry) registerBuiltins() {
 		Summary: "Print the current stack entries",
 		Handler: metaStack,
 	})
+
+	mr.Register(&MetaCommand{
+		Name:    "quit",
+		Summary: "Leave the REPL",
+		Handler: metaQuit,
+	})
 }
+
+// metaQuit implements /quit: it ends the session, as the words `exit` and
+// `quit` do, and the end of the input. The loop reads the error it returns
+// as the request to end (hostrepl.ErrQuit), and reports nothing.
+func metaQuit([]any, *MetaContext) error { return hostrepl.ErrQuit }
 
 // metaHelp returns the /help handler: a language overview plus the list
 // of REPL meta-commands. Per-word docs live under /describe.

@@ -3305,7 +3305,7 @@ Long-running services (stay up; composable under `serve`):
 
 | Service | Purpose | Key flags |
 |---------|---------|-----------|
-| `repl` | Interactive read-eval-print loop (also bare `boru`) | `-r` |
+| `repl` | Interactive read-eval-print loop (also bare `boru`) | `-r`, `--perms`, `--allow`/`--deny` |
 | `registry` | Serve modules + auth endpoints over HTTP | `-r <folder>`, `-p <port>` |
 | `lsp` | Language Server over stdio (default) or TCP | `-p <port>`, `-host` |
 | `exec` | HTTP code-execution endpoint (`POST /v1/exec`) | `-bind`, `-p`, `-r`, `--perms` |
@@ -3352,8 +3352,8 @@ Backends: `auto` (default), `keychain`, `secret-service`, `wincred`,
 
 ### Permission flags
 
-Shared by every subcommand that runs user code (`run`, `do`, `exec`,
-and the REPL). A *policy* is a set of allow/deny rules over
+Shared by every subcommand that runs user code (`run`, `do`, `test`,
+`build`, `exec`, and the REPL — `repl`, bare `boru`, `serve repl`). A *policy* is a set of allow/deny rules over
 `scope.op` pairs; profiles are named bundles. See
 [CLI.md → Permissions](CLI.md#permissions).
 

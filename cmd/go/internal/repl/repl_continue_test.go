@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/chzyer/readline"
+	hostrepl "github.com/boru-lang/boru/host/go/repl"
 )
 
 // The continuation prompt: a line that ends inside a structure it opens —
@@ -15,7 +15,7 @@ import (
 // next line instead of being refused (the parser's mark: NUR530,
 // parser.IsUnfinished), and the program runs once the structure closes.
 
-// scriptStep is one answer of a scriptedReadliner: a line, or an error
+// scriptStep is one answer of a scriptedEditor: a line, or an error
 // (EOF, Ctrl-C). before, when set, runs just before the answer is given.
 type scriptStep struct {
 	line   string
@@ -23,14 +23,27 @@ type scriptStep struct {
 	before func()
 }
 
-// scriptedReadliner is a readliner that answers a fixed script and records
-// the prompts the loop sets on it, then answers EOF.
-type scriptedReadliner struct {
-	steps   []scriptStep
-	prompts []string
+// scriptedEditor is a terminal's line editor that answers a fixed script,
+// then answers EOF. It records the prompts it is shown where they change —
+// the session starts at the main prompt — and, as an editor with a history
+// and completion does, what the loop gave it to keep and to complete with.
+type scriptedEditor struct {
+	steps    []scriptStep
+	prompts  []string
+	shown    string
+	entries  []string
+	complete func(line string) (start int, candidates []string)
+	closed   bool
 }
 
-func (s *scriptedReadliner) Readline() (string, error) {
+func (s *scriptedEditor) ReadLine(prompt string) (string, error) {
+	if s.shown == "" {
+		s.shown = PROMPT
+	}
+	if prompt != s.shown {
+		s.shown = prompt
+		s.prompts = append(s.prompts, prompt)
+	}
 	if len(s.steps) == 0 {
 		return "", io.EOF
 	}
@@ -42,21 +55,39 @@ func (s *scriptedReadliner) Readline() (string, error) {
 	return st.line, st.err
 }
 
-func (s *scriptedReadliner) SetPrompt(prompt string) { s.prompts = append(s.prompts, prompt) }
+func (s *scriptedEditor) Record(entry string) { s.entries = append(s.entries, entry) }
 
-func (s *scriptedReadliner) Close() error { return nil }
+func (s *scriptedEditor) CompleteWith(complete func(line string) (start int, candidates []string)) {
+	s.complete = complete
+}
 
-// runScript runs the loop over a scripted readliner, behind the pause gate
-// when paused is non-nil, and answers its output and the prompts it set.
+func (s *scriptedEditor) Close() error {
+	s.closed = true
+	return nil
+}
+
+// scripted has the session read with editor, as it reads with a terminal's
+// line editor.
+func scripted(t *testing.T, editor *scriptedEditor) {
+	t.Helper()
+	orig := newEditor
+	t.Cleanup(func() { newEditor = orig })
+	newEditor = func(io.Reader, io.Writer, string) (lineEditor, error) { return editor, nil }
+}
+
+// runScript runs the loop over a scripted editor, behind the pause gate
+// when paused is non-nil, and answers its output and the prompts it was
+// shown, where they changed.
 func runScript(t *testing.T, paused *atomic.Bool, steps ...scriptStep) (string, []string) {
 	t.Helper()
-	orig := newReadline
-	t.Cleanup(func() { newReadline = orig })
-	rl := &scriptedReadliner{steps: steps}
-	newReadline = func(*readline.Config) (readliner, error) { return rl, nil }
+	editor := &scriptedEditor{steps: steps}
+	scripted(t, editor)
 	out := &bytes.Buffer{}
-	startWithPauseGate(strings.NewReader(""), out, "", paused)
-	return out.String(), rl.prompts
+	run(t.Context(), strings.NewReader(""), out, Options{}, paused)
+	if !editor.closed {
+		t.Error("the session ended and did not close its editor")
+	}
+	return out.String(), editor.prompts
 }
 
 // runLines runs the loop over the real line editor reading in, with the
@@ -68,7 +99,7 @@ func runLines(t *testing.T, in string) string {
 	home := t.TempDir()
 	userHomeDir = func() (string, error) { return home, nil }
 	out := &bytes.Buffer{}
-	Start(strings.NewReader(in), out, "")
+	Start(strings.NewReader(in), out, Options{})
 	return out.String()
 }
 
@@ -111,10 +142,12 @@ func TestReplContinuationPrompt(t *testing.T) {
 }
 
 // Ctrl-C at the continuation prompt drops the open program and keeps the
-// session; at the main prompt it ends the session, as before.
+// session. At the main prompt it gives up the line being typed, and the
+// session goes on: Ctrl-D, or `exit`, is what leaves. (Before the REPL
+// moved to the host layers Ctrl-C at the main prompt ended the session.)
 func TestReplInterruptAtTheContinuationPrompt(t *testing.T) {
 	out, prompts := runScript(t, nil,
-		scriptStep{line: "[1"}, scriptStep{err: readline.ErrInterrupt}, scriptStep{line: "5"})
+		scriptStep{line: "[1"}, scriptStep{err: hostrepl.ErrInterrupt}, scriptStep{line: "5"})
 	if strings.Join(prompts, "|") != CONTINUE_PROMPT+"|"+PROMPT {
 		t.Errorf("prompts %q, want the continuation prompt then the main one", prompts)
 	}
@@ -122,9 +155,9 @@ func TestReplInterruptAtTheContinuationPrompt(t *testing.T) {
 		t.Errorf("output %q, want only the next line's 5", out)
 	}
 
-	out, prompts = runScript(t, nil, scriptStep{err: readline.ErrInterrupt}, scriptStep{line: "5"})
-	if out != "" || len(prompts) != 0 {
-		t.Errorf("Ctrl-C at the main prompt: output %q, prompts %q; want the session ended", out, prompts)
+	out, prompts = runScript(t, nil, scriptStep{err: hostrepl.ErrInterrupt}, scriptStep{line: "5"})
+	if out != "5\n" || len(prompts) != 0 {
+		t.Errorf("Ctrl-C at the main prompt: output %q, prompts %q; want the session to go on to the next line's 5", out, prompts)
 	}
 }
 
@@ -203,21 +236,85 @@ func TestReplQuotedStringIsNotContinued(t *testing.T) {
 	}
 }
 
-func TestContinuable(t *testing.T) {
-	for _, tc := range []struct {
-		src  string
-		want bool
-	}{
-		{"[1", true},
-		{"{a:", true},
-		{"(1", true},
-		{"`abc", true},
-		{"/* c", true},
-		{"'abc", false},
-		{`"abc`, false},
-	} {
-		if got := continuable(tc.src); got != tc.want {
-			t.Errorf("continuable(%q) = %v, want %v", tc.src, got, tc.want)
-		}
+// What is entered is given to the editor's history as the loop takes it:
+// a program whole, however many lines it was entered on, and a
+// meta-command; a line that failed with the rest, and an empty line not at
+// all.
+func TestReplRecordsWhatWasEntered(t *testing.T) {
+	editor := &scriptedEditor{steps: []scriptStep{
+		{line: "def zapple 5"}, {line: ""}, {line: "[1"}, {line: "2]"}, {line: "/stack"}, {line: "nope"},
+	}}
+	scripted(t, editor)
+	run(t.Context(), strings.NewReader(""), io.Discard, Options{}, nil)
+	want := []string{"def zapple 5", "[1\n2]", "/stack", "nope"}
+	if strings.Join(editor.entries, "|") != strings.Join(want, "|") {
+		t.Errorf("the history was given %q, want %q", editor.entries, want)
+	}
+}
+
+// The editor is given what to complete with: the meta-commands, on a line
+// that begins with a slash, and the names a program has — the language's
+// and what the session's lines defined — for the word a line ends in.
+func TestReplCompletesNamesAndCommands(t *testing.T) {
+	editor := &scriptedEditor{}
+	completions := func(line string) (int, string) {
+		start, candidates := editor.complete(line)
+		return start, strings.Join(candidates, " ")
+	}
+	editor.steps = []scriptStep{
+		{line: "def zapple 5"},
+		{line: "", before: func() {
+			for _, tc := range []struct {
+				line  string
+				start int
+				want  string
+			}{
+				{"zap", 0, "zapple"},
+				{"1 add zap", 6, "zapple"},
+				{"/st", 0, "/stack"},
+				{"/", 0, "/describe /help /quit /stack"},
+				{"nosuchprefix", 0, ""},
+			} {
+				if start, got := completions(tc.line); start != tc.start || got != tc.want {
+					t.Errorf("completing %q gives %q from %d, want %q from %d", tc.line, got, start, tc.want, tc.start)
+				}
+			}
+		}},
+	}
+	scripted(t, editor)
+	run(t.Context(), strings.NewReader(""), io.Discard, Options{}, nil)
+	if editor.complete == nil {
+		t.Fatal("the editor was given nothing to complete with")
+	}
+}
+
+// A read that fails is reported, and ends the session: the lines after it
+// are not read. (Before the REPL moved to the host layers a failed read
+// ended the session without a word, as the end of the input does.)
+func TestReplAFailedReadEndsTheSession(t *testing.T) {
+	out, _ := runScript(t, nil,
+		scriptStep{line: "1 add 2"}, scriptStep{err: io.ErrUnexpectedEOF}, scriptStep{line: "7"})
+	if want := "3\n  error: reading a line: unexpected EOF\n"; out != want {
+		t.Errorf("output %q, want %q", out, want)
+	}
+}
+
+// While the session is paused an empty line at the prompt is passed over
+// as it always is, and nothing is said of it; any other line is dropped
+// with the notice, an empty one that goes on with an open program too.
+func TestReplPausedEmptyLineSaysNothing(t *testing.T) {
+	paused := &atomic.Bool{}
+	paused.Store(true)
+	out, _ := runScript(t, paused, scriptStep{line: ""}, scriptStep{line: "1 add 2"}, scriptStep{line: ""})
+	if want := "  (paused — input ignored)\n"; out != want {
+		t.Errorf("output %q, want one notice, for the line that was dropped", out)
+	}
+
+	paused.Store(false)
+	out, _ = runScript(t, paused,
+		scriptStep{line: "[1"}, scriptStep{line: "", before: func() { paused.Store(true) }},
+		scriptStep{line: "5", before: func() { paused.Store(false) }})
+	if want := "  (paused — input ignored)\n5\n"; out != want {
+		t.Errorf("output %q, want the open program dropped with a notice and the next line run", out)
 	}
 }

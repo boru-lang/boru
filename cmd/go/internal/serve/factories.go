@@ -44,13 +44,22 @@ var factories = map[string]Factory{
 // factoryOrder is the display order for help/usage output.
 var factoryOrder = []string{"repl", "registry", "lsp", "api", "exec", "tui", "vault-proxy"}
 
-func replFactory(args []string, stdin io.Reader, stdout, _ io.Writer) (service.Service, error) {
+func replFactory(args []string, stdin io.Reader, stdout, stderr io.Writer) (service.Service, error) {
 	fs := flag.NewFlagSet("repl", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	registryPath := fs.String("r", "", "registry path passed to the UniversalManager")
+	var pf permsflags.Flags
+	permsflags.Register(fs, &pf)
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
-	return repl.NewServer(stdin, stdout, pathutil.Expand(*registryPath)), nil
+	pol, err := pf.Resolve()
+	if err != nil {
+		return nil, err
+	}
+	return repl.NewServer(stdin, stdout, repl.Options{
+		RegistryPath: pathutil.Expand(*registryPath), Policy: pol, Err: stderr,
+	}), nil
 }
 
 func registryFactory(args []string, _ io.Reader, _, stderr io.Writer) (service.Service, error) {

@@ -6,10 +6,13 @@ package run
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/boru-lang/boru/cmd/go/internal/repl"
 )
 
 func TestW4CommandMethodsAndSetVersion(t *testing.T) {
@@ -114,6 +117,73 @@ func TestW4ExecuteOptionsValid(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "3") {
 		t.Errorf("stdout = %q, want 3", stdout.String())
+	}
+}
+
+// With no source the command drops into the REPL under the policy the
+// flags name, or the environment's — the one a script would run under —
+// and with the command's error stream. A policy that cannot be loaded ends
+// the command before a line is read.
+func TestExecuteREPLDropInRunsUnderThePolicy(t *testing.T) {
+	t.Setenv("BORU_RUN_TEST_NAME", "seen")
+	lines := "import \"boru:io\"\nIO.env \"BORU_RUN_TEST_NAME\"\nIO.write IO.stderr \"to the error stream\\n\"\n"
+	dropIn := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := Execute(args, strings.NewReader(lines), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+
+	code, out, errOut := dropIn()
+	if code != 0 || !strings.Contains(out, "\n'seen'\n") || errOut != "to the error stream\n" {
+		t.Errorf("with no policy: status %d, output %q, error stream %q; want the name's value, and the text on the error stream", code, out, errOut)
+	}
+	if code, out, _ := dropIn("--perms", "sandbox"); code != 0 || !strings.Contains(out, "\nNone\n") || strings.Contains(out, "seen") {
+		t.Errorf("under --perms sandbox: status %d, output %q; want no environment", code, out)
+	}
+	t.Setenv("BORU_POLICY", "sandbox")
+	if code, out, _ := dropIn(); code != 0 || !strings.Contains(out, "\nNone\n") || strings.Contains(out, "seen") {
+		t.Errorf("under BORU_POLICY=sandbox: status %d, output %q; want no environment", code, out)
+	}
+
+	t.Setenv("BORU_POLICY", "")
+	code, out, errOut = dropIn("--perms", "no-such-profile")
+	if code != 1 || out != "" || !strings.HasPrefix(errOut, "error: policy: ") {
+		t.Errorf("a policy that cannot be loaded: status %d, output %q, error stream %q; want status 1 and the refusal alone", code, out, errOut)
+	}
+}
+
+// The REPL the command drops into is started with the command's streams,
+// the directory -r names for the SDK words' models, and the policy.
+func TestExecuteREPLDropInOptions(t *testing.T) {
+	orig := replStart
+	t.Cleanup(func() { replStart = orig })
+	var got repl.Options
+	var gotIn io.Reader
+	var gotOut io.Writer
+	replStart = func(in io.Reader, out io.Writer, o repl.Options) { gotIn, gotOut, got = in, out, o }
+
+	stdin := strings.NewReader("")
+	var stdout, stderr bytes.Buffer
+	models := t.TempDir()
+	if code := Execute([]string{"-r", models, "--perms", "sandbox"}, stdin, &stdout, &stderr); code != 0 {
+		t.Fatalf("Execute(no source) = %d, want 0; stderr: %s", code, stderr.String())
+	}
+	if gotIn != io.Reader(stdin) || gotOut != io.Writer(&stdout) || got.Err != io.Writer(&stderr) {
+		t.Errorf("the REPL was started with other streams than the command's")
+	}
+	if got.RegistryPath != models {
+		t.Errorf("the REPL's model directory is %q, want %q", got.RegistryPath, models)
+	}
+	if got.Policy == nil || got.Policy.Name() != "sandbox" {
+		t.Errorf("the REPL's policy is %v, want the sandbox profile", got.Policy)
+	}
+	if !strings.HasPrefix(stdout.String(), "boru ") {
+		t.Errorf("stdout = %q, want the version banner before the REPL starts", stdout.String())
+	}
+
+	got = repl.Options{}
+	if code := Execute(nil, stdin, &stdout, &stderr); code != 0 || got.Policy != nil || got.RegistryPath != "" {
+		t.Errorf("with no flags: status %d, options %+v; want no policy and no directory", code, got)
 	}
 }
 

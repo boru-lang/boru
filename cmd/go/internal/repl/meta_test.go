@@ -319,10 +319,7 @@ func TestMetaDescribeCategory(t *testing.T) {
 // /describe boru:<module>:<word> reaches describe verbatim — the colon form is
 // not mangled by the meta-arg parser — and resolves through the wired resolver.
 func TestMetaDescribeModuleWord(t *testing.T) {
-	reg, err := newRegistry()
-	if err != nil {
-		t.Fatalf("newRegistry: %v", err)
-	}
+	reg := sessionRegistry(t, Options{})
 	mr := NewMetaRegistry()
 	out := &bytes.Buffer{}
 	ctx := &MetaContext{Out: out, Registry: reg}
@@ -338,10 +335,7 @@ func TestMetaDescribeModuleWord(t *testing.T) {
 // The resolver is wired into the REPL registry, so `import "boru:<name>"` works
 // at the prompt (regression: it used to fail with "resolver not configured").
 func TestReplRegistryResolvesNativeModules(t *testing.T) {
-	reg, err := newRegistry()
-	if err != nil {
-		t.Fatalf("newRegistry: %v", err)
-	}
+	reg := sessionRegistry(t, Options{})
 	if reg.Modules.Resolver == nil {
 		t.Fatal("expected the native module resolver to be installed on the REPL registry")
 	}
@@ -494,7 +488,7 @@ func TestSplitCommand(t *testing.T) {
 func TestReplMetaHelpIntegration(t *testing.T) {
 	in := strings.NewReader("/help\n")
 	out := &bytes.Buffer{}
-	Start(in, out, "")
+	Start(in, out, Options{})
 	output := out.String()
 	if !strings.Contains(output, "REPL meta-commands") {
 		t.Errorf("expected 'REPL meta-commands' in REPL output, got %q", output)
@@ -505,7 +499,7 @@ func TestReplMetaStackIntegration(t *testing.T) {
 	// Push values then check /stack
 	in := strings.NewReader("1 2 3\n/stack\n")
 	out := &bytes.Buffer{}
-	Start(in, out, "")
+	Start(in, out, Options{})
 	output := out.String()
 	if !strings.Contains(output, "[0] 1") {
 		t.Errorf("expected [0] 1 in output, got %q", output)
@@ -515,12 +509,53 @@ func TestReplMetaStackIntegration(t *testing.T) {
 	}
 }
 
+// A line that names no meta-command is answered by the loop the REPL runs
+// on (host/go/repl), which says what does list them. (Before the REPL
+// moved there the text was "unknown meta command: /bogus", which
+// MetaRegistry.ParseAndRun still answers a caller of its own with.)
 func TestReplMetaUnknownCommand(t *testing.T) {
-	in := strings.NewReader("/bogus\n")
+	in := strings.NewReader("/bogus\n/\n1 add 2\n")
 	out := &bytes.Buffer{}
-	Start(in, out, "")
-	output := out.String()
-	if !strings.Contains(output, "unknown meta command") {
-		t.Errorf("expected unknown meta command error, got %q", output)
+	Start(in, out, Options{})
+	if got, want := out.String(), "  error: no command /bogus: /help lists them\n  error: no command /: /help lists them\n3\n"; got != want {
+		t.Errorf("output %q, want %q", got, want)
+	}
+}
+
+// A meta-command is answered with the registry the session runs on:
+// /describe finds a word of a module of the language's, which only a
+// registry that resolves the language's modules shows.
+func TestReplMetaDescribeModuleWord(t *testing.T) {
+	out := &bytes.Buffer{}
+	Start(strings.NewReader("/describe boru:type-util:tpartial\n"), out, Options{})
+	if got := out.String(); !strings.Contains(got, "TypeUtil.tpartial") || !strings.Contains(got, "Module: boru:type-util") {
+		t.Errorf("expected the module word's description, got:\n%s", got)
+	}
+}
+
+// /quit leaves the session, as the words exit and quit do, and /help
+// lists it with the rest.
+func TestReplMetaQuit(t *testing.T) {
+	out := &bytes.Buffer{}
+	Start(strings.NewReader("1 add 2\n/quit\n4 add 5\n"), out, Options{})
+	if got := out.String(); got != "3\n" {
+		t.Errorf("output %q, want the session ended at /quit", got)
+	}
+	out.Reset()
+	Start(strings.NewReader("/help\n"), out, Options{})
+	for _, name := range []string{"/describe", "/help", "/quit", "/stack"} {
+		if !strings.Contains(out.String(), "  "+name+" ") {
+			t.Errorf("/help does not list %s:\n%s", name, out.String())
+		}
+	}
+}
+
+// A meta-command's own error is reported as a line's is, and the session
+// goes on.
+func TestReplMetaCommandError(t *testing.T) {
+	out := &bytes.Buffer{}
+	Start(strings.NewReader("1 2\n/stack x\n/stack 1\n"), out, Options{})
+	if got, want := out.String(), "1 2\n  error: expected integer argument, got x\n  [1] 2\n"; got != want {
+		t.Errorf("output %q, want %q", got, want)
 	}
 }

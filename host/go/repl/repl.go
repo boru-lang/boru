@@ -97,11 +97,7 @@ func New(s *host.Session, o Options) (*Loop, error) {
 		l.prompt, l.more = "", ""
 	}
 	if l.editor == nil {
-		in := o.In
-		if in == nil {
-			in = strings.NewReader("")
-		}
-		l.editor = newLines(in, l.out)
+		l.editor = Lines(o.In, l.out)
 	}
 	if l.show == nil {
 		l.show = showLine

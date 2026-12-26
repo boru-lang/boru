@@ -46,6 +46,44 @@ func Example() {
 	// status 0
 }
 
+// until is an editor with a rule of its own for a line: the lines end at
+// a word. It reads with the editor it is in front of.
+type until struct {
+	repl.Editor
+	word string
+}
+
+func (u until) ReadLine(prompt string) (string, error) {
+	line, err := u.Editor.ReadLine(prompt)
+	if err == nil && strings.TrimSpace(line) == u.word {
+		return "", io.EOF
+	}
+	return line, err
+}
+
+// A host's own editor in front of the loop's reader: the session ends at
+// the line `bye`, and what follows it is not read.
+func ExampleLines() {
+	eng, err := host.New(host.Options{Install: []host.Set{basic.Register, pure.Register}})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	typed := strings.NewReader("1 add 2\nbye\n3 add 4\n")
+	loop, err := repl.New(eng.Session(host.SessionOptions{}), repl.Options{
+		Out:    os.Stdout,
+		Editor: until{repl.Lines(typed, os.Stdout), "bye"},
+	})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println("status", loop.Run(context.Background()))
+	// Output:
+	// > 3
+	// > status 0
+}
+
 // At a prompt a line that fails is reported, and leaves nothing: the name
 // it defined before it failed is not defined after. The host's own
 // command is listed with the loop's.

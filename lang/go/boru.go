@@ -321,8 +321,10 @@ func (o Options) grant(r *native.Registry) error {
 }
 
 // NewFromRegistry wraps an ALREADY-WIRED registry in a *Boru instance so a
-// host with a long-lived registry of its own — the REPL, a service — can use
-// the Run / Check entry points over it. The caller owns the wiring (parse
+// host with a long-lived registry of its own — a service, say — can use
+// the Run / Check entry points over it. (A host that reads a program line
+// by line wants a session instead: host.Engine.Session, on an engine built
+// from Sets, Grant and Modules, which is what boru's own REPL is.) The caller owns the wiring (parse
 // func, module resolver, the SDK words' model directory (sdk.SetRegistry),
 // Output, policy): nothing is installed or re-installed here, and the zero
 // Options apply.

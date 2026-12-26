@@ -4,6 +4,8 @@ go 1.27.0
 
 require (
 	github.com/boru-lang/boru/core/go v0.0.0
+	github.com/boru-lang/boru/host/go v0.0.0
+	github.com/boru-lang/boru/host/term/go v0.0.0
 	github.com/boru-lang/boru/lang/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/boru-lang/boru/praxis/go v0.0.0
@@ -14,7 +16,6 @@ require (
 	github.com/charmbracelet/huh v0.7.0
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/charmbracelet/x/ansi v0.11.6
-	github.com/chzyer/readline v1.5.1
 	github.com/tabnas/jsonic/go v0.7.12
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1
 	golang.org/x/crypto v0.59.0
@@ -28,7 +29,6 @@ require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/boru-lang/boru/basic/go v0.0.0 // indirect
 	github.com/boru-lang/boru/check/go v0.0.0 // indirect
-	github.com/boru-lang/boru/host/go v0.0.0 // indirect
 	github.com/boru-lang/boru/praxis/sqlite/go v0.0.0 // indirect
 	github.com/boru-lang/boru/pure/format/go v0.0.0 // indirect
 	github.com/boru-lang/boru/pure/query/go v0.0.0 // indirect
@@ -37,6 +37,7 @@ require (
 	github.com/charmbracelet/x/cellbuf v0.0.15 // indirect
 	github.com/charmbracelet/x/exp/strings v0.0.0-20240722160745-212f7b056ed0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
+	github.com/chzyer/readline v1.5.1 // indirect
 	github.com/clipperhouse/displaywidth v0.9.0 // indirect
 	github.com/clipperhouse/stringish v0.1.1 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
@@ -100,6 +101,8 @@ replace github.com/boru-lang/boru/core/go => ../../core/go
 replace github.com/boru-lang/boru/check/go => ../../check/go
 
 replace github.com/boru-lang/boru/host/go => ../../host/go
+
+replace github.com/boru-lang/boru/host/term/go => ../../host/term/go
 
 replace github.com/boru-lang/boru/parser/go => ../../parser/go
 
