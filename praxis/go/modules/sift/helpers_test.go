@@ -44,7 +44,7 @@ func language() (*core.Registry, error) {
 // host lends language to the module's home and names inherited as the
 // capability slots a home takes from its importer.
 func host(inherited ...string) bodymod.Host {
-	return bodymod.Host{NewRegistry: language, Inherited: func() []string { return inherited }}
+	return bodymod.Host{NewRegistry: func(*core.Registry) (*core.Registry, error) { return language() }, Inherited: func() []string { return inherited }}
 }
 
 // newParent is a program's registry of the language, offering boru:sift on

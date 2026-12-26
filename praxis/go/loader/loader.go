@@ -10,11 +10,12 @@
 //     importing file's directory up. It refuses an import cycle
 //     (import_cycle), a chain of imports MaxImportDepth deep
 //     (evaluation_limit), and an import the policy refuses.
-//   - Modules.NewBody makes the registry a module body runs on: one the
-//     host builds as it builds the program's ([Host.NewRegistry]), given
-//     the importer's file operations and formats, the slots the host names
-//     ([Host.Inherited]), its policy, its streams and the hooks that
-//     observe its run.
+//   - Modules.NewBody makes the registry a module body runs on
+//     ([Host.Body]): one the host builds as it builds the program's
+//     ([Host.NewRegistry]), holding what its importer holds and no more —
+//     the importer's file operations and formats, the slots the host
+//     names ([Host.Inherited]), a table store where the importer has one,
+//     its policy, its streams and the hooks that observe its run.
 //
 // [Install] gives a registry both, and a module body's registry takes
 // them from its importer (core's InheritConfig), so a module imports as
@@ -22,6 +23,15 @@
 // `import` does, without binding its exports: `describe` reads a module
 // so. The language layer (lang/go) installs the loader on every registry
 // it builds, with a default registry of its own as a body's.
+//
+// A module body is not the only code of a program's that runs on a
+// registry of its own: a module written in boru runs on a home
+// (praxis/go/bodymod), boru:debug's Debug.disasm compiles its body on one,
+// and boru:test replays a failing generator on one. Each is a registry
+// built for an importing program, and each must hold that program's
+// policy, or the program does there what its policy refuses it. [Host.Body]
+// is the one builder of such a registry, and a host gives it to those
+// modules as it gives it to the module words.
 package loader
 
 import (
@@ -45,7 +55,9 @@ type Host struct {
 	// NewRegistry builds the registry a module body runs on: a registry of
 	// its own, with the words a program has, built as the host builds the
 	// program's. Without it a module body is refused (module_error), and
-	// the loader reads only data files.
+	// the loader reads only data files. Body gives what it builds the
+	// importer's capabilities and policy; nothing else may run a program's
+	// code on a registry this builds.
 	NewRegistry func() (*core.Registry, error)
 	// Inherited names the capability slots a module body takes from its
 	// importer, beside the file operations, formats and policy it always
@@ -53,8 +65,9 @@ type Host struct {
 	// (the one reader over the input, a terminal, the environment). It is
 	// read for each body, so a slot named after Install is inherited too.
 	// Each slot's value is the policy-wrapped view its installer put
-	// there, so inheriting it widens nothing a policy allows. Nil names
-	// none.
+	// there, so inheriting it widens nothing a policy allows; a slot the
+	// importer has not is one the body has not either, whatever
+	// NewRegistry put there. Nil names none.
 	Inherited func() []string
 }
 
@@ -64,7 +77,7 @@ type Host struct {
 func Install(r *core.Registry, h Host) {
 	r.Modules.Loader = files{}
 	if h.NewRegistry != nil {
-		r.Modules.NewBody = h.newBody
+		r.Modules.NewBody = h.Body
 	}
 }
 
@@ -76,15 +89,23 @@ func (h Host) inherited() []string {
 	return h.Inherited()
 }
 
-// newBody is the registry a module body runs on (the kernel's
-// Modules.NewBody, which pure's module words call): the host's registry
-// (h.NewRegistry), with the host capabilities of the registry that runs
-// the body — its file operations and the memory overlay over them, the
-// slots h.Inherited names, its formats and extensions, its policy, its
-// streams and the hooks that observe its run. The module words give it
-// the rest of what a body takes from its importer: the type counter, the
-// parser, the base directory and the module configuration.
-func (h Host) newBody(parent *core.Registry) (*core.Registry, error) {
+// Body builds the registry that code of parent's program runs on: the
+// kernel's Modules.NewBody, which pure's module words call for a module's
+// body, and the builder a host gives each module that runs a program's
+// code on a registry of its own (a home of praxis/go/bodymod's,
+// boru:debug's Debug.disasm, boru:test's replay). It is the host's
+// registry (h.NewRegistry) with the host capabilities of parent, the
+// registry that runs the code, and no others: parent's file operations
+// and the memory overlay over them, the slots h.Inherited names, its
+// formats and extensions, a table store of its own where parent has one,
+// its policy, its streams and the hooks that observe its run. What
+// h.NewRegistry gave the registry of its own, and parent has not — a
+// table store or formats that parent's policy leaves out, a reader over
+// the process's input — it loses, so the code reaches what its program
+// reaches. The module words give a body the rest of what it takes from
+// its importer: the type counter, the parser, the base directory and the
+// module configuration.
+func (h Host) Body(parent *core.Registry) (*core.Registry, error) {
 	modReg, err := h.NewRegistry()
 	if err != nil {
 		return nil, fmt.Errorf("module init: %w", err)
@@ -106,11 +127,16 @@ func (h Host) newBody(parent *core.Registry) (*core.Registry, error) {
 	}
 	// The slots the host names (Host.Inherited) ride into the module
 	// sub-registry by POINTER, so a module body resolves the same host
-	// backends as the top level (e.g. the boru:tui terminal backend).
+	// backends as the top level (e.g. the boru:tui terminal backend). A
+	// slot the importer has not is removed: the host's registry may come
+	// with one of its own (a default registry reads the process's input),
+	// which the body would reach where its program cannot.
 	for _, capName := range h.inherited() {
 		if v, capOK, capErr := parent.Capabilities.Get(capName); capErr == nil && capOK {
 			_ = modReg.Capabilities.Set(capName, v)
+			continue
 		}
+		_, _ = modReg.Capabilities.Delete(capName)
 	}
 	// Overlay the parent's host-registered formats and extension mappings
 	// onto the child's own defaults so a module body's reads resolve custom
@@ -119,6 +145,12 @@ func (h Host) newBody(parent *core.Registry) (*core.Registry, error) {
 	// at top level but silently decodes as text during import. Overlaying
 	// (rather than replacing the map) preserves the child's defaults when the
 	// parent merely added entries.
+	//
+	// A parent with no formats, or no extensions, leaves the child none:
+	// a policy that uninstalls the scope "formats" empties the parent's
+	// slots (iomod.SetHostFormats), and the child's own defaults, which
+	// the host's registry was built with before it had a policy, would
+	// decode in a module body what the program may not.
 	if pf := iomod.HostFormats(parent); pf != nil {
 		cf := iomod.HostFormats(modReg)
 		if cf == nil {
@@ -128,6 +160,8 @@ func (h Host) newBody(parent *core.Registry) (*core.Registry, error) {
 		for n, f := range pf {
 			cf[n] = f
 		}
+	} else {
+		_, _ = modReg.Capabilities.Delete(iomod.CapFormats)
 	}
 	if pe := iomod.HostExtensions(parent); pe != nil {
 		ce := iomod.HostExtensions(modReg)
@@ -138,6 +172,18 @@ func (h Host) newBody(parent *core.Registry) (*core.Registry, error) {
 		for ext, n := range pe {
 			ce[ext] = n
 		}
+	} else {
+		_, _ = modReg.Capabilities.Delete(iomod.CapExtensions)
+	}
+	// The table store is the child's own — a table a body reads is stored
+	// under its file's name, and two modules' tables must not answer to
+	// one name — but only where the parent has a store: a policy that
+	// uninstalls the scope "sqlite" empties the parent's slot
+	// (praxis/sqlite/go's SetHostStore), and the store the host's
+	// registry was built with would answer a module body's queries where
+	// the program's are refused.
+	if _, stored, _ := parent.Capabilities.Get(praxis.CapSQLite); !stored {
+		_, _ = modReg.Capabilities.Delete(praxis.CapSQLite)
 	}
 	// The policy rides into the module body (NUR079). Without this the
 	// sub-registry has no CapPolicy, and HostPolicy(modReg) returns nil —

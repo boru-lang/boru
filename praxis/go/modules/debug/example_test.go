@@ -45,7 +45,11 @@ func ExampleModule() {
 	program.MarkReady()
 	program.Modules.Resolver = pure.NativeResolver(debug.Module(debug.Host{
 		ModuleNames: func() []string { return []string{"debug"} },
-		NewRegistry: newRegistry,
+		// This host's programs hold no policy and reach nothing outside
+		// the run, so the registry Debug.disasm compiles on is the
+		// language and no more; a host whose programs hold either gives
+		// it the caller's (praxis/go/loader's Host.Body does).
+		NewRegistry: func(*core.Registry) (*core.Registry, error) { return newRegistry() },
 	}))
 	for _, src := range []string{
 		`import "boru:debug" 42 Debug.tap`,

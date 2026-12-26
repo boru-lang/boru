@@ -140,3 +140,63 @@ func TestPolicyResolverAdmissions(t *testing.T) {
 		})
 	}
 }
+
+// A registry that is loading a module the host itself wrote (LibraryLoad)
+// imports what its policy refuses a program: the module's own subscope
+// uninstalled, and the import denied outright. The admission lasts for the
+// load: once done is called the gate refuses that registry as it did
+// before, and it never reaches another registry holding the same policy.
+func TestPolicyResolverAdmitsALibraryLoad(t *testing.T) {
+	for name, policy := range map[string]string{
+		"the import denied":      `{name: "no-modules", scopes: {modules: {words: {default: "deny"}}}}`,
+		"the module uninstalled": `{name: "no-math-module", scopes: {modules: {scopes: {"boru:math-util": {install: false}}}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			pol := inlinePolicy(t, policy)
+			home, program := newRegistry(t), newRegistry(t)
+			SetHostPolicy(home, pol)
+			SetHostPolicy(program, pol)
+			var next recordingResolver
+			resolve := PolicyResolver(next.resolve)
+			refused := func(r *core.Registry) bool {
+				_, err := resolve("math-util", r)
+				return err != nil
+			}
+
+			if !refused(home) {
+				t.Fatal("the policy does not refuse the import: the case tests nothing")
+			}
+			done := LibraryLoad(home)
+			if refused(home) {
+				t.Error("a registry loading the host's own module was refused the module's import")
+			}
+			if !refused(program) {
+				t.Error("the admission reached a registry that is not loading")
+			}
+			done()
+			if !refused(home) {
+				t.Error("the admission outlasted the load")
+			}
+			if len(next.names) != 1 || next.parents[0] != home {
+				t.Errorf("next was asked %d times, want once, for the loading registry", len(next.names))
+			}
+		})
+	}
+}
+
+// The mark admits imports and nothing else: the registry's policy is
+// still its policy while it loads, so a word of an imported module is
+// held to it then as afterwards.
+func TestLibraryLoadLeavesThePolicyInPlace(t *testing.T) {
+	pol := inlinePolicy(t, `{name: "no-net", scopes: {network: {install: false}}}`)
+	home := newRegistry(t)
+	SetHostPolicy(home, pol)
+	done := LibraryLoad(home)
+	defer done()
+	if HostPolicy(home) != pol {
+		t.Fatal("a loading registry lost its policy")
+	}
+	if HostPolicy(home).Installed("network") {
+		t.Error("a loading registry gained a capability its policy leaves out")
+	}
+}

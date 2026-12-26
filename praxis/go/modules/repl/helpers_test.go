@@ -59,7 +59,7 @@ func language() (*core.Registry, error) { return languageUnder(nil) }
 
 // host lends language to the module's home.
 func host() bodymod.Host {
-	return bodymod.Host{NewRegistry: language}
+	return bodymod.Host{NewRegistry: func(*core.Registry) (*core.Registry, error) { return language() }}
 }
 
 // vmHost lends boru:vm, which the body imports, a sandbox of the language

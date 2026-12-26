@@ -86,7 +86,7 @@ func exampleSource(lines []string) string {
 // With no home to run in, the module is refused, naming itself.
 func TestModuleRefusedWithoutAHome(t *testing.T) {
 	noHome := errors.New("no home")
-	h := bodymod.Host{NewRegistry: func() (*core.Registry, error) { return nil, noHome }}
+	h := bodymod.Host{NewRegistry: func(*core.Registry) (*core.Registry, error) { return nil, noHome }}
 	if _, err := Module(h).Build(newLanguage(t)); !errors.Is(err, noHome) || !strings.HasPrefix(err.Error(), "test: init: ") {
 		t.Errorf("build without a home: %v", err)
 	}

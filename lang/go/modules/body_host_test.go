@@ -17,8 +17,14 @@ import (
 // and vault the program registered — its app's live behaviour
 // (lang/go/test, app_vault_tui_test.go) times out without them.
 func TestBodyModulesRunOnTheLanguage(t *testing.T) {
-	if got := bodyHost().Inherited(); !slices.Equal(got, native.ModuleInheritedCaps) {
-		t.Errorf("a home inherits %v, want the slots a module body does: %v", got, native.ModuleInheritedCaps)
+	// The slots a module asks for are a module body's, less the reader
+	// over the input, which every home shares (homeSlots).
+	asked := bodyHost().Inherited()
+	if slices.Contains(asked, native.CapStdinLines) {
+		t.Errorf("a home must ask for the reader over the input: %v", asked)
+	}
+	if want := append([]string{native.CapStdinLines}, asked...); !slices.Equal(want, native.ModuleInheritedCaps) {
+		t.Errorf("a home that asks inherits %v, want a module body's slots but the reader: %v", asked, native.ModuleInheritedCaps)
 	}
 	reg, err := native.DefaultRegistry()
 	if err != nil {

@@ -987,6 +987,22 @@ refusals carry their policy code, and `boru check`, the run's pre-flight,
 module bodies — under the same profile. The text below is the disclosure
 as written before those fixes, kept for its analysis.
 
+**Status update (2026-12-26): one builder for every registry a program's
+code runs on (NUR572).** A module body is not the only code of a
+program's that runs on a registry of its own: a native module written in
+boru runs on a home (`praxis/go/bodymod`), `Debug.disasm` compiles its
+body on one, and boru:test replays a generator on one. Each is built by
+the loader's body hook (`loader.Host.Body`, which `lang` gives each of
+them as `moduleBody`), so each holds the importer's policy and
+capabilities. The hook also takes from a body's registry what the host's
+registry came with and the importer has not — the table store, the
+formats and extensions, a named slot — since a policy that uninstalls a
+scope empties the importer's slot and not the copy a new registry is
+built with. A module written in boru loads as the language's own code:
+the imports its body makes are admitted (`praxis.LibraryLoad`), and the
+word, export and capability gates hold on its home during the load and
+after it.
+
 **Status: known defect (as of 2026-07).** The enforcement hooks in
 [Engine integration](#engine-integration) are correct for top-level code
 but do **not** reach code that runs *inside an imported module*. The

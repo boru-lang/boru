@@ -43,7 +43,12 @@ func ExampleModule() {
 		fmt.Println(err)
 		return
 	}
-	program.Modules.Resolver = pure.NativeResolver(testmod.Module(bodymod.Host{NewRegistry: newRegistry}))
+	// This host's programs hold no policy and reach nothing outside the
+	// run, so a home is the language and no more; a host whose programs
+	// hold either gives a home the importer's (praxis/go/loader's
+	// Host.Body does).
+	home := func(*core.Registry) (*core.Registry, error) { return newRegistry() }
+	program.Modules.Resolver = pure.NativeResolver(testmod.Module(bodymod.Host{NewRegistry: home}))
 	for _, src := range []string{
 		`import "boru:test"
 		 Test.test "adds" [(1 add 1) 2 Assert.equal]

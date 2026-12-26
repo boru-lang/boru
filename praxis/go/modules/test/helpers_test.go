@@ -45,15 +45,16 @@ func language() (*core.Registry, error) {
 // host lends language to boru:test's home and to the registry its
 // shrinker replays a failing generator on.
 func host() bodymod.Host {
-	return bodymod.Host{NewRegistry: language}
+	return bodymod.Host{NewRegistry: func(*core.Registry) (*core.Registry, error) { return language() }}
 }
 
 // testModule is boru:test on host, made once, as a host makes it.
 var testModule = Module(host())
 
 // seeded builds the shrinker's replay registry as testModule's does: the
-// language with boru:rand's words under their dispatch names.
-var seeded = seededRegistry(host())
+// language with boru:rand's words under their dispatch names. host's
+// language is the same for every importer, so it is built for none.
+var seeded = seededRegistry(host(), nil)
 
 // buildTestModule builds boru:test for parent, the importing registry.
 func buildTestModule(parent *core.Registry) (core.ModuleDesc, error) {
