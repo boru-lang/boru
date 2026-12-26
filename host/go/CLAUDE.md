@@ -35,7 +35,7 @@ roles:
 | step | the program's | the check's twin | a module body's |
 |---|---|---|---|
 | the host's streams (`Options.In`, `Out`, `Err`) | yes | no | the importer's, set by `newBody` |
-| `wire`: the module resolver, `NewBody`, the engine's slot | yes | yes | yes |
+| `wire`: the module resolver, `NewBody`, the parser, the engine's slot | yes | yes | yes |
 | `Options.Grant`, in order | yes | yes | no |
 | `Options.Install`, in order | yes | yes | yes |
 | the words `Command` declared | yes | yes | yes |
@@ -45,6 +45,16 @@ roles:
 - `wire` runs first so that a grant or a set may replace what it set: the
   loader praxis installs makes module bodies its own way, and takes
   `host.BodyBuilder` to build them as the engine does.
+- The parser `wire` sets is `Engine.parse`: the kernel's parser, under
+  `Limits.SourceBytes`. It is how source is read on an engine's
+  registries, whoever hands it over: `Eval` and `Check` call it, and so
+  does a word that reads source through `Registry.ParseFunc`, which
+  praxis's loader of module files does. So the limit holds for a
+  module's file, and a registry with no parser refuses every import of
+  a file ("parser not configured for file import").
+  `TestALoaderReadsAModulesFileWithTheEnginesParser` and
+  `TestSourceLimitHoldsForAModulesFile` hold this; tier 4's tests import
+  a module's file through praxis's loader.
 - A grant is not installed on a body. A body gets what its importer's
   loader hands down, and installing a grant afresh would give a module
   the host's authority instead of its importer's.
@@ -63,17 +73,94 @@ forks share the loaded-module table, and each fork adds a context layer.
 - After a checked source has run, the twin keeps what the source defined,
   so the next source's check knows it. After a refusal, a failed pass, or
   `Engine.Check` alone, the twin is rolled back (`mark`, `restore`).
-- **The rollback restores three things: definitions, types and
-  contexts.** Restoring the definitions alone leaves a type's name taken,
-  and the corrected source is then refused with a `type_error` about a
-  name that conflicts with an existing type.
-  `TestARefusedSourceLeavesNoTypeBehind` holds this. Anything that undoes
-  a source — the line transaction the `session` item adds — restores the
-  same three.
+- **The twin's type identities are its own.** The kernel tells one type
+  from another by an identity minted from a count the registry keeps. A
+  pass and a run of one source do not mint the same ones, whatever the
+  kernel's comment on the count says. A pass reads a function's body
+  once, where the function is defined, and both arms of a branch. A run
+  mints a type each time it reaches one — never, once, or on every turn
+  of a loop — and stops where it fails. So nothing in the package reads an
+  identity from one registry on the other. Two things cross from the
+  program's registry to the twin, and each is translated on the way: a
+  value given to `Bind` (`seen`), and the types in a `Command`'s `Spec`
+  (`Spec.seenBy`). Anything new that crosses needs the same.
+- **What the check is given for a bound value (`seen`).** The two
+  registries share a type's name, so the name carries a type across:
+  - data with no type of a program's in it goes as it is (`plain`): none,
+    the kernel's scalars and types, and lists and maps of them, typed or
+    not;
+  - a type the program's registry has a name for goes as the type the
+    twin has under that name (`counterpart`);
+  - data a program gave such a type goes as the same data under the
+    twin's type of that name (`core.MintRetagged`);
+  - any other value goes as any value (`dynamic(Any)`), and any other
+    type as some type (a strict `Type` carrier).
+
+  The first three are real values to the check, and it decides of them
+  what only a value decides: whether fifty is past ten
+  (`TestCheckReadsBoundDataOfANamedType`). Prefer a real value to a
+  model wherever one can be built. The kernel takes a model at fewer
+  slots than a run takes the value: a value known only as "a `Uid`" is
+  refused at a slot typed `Integer gt 10`, and at one typed by a
+  predicate, where the run takes the `Uid` itself. `dynamic(Any)` is the
+  one model the kernel takes at every slot for a value, so it is the
+  fallback (`TestCheckKnowsNothingOfOtherBoundValues`). It is not taken
+  at a slot for a type, and a type is not taken at a slot for a value,
+  which is why the check is told which of the two a value is
+  (`typeOnly`). A list, a map and a function are values: they are read
+  and called.
+
+  `plain` admits only what it can read to the end. A value also carries
+  an ascribed type and, for a list made from a typed one, the type of its
+  elements, and `plain` reads both. A new kind of value is not plain
+  until `plain` is taught to read it.
+- **What the check is given for a host word's types (`Spec.seenBy`).** A
+  type a registry minted goes as the twin's type of that name, and as
+  `Any` where the twin has none: the check then takes any value at that
+  argument, and what the word gives back is any value. The kernel's
+  types, and what Go code builds of them, go as they are. Only the twin
+  is given the translated `Spec`. A module body's registry has the
+  word's own types, so a body is held to them as the program is
+  (`TestCheckKnowsAHostWordsTypesByName`); a body cannot name a type the
+  program defined, so no identity is read across there. A `Spec` that
+  holds a program's type inside a type built in Go (a typed list of it,
+  say) is not translated.
+- **A bound type the check cannot name is a known limit.** A type with no
+  name of its own, a type made of others (`Integer tor String`), and a
+  list or a map that holds a program's type are not types the check can
+  be handed. `make` and `is` take "some type", and the check knows it for
+  a type: "some type" is a strict carrier, the kernel's own stand-in for
+  a type it has not seen, and a gradual one would have the check read
+  the arm of `if (t is Type)` that is never taken. What asks which type
+  it is has no answer. A function's signature and `refine` fail the pass
+  with the kernel's "invalid type"; a slot for certain types only
+  (`Type of [B]`, a union) refuses the call
+  (`TestCheckTakesAnUnnamedBoundTypeForSomeType` holds this). The remedy
+  is a name: a program defines the type, and the check knows it. Closing
+  the limit needs the kernel to translate a value from one registry to
+  another; `host` cannot read every kind of type to its end.
+- **The rollback restores five things together: definitions, types (the
+  table, and the count identities are minted from), contexts, the modules
+  loaded, and the type kinds a module's import registered.** Restoring
+  the definitions alone leaves a type's name taken, and the corrected
+  source is then refused with a `type_error` about a name that conflicts
+  with an existing type (`TestARefusedSourceLeavesNoTypeBehind`).
+  Restoring the types and leaving a module loaded gives two types one
+  identity on the twin: the module's types keep identities the count
+  gives out again, and the next import of the module mints nothing. The
+  check then passes a value of a program's type where the module's type
+  is asked for, and the program fails part of the way into its run
+  (`TestARolledBackCheckLeavesNoModuleLoaded`). Anything that undoes a
+  source — the line transaction the `session` item adds — restores the
+  same five.
 - The twin knows a source whole. After a source that failed part of the
   way through its run, the check knows the definitions the run did not
   reach, and a later use of one passes the check and fails when it runs
   (`TestCheckAfterARunThatFailed`). That is documented on `Engine.Check`.
+  The `session` item's transaction closes it, by taking a failed source
+  back on the two registries. A type defined after such a source has one
+  identity on the twin and another on the program's registry, which
+  `seen` is there for (`TestCheckKnowsABoundValueByItsTypesName`).
 
 ## What a declared word sees under a check
 

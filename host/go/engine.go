@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 
 	// The static check's analysis is the check module's; linking it is what
@@ -35,9 +36,10 @@ type Limits struct {
 	// outermost included: how deep a function may call itself. Zero or
 	// less keeps the kernel's default (core.DefaultRunDepthLimit).
 	Depth int
-	// SourceBytes is the largest source Eval and Check read. A longer one
-	// is refused with `evaluation_limit` before it is parsed. Zero or less
-	// sets no limit.
+	// SourceBytes is the largest source the engine parses: one given to
+	// Eval or Check, and one a word hands the engine's parser — a module's
+	// file, say. A longer one is refused with `evaluation_limit` before it
+	// is parsed. Zero or less sets no limit.
 	SourceBytes int
 }
 
@@ -171,7 +173,11 @@ func (e *Engine) equip(r *Registry, as role) error {
 		}
 	}
 	for _, c := range e.commands {
-		r.RegisterNativeFunc(c.native())
+		spec := c.spec
+		if as == forCheck {
+			spec = spec.seenBy(e.reg, r)
+		}
+		r.RegisterNativeFunc(c.native(spec))
 	}
 	if n := e.opts.Limits.Steps; n > 0 {
 		r.SetRunStepLimit(n)
@@ -200,11 +206,24 @@ func (e *Engine) streams(r *Registry) {
 }
 
 // wire is the engine's own set: the module resolver, the registry a module
-// body runs on, and the slot BodyBuilder reads.
+// body runs on, the parser a word that reads source calls — a loader of
+// module files is one — and the slot BodyBuilder reads.
 func (e *Engine) wire(r *Registry) error {
 	r.Modules.Resolver = e.opts.Modules
 	r.Modules.NewBody = e.newBody
+	r.SetParseFunc(e.parse)
 	return r.Capabilities.Set(engineSlot, e)
+}
+
+// parse reads src as a program: the parser, under the engine's limit on a
+// source's size. It is the one way source is read on an engine's
+// registries, whoever hands it over, so the limit holds for a module's
+// file as it does for what Eval is given.
+func (e *Engine) parse(src string) ([]core.Value, error) {
+	if err := e.admit(src); err != nil {
+		return nil, err
+	}
+	return parser.Parse(src)
 }
 
 // newBody makes the registry a module body runs on: one built as the
@@ -276,10 +295,7 @@ func (e *Engine) Eval(ctx context.Context, src string) ([]core.Value, error) {
 			return nil, err
 		}
 	}
-	if err := e.admit(src); err != nil {
-		return nil, err
-	}
-	program, err := parser.Parse(src)
+	program, err := e.parse(src)
 	if err != nil {
 		return nil, runError(err, core.SrcPos{}, src)
 	}
@@ -303,7 +319,8 @@ func (e *Engine) Eval(ctx context.Context, src string) ([]core.Value, error) {
 // sources this engine has checked and then run: on an engine made with
 // Options.Check, everything evaluated so far. It knows such a source
 // whole, so after one that failed while it ran the check also knows the
-// definitions the run did not reach. Nothing src defines is kept.
+// definitions the run did not reach. Nothing src defines is kept, and no
+// module src imports stays loaded.
 //
 // The program proper is not run: no word's Go code is called. A module
 // body the program imports is loaded, as the check needs its exports, with
@@ -329,12 +346,30 @@ func (e *Engine) Diagnostics() []core.CheckDiagnostic {
 // A name is a word's: it starts with a lower-case letter, and is not a
 // word the engine already has. Binding a name again replaces its value,
 // and replaces whatever a program had defined under it. The zero
-// core.Value is not a value, and is refused.
+// core.Value is not a value, nor is one built with no type, and each is
+// refused.
+//
+// The static check knows a bound name as follows. Data — none, text,
+// numbers and the kernel's other scalars and types, and lists and maps of
+// them — it knows as it is. A type a program defined, which a host has
+// from an earlier Eval, it knows by the type's name, and data a program
+// gave such a type — a number, a text, a list, a map — as that data under
+// the type of that name. Of any other value it knows one thing, that it
+// is a value or that it is a type. It refuses no use of such a value as a
+// value, and the run decides: a function is one, and so is a list with a
+// value of a program's type in it. Such a type — one with no name of its
+// own — it takes where make and is take a type. Where a program asks
+// which type it is — in a function's signature, at a slot for certain
+// types only — the check has no answer: its pass fails, or it refuses the
+// call. A program that defines the type under a name makes it one the
+// check knows.
 func (e *Engine) Bind(name string, v core.Value) error {
 	if err := e.free("bind", name); err != nil {
 		return err
 	}
-	if v.Parent() == nil {
+	// None and the kernel's root types stand at the top of the lattice,
+	// with nothing above them; any other value has its type there.
+	if v == (core.Value{}) || v.Parent() == nil && !core.IsBareTypeNode(&v) {
 		return hostError(fmt.Sprintf("bind %s: the zero core.Value is no value", name), nil)
 	}
 	if i := slices.IndexFunc(e.binds, func(b binding) bool { return b.name == name }); i >= 0 {
@@ -344,9 +379,147 @@ func (e *Engine) Bind(name string, v core.Value) error {
 	}
 	set(e.reg, name, v)
 	if e.twin != nil {
-		set(e.twin, name, v)
+		set(e.twin, name, seen(e.reg, e.twin, v))
 	}
 	return nil
+}
+
+// seen is v as the static check is given it: what the check's registry
+// binds for a value the host bound on the program's.
+//
+// Nothing that carries a program's type crosses to the check's registry
+// as it is. A type a program defines has an identity, minted on the
+// registry the program ran on, and the check's registry mints its own as
+// it reads the same source. The two need not agree. The check reads a
+// function's body once, where the function is defined, and both arms of
+// a branch; a run mints a type each time it reaches one — never, once,
+// or on every turn of a loop — and stops where it fails. So an identity
+// from one registry, read on the other, is some other type's or none's,
+// and a correct program over such a value was refused: "got (Celsius);
+// nearest [Celsius]".
+//
+// What the two registries share is a type's name. So data with no type
+// of a program's in it is given as it is (plain); a type the program's
+// registry has a name for, as the type the check's registry has under
+// that name; and data a program gave such a type, as the same data under
+// the check's type of that name. Each is the value itself to the check,
+// which reads it as it reads one a program made: it is no model of one,
+// which the check takes at fewer slots than the run takes the value.
+//
+// Of anything else the check is told one thing, whether it is a type or
+// a value, because the kernel has no one model for both: a slot for a
+// type takes none that is gradual, and a slot for a value takes no type.
+// A type is some type, and a value is any value; what a program does
+// with either is for the run to decide. A list, a map and a function are
+// values, whatever types they hold: they are read and called.
+func seen(program, check *Registry, v core.Value) core.Value {
+	if plain(v) {
+		return v
+	}
+	if core.IsTypeLiteral(&v) {
+		if t := counterpart(program, check, core.TypeNodeOf(v)); t != nil {
+			return core.NewTypeLiteral(t)
+		}
+	}
+	if typeOnly(v) {
+		return core.NewCarrier(core.TType)
+	}
+	if t := counterpart(program, check, v.Parent()); t != nil && plain(core.MintRetagged(&v, kernelOf(v.Parent()))) {
+		return core.MintRetagged(&v, t)
+	}
+	return core.NewDynamicCarrier(core.TAny)
+}
+
+// typeOnly reports whether v is a type and nothing a program reads as
+// data: a type's name, or what the kernel takes for a type's body other
+// than a function and a typed list or map.
+func typeOnly(v core.Value) bool {
+	return core.IsTypeBody(&v) && !v.Parent().Equal(core.TFunction) &&
+		!core.IsTypedList(&v) && !core.IsTypedMap(&v)
+}
+
+// counterpart is the type the check's registry has under the name by
+// which the program's registry has t: nil when the name is not t's on
+// the program's registry, or is no type's on the check's.
+func counterpart(program, check *Registry, t *core.Type) *core.Type {
+	name := t.Name()
+	if own := program.LookupTypeName(name); own == nil || core.IDOf(own) != core.IDOf(t) {
+		return nil
+	}
+	return check.LookupTypeName(name)
+}
+
+// plain reports whether v is data with no type of a program's in it:
+// none, a scalar or a type of the kernel's, or a list or a map of such,
+// typed or not. It walks v with a list of its own, so a value nested
+// deeply costs no stack.
+func plain(v core.Value) bool {
+	rest := []core.Value{v}
+	for len(rest) > 0 {
+		v, rest = rest[len(rest)-1], rest[:len(rest)-1]
+		if core.IsNoneShape(v) {
+			continue
+		}
+		// What a value carries beside its content: the type it was
+		// ascribed, and the type of a typed list's or map's elements.
+		if v.AscribedType() != nil {
+			return false
+		}
+		if of, ok := v.ElemConstraint(); ok {
+			rest = append(rest, of)
+		}
+		t := v.Parent()
+		switch data := v.Data().(type) {
+		case nil:
+			// A type as a value, or a value known by its type alone.
+			if t = core.TypeNodeOf(v); !kernels(t) {
+				return false
+			}
+		case core.ListPayload:
+			if !t.Equal(core.TList) {
+				return false
+			}
+			rest = append(rest, data.Elems...)
+		case core.MapPayload:
+			if !t.Equal(core.TMap) || data.M == nil {
+				return false
+			}
+			for _, key := range data.M.Keys() {
+				item, _ := data.M.Get(key)
+				rest = append(rest, item)
+			}
+		case core.ChildTypeInfo:
+			if !t.Equal(core.TList) && !t.Equal(core.TMap) {
+				return false
+			}
+			rest = append(append(rest, data.Child), data.Elements...)
+			for _, entry := range data.Entries {
+				rest = append(rest, entry.Value)
+			}
+		default:
+			if !kernels(t) || !t.ConformsTo(core.TScalar) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// kernels reports whether t is a type of the kernel's own: the one the
+// kernel has under t's name. Those are every registry's; a type made of
+// others, as a union is, has no name there, and no other type is the
+// same type on two registries.
+func kernels(t *core.Type) bool {
+	return t != nil && t.Equal(core.Builtin.LookupBuiltinByName(t.Name()))
+}
+
+// kernelOf is the nearest type of the kernel's own that t is or descends
+// from, nil for a type that descends from none.
+func kernelOf(t *core.Type) *core.Type {
+	for t != nil && !kernels(t) {
+		t = t.Parent()
+	}
+	return t
 }
 
 // set makes v the one value bound to name on r.
@@ -398,10 +571,7 @@ func (e *Engine) refusal(ctx context.Context, src string) error {
 // run, that is; otherwise it is put back as it was.
 func (e *Engine) check(ctx context.Context, src string, keep bool) ([]core.CheckDiagnostic, error) {
 	e.diags = nil
-	if err := e.admit(src); err != nil {
-		return nil, err
-	}
-	program, err := parser.Parse(src)
+	program, err := e.parse(src)
 	if err != nil {
 		return nil, runError(err, core.SrcPos{}, src)
 	}
@@ -411,7 +581,7 @@ func (e *Engine) check(ctx context.Context, src string, keep bool) ([]core.Check
 			return nil, setupError(err)
 		}
 		for _, b := range e.binds {
-			set(twin, b.name, b.value)
+			set(twin, b.name, seen(e.reg, twin, b.value))
 		}
 		e.twin = twin
 	}
@@ -439,25 +609,55 @@ func (e *Engine) check(ctx context.Context, src string, keep bool) ([]core.Check
 	return slices.Clone(e.diags), runError(err, at, src)
 }
 
-// marked is what a pass over a registry can leave on it, as the kernel's
-// own sandboxes take it: the definitions, the types a program defined, and
-// the context stack. Putting the definitions back alone is not enough: a
-// type's name would stay taken, and the source that defined it would be
-// refused the next time it was read.
+// marked is what a pass over a registry can leave on it: the definitions,
+// the types a program defined and the count their identities are drawn
+// from, the context stack, the modules loaded, and the type kinds a
+// module's import registered.
+//
+// They go back together or the registry is no longer one a program could
+// have made. A type is told from another by an identity minted from the
+// count. Put the count back and leave a module loaded, and the types that
+// module minted keep identities the count will give out again: the import
+// that would have minted them afresh finds the module loaded and mints
+// nothing, so the next type a program defines and one of the module's are
+// one type to the check, which passes a value of the one where the other
+// is asked for. And with the definitions put back alone, a type's name
+// would stay taken, and the source that defined it would be refused the
+// next time it was read.
 type marked struct {
 	defs     core.EntriesSnapshot
 	types    *core.TypeTable
 	contexts []*core.StoreInstanceInfo
+	loaded   map[string]core.ModuleDesc
+	kinds    []*core.Ideal
 }
 
 // mark takes r's state for a later restore.
 func mark(r *Registry) marked {
-	return marked{defs: r.Defs.SnapshotEntries(), types: r.Types.Clone(), contexts: r.Contexts.Snapshot()}
+	names := r.Ideals.Names()
+	kinds := make([]*core.Ideal, len(names))
+	for i, name := range names {
+		kinds[i] = r.Ideals.Get(name)
+	}
+	return marked{
+		defs:     r.Defs.SnapshotEntries(),
+		types:    r.Types.Clone(),
+		contexts: r.Contexts.Snapshot(),
+		loaded:   maps.Clone(r.Modules.Loaded),
+		kinds:    kinds,
+	}
 }
 
-// restore puts r back as it was when m was taken.
+// restore puts r back as it was when m was taken. The kinds go back as a
+// registry of their own, in the order they were registered, since one
+// cannot be taken out of a registry.
 func (m marked) restore(r *Registry) {
 	r.Defs.RestoreEntriesSnapshot(m.defs)
 	r.Types = m.types
 	r.Contexts.Restore(m.contexts)
+	r.Modules.Loaded = m.loaded
+	r.Ideals = core.NewIdealRegistry()
+	for _, kind := range m.kinds {
+		r.Ideals.Register(kind)
+	}
 }

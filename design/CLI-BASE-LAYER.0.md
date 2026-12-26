@@ -3573,27 +3573,95 @@ code is the kernel's (§3.2, rule 3); `basic` and `pure` are in its
 **One recipe builds every registry.** The registry programs run on, the
 one the check runs on, and the one of each module body are built by one
 function, in one order: the streams (the program's registry only), the
-module resolver and the builder of a body's registry, the grants (not for
-a body), the sets, the words the host declared, the limits, and then the
-registry's finishing steps and its `Err`. So a module body has the words
-and the limits its importer has, and nothing a grant would give it
-afresh: it has what its importer's loader hands down.
+module resolver, the builder of a body's registry and the parser, the
+grants (not for a body), the sets, the words the host declared, the
+limits, and then the registry's finishing steps and its `Err`. So a
+module body has the words and the limits its importer has, and nothing a
+grant would give it afresh: it has what its importer's loader hands down.
+The parser is the engine's own, the kernel's under `SourceBytes`, and it
+is how source is read on any of the three: a word that reads source
+calls the registry's parser, and praxis's loader of module files is one.
+So a module's file is read under the limit a program is. The first
+version set no parser, and a host that installed that loader, as tier 4
+does, had every import of a file refused (`import: parser not configured
+for file import`); the review of the pull request found it.
 
 **The check runs on a twin.** A check pass leaves what it defined, and
 the modules it loaded, on the registry it ran on. So the engine checks on
 a registry of its own, built as the program's is, at the first check — as
-the `boru` command checks on a second `lang.New`. The twin is kept in
-step with the program's registry: a source that passes leaves its
-definitions on the twin, as its run leaves them on the program's, and one
-that is refused, or whose check fails, is rolled back. A rollback
-restores the definitions, the type table and the contexts. With the
+the `boru` command checks on a second `lang.New`. A source that passes
+leaves its definitions on the twin, as its run leaves them on the
+program's, and one that is refused, or whose check fails, is rolled back.
+A rollback restores five things together: the definitions, the type table
+with the count its identities are minted from, the contexts, the modules
+loaded, and the type kinds a module's import registered. With the
 definitions alone restored, a type the source declared stays registered,
 and the next check of the same source fails (`type_error`: the name
-"conflicts with an existing type name"). A line's transaction needs the
-same three (§5). One gap is left to `session`: a source whose run fails
-part-way has left all its definitions on the twin and only those it
-reached on the program's registry, so a later source that uses one it
-did not reach passes the check and fails as it runs.
+"conflicts with an existing type name"). The last two go with the type
+table. The kernel tells one type from another by an identity minted from
+the count, and a module left loaded keeps, for its types, identities the
+restored count gives out again. The next type a program defines is then
+one type with one of the module's, to the check: it passes a value of the
+one where the other is asked for, and the program fails part of the way
+into its run. The first version restored the type table and left the
+module loaded; the review of the pull request found it. A line's
+transaction needs the same five (§5).
+
+**What crosses to the twin goes by name.** The first version handed the
+twin a bound value as it was, on the kernel's word that a check and a run
+of one source mint the same identities. They do not, and cannot. A check
+reads a function's body once, where the function is defined, and both
+arms of a branch. A run mints a type each time it reaches one — never,
+once, or on every turn of a loop — and stops where it fails. After a
+program that makes a type inside a function, the next type defined has
+one identity on the twin and another on the program's registry, and a
+correct program over a bound value of it was refused (`no_signature`:
+"got (Later); nearest [Later]"). Keeping the two registries in step was
+tried four ways — setting the counts level, copying the program's
+definitions to the twin, checking on a fork, one type table for both —
+and each is unsound or runs a program's effects during a check. So
+nothing reads an identity of one registry on the other. A name is what
+the two share, and the two things that cross go by it. A value given to
+`Bind` goes as follows.
+
+- Data with no type of a program's in it — none, the kernel's scalars and
+  types, and lists and maps of them — goes as it is.
+- A type the program's registry has a name for goes as the twin's type of
+  that name.
+- Data a program gave such a type goes as the same data under the twin's
+  type.
+- Any other value goes as any value, and the check refuses no use of it
+  as one: a function, a list that holds a value of a program's type, an
+  instance of a class, a value of another engine.
+- Any other type goes as some type, which `make` and `is` take.
+
+The types in a `Command`'s `Spec` go the same way: a type a registry
+minted as the twin's type of that name, and as `Any` where the twin has
+none.
+
+The third case is a real value on purpose. A stand-in known by its type
+alone was tried first, and the kernel takes one at fewer slots than a
+run takes the value: "a `Uid`" is refused at a slot typed `Integer gt 10`,
+and at one typed by a predicate, where the run takes a `Uid` of fifty.
+Each rule was measured against what the same program does unchecked,
+over some two hundred pairs of a bound value and a use, until the check
+refused none that runs; and each line of the rule is held by a test that
+fails without it (48 changes of one line, none unnoticed). One limit
+stays. A bound type with no name of its own — an anonymous refinement, a
+union, a generic's instance, another engine's type — cannot stand where a
+program asks which type it is: a function's signature over one fails the
+check's pass ("invalid type"), and a slot for certain types only refuses
+it. The limit is deterministic, and its remedy is a name, which a program
+gives the type; closing it needs the kernel to carry a type from one
+registry to another. `Bind` also refused a program's `None`, which has no
+type above it; it takes it now, and refuses only what is no value at
+all.
+
+One gap is left to `session`: a source whose run fails part-way has left
+all its definitions on the twin and only those it reached on the
+program's registry. So a later source that uses one it did not reach
+passes the check and fails as it runs. The transaction closes it, by
+taking a failed source back on the two registries.
 
 **What a declared word sees under a check.** In the program proper a
 check calls no handler: what a word gives is its declared returns. In a
@@ -3621,7 +3689,10 @@ for it. `New` returns a failing set's own error unchanged. `Command` and
 or type, and a position outside the signature. Two of the kernel's
 errors still reach a host with no position, `evaluation_limit` and
 `cancelled`, which the step loop raises, and their hints name the `boru`
-command's flags; both are the kernel's to put right.
+command's flags; both are the kernel's to put right. So is the place of a
+check's finding that lies in a module's file: the kernel's diagnostic has
+a row and a column and names no file, so its report draws the program's
+text at them, as the `boru` command's does.
 
 **Nothing ambient.** The package reads nothing from the environment,
 writes to no stream the host did not pass, and keeps no state outside an
@@ -3641,14 +3712,15 @@ holds the module: its `go.mod` requires boru's modules and the kernel's
 requirements and nothing else, and on each platform every package it
 links is its own, the kernel's or a kernel requirement's. Each fails on
 its mutation: an example that names `core.NewRegistry`, and a `host`
-that imports `basic`. Tier 5 is `lang.New`, and moves to the engine with
-`boru-on-host`.
+that imports `basic`. Tier 4's tests import a module from a file, and one
+whose body writes, which its policy refuses. Tier 5 is `lang.New`, and
+moves to the engine with `boru-on-host`.
 
-**What it costs.** Stripped, for linux/amd64, tier 0 is 6,410,400 bytes
+**What it costs.** Stripped, for linux/amd64, tier 0 is 6,426,784 bytes
 (6,074,528 before: the engine links the check, which an example on the
-kernel and the parser alone did not), tier 1 7,012,512 (6,701,216),
-tier 2 9,547,936 (9,486,496), tier 3 14,274,720 (14,221,472) and tier 4
-17,440,928 (17,359,008); tier 5 is unchanged. A run of `greet "world"`,
+kernel and the parser alone did not), tier 1 7,028,896 (6,701,216),
+tier 2 9,560,224 (9,486,496), tier 3 14,291,104 (14,221,472) and tier 4
+17,457,312 (17,359,008); tier 5 is unchanged. A run of `greet "world"`,
 the median of 500 interleaved runs, is 3.17 ms at tier 0 (3.06 before),
 3.59 at tier 1 (3.29), 4.63 at tier 2 (3.95), 5.76 at tier 3 (5.11) and
 9.73 at tier 4 (8.39). The examples now check each program before they

@@ -405,6 +405,90 @@ func TestAModuleBodyThatCannotBeBuiltFailsTheImport(t *testing.T) {
 	}
 }
 
+// sources is a loader of the modules a file holds, as a host installs one:
+// its files are a map, by path. It reads a module's source with the parser
+// of the registry that imports, which is how praxis's loader of files
+// reads one.
+type sources map[string]string
+
+// loads is the set that installs the loader.
+func (s sources) loads(r *host.Registry) error {
+	r.Modules.Loader = s
+	return nil
+}
+
+func (sources) IsPath(ref string) bool { return strings.HasPrefix(ref, "./") }
+
+func (sources) IsData(*host.Registry, string) bool { return false }
+
+func (sources) Resolve(_ *host.Registry, name string) (string, error) { return "./" + name, nil }
+
+func (s sources) Load(r *host.Registry, path string) (core.ModuleDesc, error) {
+	text, ok := s[path]
+	if !ok {
+		return core.ModuleDesc{}, fmt.Errorf("import: no file %s", path)
+	}
+	if r.ParseFunc == nil {
+		return core.ModuleDesc{}, errors.New("import: parser not configured for file import")
+	}
+	body, err := r.ParseFunc(text)
+	if err != nil {
+		return core.ModuleDesc{}, fmt.Errorf("import: parse %s: %w", path, err)
+	}
+	return pure.RunModuleBody(r, body)
+}
+
+func (sources) Read(*host.Registry, string) ([]core.Value, error) {
+	return nil, errors.New("import: no data files")
+}
+
+// A loader of module files finds the engine's parser on the registry that
+// imports: the program's, the one the static check runs on, and a module
+// body's, for the file a module's file imports. (An engine set no parser,
+// and a host that installed praxis's loader had every import of a file
+// refused: "parser not configured for file import".)
+func TestALoaderReadsAModulesFileWithTheEnginesParser(t *testing.T) {
+	files := sources{
+		"./lib.boru":   `export "lib" {twice: (fn [[n:Integer] [Integer] [n mul 2]])}`,
+		"./outer.boru": `import "./lib.boru"  export "outer" {four: (lib.twice 2)}`,
+	}
+	for _, check := range []bool{false, true} {
+		e := engine(t, host.Options{Install: []host.Set{files.loads}, Check: check})
+		if got := eval(t, e, `import "./lib.boru"  lib.twice 21`); got != "42" {
+			t.Errorf("check %v: a module in a file: %s", check, got)
+		}
+		if got := eval(t, e, `import "./outer.boru"  outer.four`); got != "4" {
+			t.Errorf("check %v: a file that imports a file: %s", check, got)
+		}
+		if be := fails(t, e, `import "./nosuch.boru"`); be.Code != "runtime_error" || be.Detail != "import: no file ./nosuch.boru" {
+			t.Errorf("check %v: a file that is not there: %v", check, be)
+		}
+	}
+}
+
+// The limit on a source's size is the parser's on every registry of the
+// engine, so it holds for a module's file as it does for what Eval is
+// given. The refusal keeps its code under the loader's words.
+func TestSourceLimitHoldsForAModulesFile(t *testing.T) {
+	files := sources{
+		"./small.boru": `export "small" {n: 1}`,
+		"./big.boru":   `export "big" {n: 1}` + strings.Repeat(" ", 30),
+	}
+	for _, check := range []bool{false, true} {
+		e := engine(t, host.Options{Install: []host.Set{files.loads}, Limits: host.Limits{SourceBytes: 32}, Check: check})
+		if got := eval(t, e, `import "./small.boru"  small.n`); got != "1" {
+			t.Errorf("check %v: a file within the limit: %s", check, got)
+		}
+		be := fails(t, e, `import "./big.boru"`)
+		if be.Code != "evaluation_limit" || be.Detail != "import: parse ./big.boru: the source is 49 bytes, past the host's limit of 32" {
+			t.Errorf("check %v: a file past the limit: [%s] %s", check, be.Code, be.Detail)
+		}
+		if be.Row != 1 || be.Col != 1 {
+			t.Errorf("check %v: the refusal is at %d:%d, want the import at 1:1", check, be.Row, be.Col)
+		}
+	}
+}
+
 func TestBodyBuilder(t *testing.T) {
 	var built *host.Registry
 	var build func() (*host.Registry, error)

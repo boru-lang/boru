@@ -3,11 +3,14 @@ package host_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
 	host "github.com/boru-lang/boru/host/go"
+	pure "github.com/boru-lang/boru/pure/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
 // checked is an engine that checks what it evaluates, with two words of
@@ -175,6 +178,338 @@ func TestCheckKnowsABoundValueOfAProgramsType(t *testing.T) {
 	}
 }
 
+// Data the host binds is known to the check as it is: none, the kernel's
+// scalars and types, and lists and maps of them, typed or not, however
+// deep. So the check refuses a program by what the data holds, before any
+// of it runs.
+func TestCheckKnowsBoundDataAsItIs(t *testing.T) {
+	e, _ := checked(t)
+	inner := core.NewOrderedMap()
+	inner.Set("id", core.NewInteger(7))
+	inner.Set("tags", core.NewList([]core.Value{core.NewString("a"), core.NewNone()}))
+	cfg := core.NewOrderedMap()
+	cfg.Set("name", core.NewString("x"))
+	cfg.Set("age", core.NewInteger(3))
+	cfg.Set("ratio", core.NewFloat(1.5))
+	cfg.Set("on", core.NewBoolean(true))
+	cfg.Set("items", core.NewList([]core.Value{core.NewMap(inner)}))
+	// Bound before the first check and after it: the check's registry is
+	// built at the first, with what was bound by then.
+	must(t, e.Bind("cfg", core.NewMap(cfg)))
+	eval(t, e, `def text fn [[s:String] [String] [s]]  def whole fn [[n:Integer] [Integer] [n]]`)
+	whole := core.NewTypeLiteral(core.TInteger)
+	must(t, e.Bind("kind", whole))
+	must(t, e.Bind("ints", core.NewTypedListWithElements(whole, []core.Value{core.NewInteger(1), core.NewInteger(2)})))
+	must(t, e.Bind("ages", core.NewTypedMapWithEntries(whole, []core.ChildEntry{{Key: "ann", Value: core.NewInteger(30)}})))
+	must(t, e.Bind("nothing", core.NewNone()))
+	// A list the kernel made from a typed one keeps the type of its elements.
+	kept := core.NewList([]core.Value{core.NewInteger(4)})
+	kept.SetElemConstraint(whole)
+	must(t, e.Bind("kept", kept))
+	const right = `text cfg.name  whole cfg.age  whole cfg.items.0.id  text cfg.items.0.tags.0  whole (make kind 5)  whole ints.1  whole ages.ann  nothing  whole kept.0`
+	if got := eval(t, e, right); got != "'x' 3 7 'a' 5 2 30 none 4" {
+		t.Errorf("the data read back = %s", got)
+	}
+	for _, src := range []string{
+		`text cfg.age`, `whole cfg.name`, `whole cfg.ratio`, `text cfg`, `text cfg.items`,
+		`text (make kind 5)`, `text ints`, `text ages`, `whole nothing`, `text kept`,
+	} {
+		if be := fails(t, e, src); be.Code != "no_signature" || !errors.Is(be, host.ErrRefused) {
+			t.Errorf("%s: %v", src, be)
+		}
+	}
+}
+
+// outOfStep is a source after which the two registries of an engine give
+// the next type a program defines different identities: the check reads
+// the function's body and mints its type, and the run, which never calls
+// the function, mints none. A test of what the check is given for a bound
+// value starts with it, so that a value handed over as it is shows: the
+// check takes its type for another's.
+const outOfStep = `def clamp fn [[n:Integer] [Any] [make (refine Integer) n]]`
+
+// elsewhere is what src gives on another engine, where Uid is a type that
+// engine defined. An engine's types are its own: that Uid is no type of
+// the engine a test binds the value on, whatever is named Uid there. The
+// types defined before it keep its identity clear of the few a test's own
+// engine mints, which the kernel would otherwise take it for.
+func elsewhere(t *testing.T, src string) core.Value {
+	t.Helper()
+	other := engine(t, host.Options{})
+	const before = `def P1 refine Integer  def P2 refine Integer  def P3 refine Integer  def P4 refine Integer
+		def P5 refine Integer  def P6 refine Integer  def P7 refine Integer  def P8 refine Integer  def Uid refine Integer  `
+	out, err := other.Eval(context.Background(), before+src)
+	if err != nil || len(out) != 1 {
+		t.Fatalf("the other engine's %s: %s / %v", src, render(out), err)
+	}
+	return out[0]
+}
+
+// What the check cannot be given as it is, it is told one thing of:
+// whether it is a value or a type.
+//
+// A value is any value, and the check refuses no use of one as a value,
+// right or wrong: the run decides. Such are a function, whose types may be
+// a program's; a list or a map with a value of a program's type in it, or
+// typed by one, or of a kind that is not the kernel's plain one; a value
+// of a program's class, or of a type with no name; one the host built
+// with no type the kernel knows, or ascribed a type; and a value from
+// another engine, whose type's name is another type's here.
+func TestCheckKnowsNothingOfOtherBoundValues(t *testing.T) {
+	foreign := elsewhere(t, `make Uid 7`)
+
+	e, _ := checked(t)
+	eval(t, e, outOfStep)
+	out, err := e.Eval(context.Background(), `def Uid refine String  def Tag refine Integer  def Point class {x:Integer}
+		(fn [[n:Integer] [Integer] [n mul 2]])
+		[(make Tag 1)]
+		{t: (make Tag 1)}
+		[:Tag (make Tag 1)]
+		[:Integer (make Tag 1)]
+		[:Tag]
+		{:Tag a: (make Tag 1)}
+		{:Integer a: (make Tag 1)}
+		(make (refine Integer) 5)
+		(flex {a: 1})
+		(make Point {x: 1})
+		Tag`)
+	if err != nil || len(out) != 12 {
+		t.Fatalf("the source that makes the values: %s / %v", render(out), err)
+	}
+	names := []string{"dbl", "tags", "tagged", "typed", "counted", "bare", "keyed", "priced", "nameless", "loose", "point"}
+	for i, name := range names {
+		must(t, e.Bind(name, out[i]))
+	}
+	must(t, e.Bind("foreign", foreign))
+	must(t, e.Bind("odd", core.NewList([]core.Value{core.NewValueRaw(nil, core.NewInteger(1).Data())})))
+	must(t, e.Bind("empty", core.NewMap(nil)))
+	ascribed := core.NewInteger(3)
+	ascribed.SetAscribed(core.NodeOf(&out[11]))
+	must(t, e.Bind("ascribed", ascribed))
+	constrained := core.NewList([]core.Value{core.NewInteger(4)})
+	constrained.SetElemConstraint(out[11])
+	must(t, e.Bind("constrained", constrained))
+	eval(t, e, `def text fn [[s:String] [String] [s]]  def whole fn [[n:Integer] [Integer] [n]]
+		def uid fn [[u:Uid] [Integer] [1]]  def tag fn [[v:Tag] [Integer] [2]]  def pt fn [[p:Point] [Integer] [3]]`)
+
+	// Right uses run.
+	const right = `whole (dbl 4)  tag tags.0  tag tagged.t  tag typed.0  tag counted.0  bare each [fn [[v:Tag] [Integer] [1]]]
+		tag keyed.a  tag priced.a  (nameless add 1)  loose.a  pt point  point.x  whole constrained.0  (ascribed add 1)`
+	if got := eval(t, e, right); got != "8 2 2 2 2 [] 2 2 6 1 3 1 4 4" {
+		t.Errorf("the right uses = %s", got)
+	}
+	// Wrong ones are the run's to refuse, not the check's.
+	for _, src := range []string{
+		`dbl "a"`, `text (dbl 4)`, `text tags`, `uid tags.0`, `text tagged`, `text typed`, `uid counted.0`, `text bare`,
+		`text keyed`, `uid priced.a`, `text nameless`, `text loose`, `text point`, `text point.x`,
+		`uid foreign`, `tag foreign`, `text odd`, `text empty`, `text constrained`, `text ascribed`,
+	} {
+		diags, err := e.Check(context.Background(), src)
+		if err != nil || strings.Contains(codes(diags), "error:") {
+			t.Errorf("Check(%s) = %s / %v, want nothing found", src, codes(diags), err)
+		}
+		if be := fails(t, e, src); be.Code != "signature_error" || errors.Is(be, host.ErrRefused) {
+			t.Errorf("%s: %v", src, be)
+		}
+	}
+}
+
+// A host word's Spec is known to the check as a bound value is: a type a
+// program defined, by the type's name. The words are declared after the
+// program that defines the type has run, on an engine whose two
+// registries give that type different identities.
+func TestCheckKnowsAHostWordsTypesByName(t *testing.T) {
+	e, _ := checked(t)
+	eval(t, e, outOfStep)
+	out, err := e.Eval(context.Background(), `def Uid refine Integer  def Other refine Integer  Uid  (make Uid 3)  (refine Integer)`)
+	if err != nil || len(out) != 3 {
+		t.Fatalf("the source that defines the types: %s / %v", render(out), err)
+	}
+	uid, three, small := core.TypeNodeOf(out[0]), out[1], core.TypeNodeOf(out[2])
+	must(t, e.Bind("small", out[2]))
+	must(t, e.Command("save", host.Args(uid).Returns(core.TInteger), func(c *host.Call) error {
+		c.Return(core.NewInteger(1))
+		return nil
+	}))
+	must(t, e.Command("fresh", host.Args().Returns(uid), func(c *host.Call) error {
+		c.Return(three)
+		return nil
+	}))
+	must(t, e.Command("keep", host.Args(small).Returns(small), func(c *host.Call) error {
+		c.Return(c.Arg(0))
+		return nil
+	}))
+	eval(t, e, `def fu fn [[u:Uid] [Integer] [2]]  def fo fn [[u:Other] [Integer] [3]]  def text fn [[s:String] [String] [s]]`)
+
+	if got := eval(t, e, `save (make Uid 7)  fu (fresh)  ((keep (make small 5)) add 1)`); got != "1 2 6" {
+		t.Errorf("the right calls = %s", got)
+	}
+	// What the check knows by name, it refuses by name.
+	for _, src := range []string{`save (make Other 7)`, `save 7`, `fo (fresh)`} {
+		if be := fails(t, e, src); be.Code != "no_signature" || !errors.Is(be, host.ErrRefused) {
+			t.Errorf("%s: %v", src, be)
+		}
+	}
+	// A type with no name is any value to the check, taken and given.
+	for _, src := range []string{`keep 7`, `text (keep (make small 5))`} {
+		if be := fails(t, e, src); be.Code != "signature_error" || errors.Is(be, host.ErrRefused) {
+			t.Errorf("%s: %v", src, be)
+		}
+	}
+	// It is the check that is given any value. A module's body is held
+	// to the word's own types, as the program is.
+	be := fails(t, e, `import module [keep 7  export "M" {}]`)
+	if be.Code != "signature_error" || !strings.Contains(be.Detail, "import module: cannot call `keep`") {
+		t.Errorf("a module body that calls keep 7: %v", be)
+	}
+}
+
+// The check's registry is built at the first check, with what the host
+// had bound and declared by then, and each is given to it as one made
+// later is. An engine that does not check what it evaluates has by then
+// run programs the check never read, so their types are none the check
+// can name: a value of one is any value, and a word that takes one takes
+// any value, though the source being checked defines types that take the
+// same identities.
+func TestCheckIsGivenWhatWasMadeBeforeIt(t *testing.T) {
+	e := engine(t, host.Options{})
+	out, err := e.Eval(context.Background(), `def Uid refine Integer  make Uid 7`)
+	if err != nil || len(out) != 1 {
+		t.Fatalf("make Uid 7: %s / %v", render(out), err)
+	}
+	must(t, e.Bind("id", out[0]))
+	must(t, e.Command("save", host.Args(out[0].Parent()), func(*host.Call) error { return nil }))
+	for _, src := range []string{
+		`def First refine String  def Second refine Integer  def second fn [[v:Second] [Integer] [1]]  second id`,
+		`def First refine String  def Second refine Integer  save (make Second 1)`,
+	} {
+		if diags, err := e.Check(context.Background(), src); err != nil || strings.Contains(codes(diags), "error:") {
+			t.Errorf("Check(%s) = %s / %v, want nothing found", src, codes(diags), err)
+		}
+	}
+}
+
+// A type the check cannot name is some type: one with no name, one made
+// of others, and one of another engine. The check knows it for a type, so
+// it takes it where make and is take one, and refuses no use of what is
+// made of it.
+//
+// Where the check must know which type it is — in a function's signature —
+// its pass fails, and the program is not run. A host that binds a type
+// gives it a name in a program, and the check knows it by that.
+func TestCheckTakesAnUnnamedBoundTypeForSomeType(t *testing.T) {
+	foreign := elsewhere(t, `Uid`)
+
+	e, _ := checked(t)
+	eval(t, e, outOfStep)
+	out, err := e.Eval(context.Background(), `def Uid refine String  def Box gen [T] refine Record [value:T]
+		(refine Integer)
+		(Box of [Integer])
+		(class {x:Integer})
+		(Type of [Integer])
+		(Integer tor String)`)
+	if err != nil || len(out) != 5 {
+		t.Fatalf("the source that makes the types: %s / %v", render(out), err)
+	}
+	for i, name := range []string{"small", "boxed", "point", "bounded", "either"} {
+		must(t, e.Bind(name, out[i]))
+	}
+	must(t, e.Bind("theirs", foreign))
+	eval(t, e, `def text fn [[s:String] [String] [s]]`)
+
+	const right = `((make small 5) add 1)  (make boxed {value: 1}).value  (make point {x: 2}).x  make theirs 3  5 is small  "a" is either  Integer is bounded`
+	if got := eval(t, e, right); got != "6 1 2 3 false true true" {
+		t.Errorf("the types used = %s", got)
+	}
+	// That it is a type is known, not supposed: the arm for what is no
+	// type is never taken, and what stands in it refuses nothing.
+	if got := eval(t, e, `if (small is Type) [make small 5] [small add 1]`); got != "5" {
+		t.Errorf("the arm taken for a type = %s", got)
+	}
+	for _, src := range []string{`text (make small 5)`, `text (make theirs 3)`} {
+		if be := fails(t, e, src); be.Code != "signature_error" || errors.Is(be, host.ErrRefused) {
+			t.Errorf("%s: %v", src, be)
+		}
+	}
+	// A type is no value, and the check refuses it at a value's slot.
+	eval(t, e, `def whole fn [[n:Integer] [Integer] [n]]  def onto fn [[f:Function] [Integer] [1]]`)
+	for _, src := range []string{`whole small`, `onto small`, `onto theirs`} {
+		if be := fails(t, e, src); be.Code != "no_signature" || !errors.Is(be, host.ErrRefused) {
+			t.Errorf("%s: %v", src, be)
+		}
+	}
+	for _, name := range []string{"small", "boxed", "point", "bounded", "either", "theirs"} {
+		be := fails(t, e, `def f fn [[v:`+name+`] [Integer] [1]]`)
+		if be.Code != "runtime_error" || !strings.Contains(be.Detail, "invalid type") || errors.Is(be, host.ErrRefused) {
+			t.Errorf("a signature over %s: %v", name, be)
+		}
+	}
+}
+
+// A check that is rolled back leaves no module loaded and no type kind
+// registered. The types go back with the rest, and a module left loaded
+// keeps its types' identities while the count gives them out again: the
+// module's next import mints nothing, so the next type a program defines
+// and one of the module's are one type to the check. The proof is a
+// program that hands a value of its own type where the module's tensor is
+// asked for. The check refuses it; with the module left loaded, the check
+// let it through, and it failed part of the way into its run.
+func TestARolledBackCheckLeavesNoModuleLoaded(t *testing.T) {
+	const imports = `import "boru:matrix-util"`
+	const mistaken = `def Celsius refine Integer  ` + imports +
+		`  def norm fn [[t:MatrixUtil.Tensor] [Integer] [1]]  norm (make Celsius 21)`
+	rolledBack := map[string]func(*testing.T, *host.Engine){
+		"a check alone": func(t *testing.T, e *host.Engine) {
+			if diags, err := e.Check(context.Background(), imports); err != nil || len(diags) != 0 {
+				t.Fatalf("Check: %s / %v", codes(diags), err)
+			}
+		},
+		"a source the check refuses": func(t *testing.T, e *host.Engine) {
+			if be := fails(t, e, imports+`  nosuch`); !errors.Is(be, host.ErrRefused) {
+				t.Fatalf("the source with an error in it: %v", be)
+			}
+		},
+	}
+	for name, rollBack := range rolledBack {
+		t.Run(name, func(t *testing.T) {
+			// A set is given every registry the engine builds: the
+			// program's first, then the one the check runs on.
+			var built []*host.Registry
+			watch := func(r *host.Registry) error {
+				built = append(built, r)
+				return nil
+			}
+			e := engine(t, host.Options{
+				Install: []host.Set{watch},
+				Modules: pure.NativeResolver(puremods.All()...),
+				Check:   true,
+			})
+			if _, err := e.Check(context.Background(), `1`); err != nil || len(built) != 2 {
+				t.Fatalf("the first check: %v, with %d registries built", err, len(built))
+			}
+			twin := built[1]
+			kinds := twin.Ideals.Names()
+
+			rollBack(t, e)
+			if twin.Modules.IsLoaded("matrix-util") {
+				t.Error("the module the pass loaded is still loaded")
+			}
+			if got := twin.Ideals.Names(); !slices.Equal(got, kinds) {
+				t.Errorf("the type kinds are %v, want %v as before the pass", got, kinds)
+			}
+			if be := fails(t, e, mistaken); be.Code != "no_signature" || !errors.Is(be, host.ErrRefused) {
+				t.Errorf("a value of the program's type where a tensor is asked for: %v", be)
+			}
+
+			// A source that runs leaves the module with the check.
+			eval(t, e, imports)
+			if !twin.Modules.IsLoaded("matrix-util") || slices.Equal(twin.Ideals.Names(), kinds) {
+				t.Errorf("a source that ran left the check no module (kinds %v)", twin.Ideals.Names())
+			}
+		})
+	}
+}
+
 // After a source that failed while it ran, the check knows the whole
 // source: the definitions the run made, and those it did not reach.
 func TestCheckAfterARunThatFailed(t *testing.T) {
@@ -188,6 +523,104 @@ func TestCheckAfterARunThatFailed(t *testing.T) {
 	// The check passes the name; the run finds it was never defined.
 	if be := fails(t, e, `unreached`); be.Code != "undefined_word" || errors.Is(be, host.ErrRefused) {
 		t.Errorf("unreached: %v", be)
+	}
+}
+
+// A type a program defined is known to the check by its name, and data
+// of such a type as that data under the type of that name, whatever
+// identity each registry gave the type. The two differ after ordinary
+// programs: the check reads a function's body where the function is
+// defined and a run when it is called, the check reads both arms of a
+// branch, and a run that fails stops where the check went on. Handed the
+// value as it is, the check took its type for another's, or for none, and
+// refused a correct program: "got (Later); nearest [Later]".
+func TestCheckKnowsABoundValueByItsTypesName(t *testing.T) {
+	const anonymous = `fn [[n:Integer] [Any] [make (refine Integer) n]]`
+	for _, tc := range []struct {
+		name, before, failsWith string
+	}{
+		{name: "nothing before"},
+		{name: "a function that makes a type, not called", before: `def clamp ` + anonymous},
+		{name: "a function that makes a type, called twice", before: `def clamp ` + anonymous + `  clamp 1  clamp 2`},
+		{name: "a loop that makes a type", before: `[1 2 3] each [` + anonymous + `]`},
+		{name: "a branch on what the run finds",
+			before: `def choose fn [[n:Integer] [Any] [if (n gt 0) [make (refine Integer) n] [make (refine String) "a"]]]  choose 1`},
+		{name: "a generic made in a function, not called",
+			before: `def Box gen [T] refine Record [value:T]  def wrap fn [[n:Integer] [Any] [make (Box of [Integer]) {value: n}]]`},
+		{name: "a run that failed before a type it defines",
+			before: `def Made refine Integer  fail  def Unreached refine Integer`, failsWith: "host_error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := checked(t)
+			switch {
+			case tc.failsWith != "":
+				if be := fails(t, e, tc.before); be.Code != tc.failsWith {
+					t.Fatalf("%v", be)
+				}
+			case tc.before != "":
+				eval(t, e, tc.before)
+			}
+			out, err := e.Eval(context.Background(), `def Later refine Integer  def Other refine Integer  make Later 1  Later`)
+			if err != nil || len(out) != 2 {
+				t.Fatalf("the source that defines the types: %s / %v", render(out), err)
+			}
+			must(t, e.Bind("later", out[0]))
+			must(t, e.Bind("kind", out[1]))
+			if got := eval(t, e, `def f fn [[v:Later] [Integer] [1]]  f later`); got != "1" {
+				t.Errorf("f later = %s", got)
+			}
+			// The type itself, bound, is the type the check has by that name.
+			if got := eval(t, e, `f (make kind 2)`); got != "1" {
+				t.Errorf("f (make kind 2) = %s", got)
+			}
+			// And the check still knows what the value is not.
+			eval(t, e, `def g fn [[v:Other] [Integer] [1]]`)
+			for _, src := range []string{`g later`, `g (make kind 2)`} {
+				if be := fails(t, e, src); be.Code != "no_signature" || !errors.Is(be, host.ErrRefused) {
+					t.Errorf("%s: %v", src, be)
+				}
+			}
+		})
+	}
+}
+
+// Data of a type a program named is, to the check, the data itself under
+// its own type of that name — a number, a text, a list, a map. So the
+// check decides of it what only the value decides: whether fifty is past
+// ten. A stand-in for the value, known by its type alone, is refused at a
+// slot the value itself fits.
+func TestCheckReadsBoundDataOfANamedType(t *testing.T) {
+	e, _ := checked(t)
+	eval(t, e, outOfStep)
+	out, err := e.Eval(context.Background(), `def Uid refine Integer  def Wide refine Uid  def Name refine String
+		def Tags refine List  def Conf refine Map  def Big (Integer gt 10)  def Even fnpred n:Integer [eq 0 (mod 2 n)]
+		def xs:Tags [1 2]  def cf:Conf {a: 1}  def held:Tags [(make Uid 1)]
+		(make Uid 50)  (make Uid 5)  (make Name "ann")  xs  cf  held`)
+	if err != nil || len(out) != 6 {
+		t.Fatalf("the source that makes the values: %s / %v", render(out), err)
+	}
+	for i, name := range []string{"fifty", "five", "ann", "tags", "conf", "holder"} {
+		must(t, e.Bind(name, out[i]))
+	}
+	eval(t, e, `def big fn [[n:Big] [Integer] [n]]  def even fn [[n:Even] [Integer] [n]]  def wide fn [[x:Wide] [Integer] [1]]
+		def uid fn [[u:Uid] [Integer] [2]]  def text fn [[s:String] [String] [s]]  def whole fn [[n:Integer] [Integer] [n]]
+		def ft fn [[v:Tags] [Integer] [3]]  def fc fn [[v:Conf] [Integer] [4]]`)
+
+	const right = `big fifty  even fifty  uid five  whole fifty  text ann  ft tags  fc conf  whole tags.1  whole conf.a  ft holder  uid holder.0`
+	if got := eval(t, e, right); got != "50 50 2 50 'ann' 3 4 2 1 3 2" {
+		t.Errorf("the right uses = %s", got)
+	}
+	for _, src := range []string{
+		`big five`, `even five`, `wide fifty`, `text fifty`, `whole ann`, `uid ann`,
+		`fc tags`, `ft conf`, `text tags`, `text tags.1`, `text conf.a`,
+	} {
+		if be := fails(t, e, src); be.Code != "no_signature" || !errors.Is(be, host.ErrRefused) {
+			t.Errorf("%s: %v", src, be)
+		}
+	}
+	// A list of a named type that holds more than data is any value.
+	if be := fails(t, e, `text holder.0`); be.Code != "signature_error" || errors.Is(be, host.ErrRefused) {
+		t.Errorf("text holder.0: %v", be)
 	}
 }
 

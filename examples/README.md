@@ -92,7 +92,7 @@ check, and nothing else of boru.
 
 The binaries, built with `CGO_ENABLED=0 go build -trimpath -ldflags='-s -w'`
 by Go 1.27.5 for linux/amd64, come to about 6.4 MB (tier 0), 7.0 MB (1),
-9.5 MB (2), 14.3 MB (3), 17.4 MB (4) and 29.0 MB (5).
+9.6 MB (2), 14.3 MB (3), 17.5 MB (4) and 29.0 MB (5).
 
 ## Tier 0: commands
 
@@ -491,6 +491,24 @@ error: [boru/permission_denied]: write: permission denied: fileops.write (policy
                         ^^ write: permission denied: fileops.write (policy "tier4": global.disk.write (rule #3), args=map[bytes:2 path:x.txt])
 $ tier4 'print "a\tb"'
 a	b
+```
+
+A module in a file is read as the policy lets a program read a file, and
+its body runs under the policy of the program that imports it. The engine
+gives every registry it builds its parser, which the loader reads the file
+with, so a file past `Limits.SourceBytes` is refused as a program is:
+
+```
+$ tier4 'import "./testdata/shout.boru"  shout.loud (greet "world")'
+'hello, world!'
+$ tier4 'import "./testdata/scribble.boru"'
+error: [boru/permission_denied]: import: ./testdata/scribble.boru: write: permission denied: fileops.write (policy "tier4": global.disk.write (rule #3), args=map[bytes:2 path:testdata/new.txt])
+  --> ./testdata/scribble.boru:4:27
+  2 | # of the program that imports it, which refuses the write.
+  3 | import "boru:io"
+  4 | export "scribble" {done: (IO.write (make Pathon "testdata/new.txt") "hi")}
+                                ^^ import: ./testdata/scribble.boru: write: permission denied: fileops.write (policy "tier4": global.disk.write (rule #3), args=map[bytes:2 path:testdata/new.txt])
+  5 | 
 ```
 
 A program the check refuses has printed nothing, because none of it ran:

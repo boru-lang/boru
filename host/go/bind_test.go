@@ -1,6 +1,7 @@
 package host_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -59,6 +60,7 @@ func TestBindRefused(t *testing.T) {
 		{"a word of the host's", "taken", core.NewInteger(1), "reserved_word", "bind taken: 'taken' is a built-in word"},
 		{"a literal", "true", core.NewInteger(1), "reserved_word", "bind true: 'true' is a built-in word"},
 		{"no value", "empty", core.Value{}, "host_error", "bind empty: the zero core.Value is no value"},
+		{"a value built with no type", "empty", core.NewValueRaw(nil, core.NonePayload{}), "host_error", "bind empty: the zero core.Value is no value"},
 	} {
 		err := e.Bind(tc.name, tc.value)
 		if err == nil {
@@ -71,5 +73,22 @@ func TestBindRefused(t *testing.T) {
 	}
 	if be := fails(t, e, `empty`); be.Code != "undefined_word" {
 		t.Errorf("empty after its bind was refused: %v", be)
+	}
+}
+
+// None is a value, and binds: the one a program gives back, which is the
+// None type itself, and the one the kernel makes.
+func TestBindNone(t *testing.T) {
+	for _, check := range []bool{false, true} {
+		e := engine(t, host.Options{Check: check})
+		out, err := e.Eval(context.Background(), `{a: 1}.b`)
+		if err != nil || len(out) != 1 {
+			t.Fatalf("a field that is not there: %s / %v", render(out), err)
+		}
+		must(t, e.Bind("missing", out[0]))
+		must(t, e.Bind("nothing", core.NewNone()))
+		if got := eval(t, e, `[missing nothing]  missing is None`); got != "[None none] true" {
+			t.Errorf("checking %v: the two nones = %s", check, got)
+		}
 	}
 }

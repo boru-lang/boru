@@ -92,6 +92,11 @@ type command struct {
 // fails the call with a `host_error` too, and the process goes on.
 //
 // The static check does not call a handler: it types a call by the Spec.
+// A type of the Spec that a program defined, which a host has from an
+// earlier Eval, the check knows by the type's name, as it knows a bound
+// value's; where it has no type of that name, it takes any value there,
+// and the run decides.
+//
 // The one place a check runs a program's own code is a module body it has
 // to load, where values are real and writes go nowhere. There, a word that
 // gives nothing back is not called — what it does is an effect — and a
@@ -116,34 +121,61 @@ func (e *Engine) Command(name string, spec Spec, fn func(*Call) error) error {
 	}
 	c := &command{name: name, spec: spec, fn: fn}
 	e.commands = append(e.commands, c)
-	e.reg.RegisterNativeFunc(c.native())
+	e.reg.RegisterNativeFunc(c.native(spec))
 	if e.twin != nil {
-		e.twin.RegisterNativeFunc(c.native())
+		e.twin.RegisterNativeFunc(c.native(spec.seenBy(e.reg, e.twin)))
 	}
 	return setupError(e.reg.Err())
 }
 
-// native is the word as the kernel registers it: one signature for the
-// call with every argument, and one more for the call without the optional
-// argument, where there is one.
-func (c *command) native() core.NativeFunc {
-	sigs := []core.Signature{c.signature(-1)}
-	if c.spec.skips {
-		sigs = append(sigs, c.signature(c.spec.optional))
+// seenBy is the Spec as the static check is given it. A type is told from
+// another by an identity its registry minted, and the check's registry
+// mints its own (seen), so a type a program defined goes to the check as
+// the type it has under that name. Where it has none — a type with no
+// name, a type of a program the check never read — the check is given
+// Any: it takes any value there, and what the word gives back is any
+// value. The kernel's types are every registry's, and stay.
+func (s Spec) seenBy(program, check *Registry) Spec {
+	s.args, s.returns = known(program, check, s.args), known(program, check, s.returns)
+	return s
+}
+
+// known is types with each a registry minted replaced as seenBy says.
+func known(program, check *Registry, types []*core.Type) []*core.Type {
+	out := slices.Clone(types)
+	for i, t := range out {
+		if t.Origin() != core.OriginUserDef {
+			continue
+		}
+		if out[i] = counterpart(program, check, t); out[i] == nil {
+			out[i] = core.TAny
+		}
+	}
+	return out
+}
+
+// native is the word as the kernel registers it with the types of spec —
+// the word's own Spec, or that Spec as the check is given it: one
+// signature for the call with every argument, and one more for the call
+// without the optional argument, where there is one.
+func (c *command) native(spec Spec) core.NativeFunc {
+	sigs := []core.Signature{c.signature(spec, -1)}
+	if spec.skips {
+		sigs = append(sigs, c.signature(spec, spec.optional))
 	}
 	return core.NativeFunc{Name: c.name, Signatures: sigs}
 }
 
 // signature is the form of the call that leaves out the argument at skip;
 // none when skip is negative. Every argument is written after the word.
-func (c *command) signature(skip int) core.Signature {
-	args := make([]*core.Type, 0, len(c.spec.args))
+func (c *command) signature(spec Spec, skip int) core.Signature {
+	args := make([]*core.Type, 0, len(spec.args))
 	var quote map[int]bool
-	for i, t := range c.spec.args {
+	for i, t := range spec.args {
 		if i == skip {
 			continue
 		}
-		if slices.Contains(c.spec.quoted, i) {
+		if slices.Contains(spec.quoted, i) {
 			if quote == nil {
 				quote = map[int]bool{}
 			}
@@ -155,7 +187,7 @@ func (c *command) signature(skip int) core.Signature {
 		Args: args,
 		// Never nil: a signature without declared returns draws a
 		// `missing_returns` warning from the static check.
-		Returns:    append([]*core.Type{}, c.spec.returns...),
+		Returns:    append([]*core.Type{}, spec.returns...),
 		QuoteArgs:  quote,
 		BarrierPos: core.BarrierAllForward,
 		Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *Registry) ([]core.Value, error) {

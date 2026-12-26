@@ -101,19 +101,32 @@ builds one tool at each level.
   nesting and its source's size; the context passed to `Eval` bounds it
   in time. Memory has no bound of its own: a host that must bound it runs
   programs in a process of its own.
+- **Modules in files.** Every registry an engine builds carries the
+  engine's parser, so a loader of module files the host installs — praxis
+  has one, which reads a file as the host's policy allows — finds it
+  there, and `import "./lib.boru"` runs. The parser is under
+  `Limits.SourceBytes`: a module's file past the limit is refused as a
+  source given to `Eval` is.
 - **Nothing ambient.** An engine reads nothing from the environment and
   writes nothing to the process's streams: a program's input, output,
   modules and capabilities are the ones in the `Options`.
 - **Arguments are data.** `Engine.Bind` hands a program a value under a
   name; `host.Quote` writes a Go string as a boru string literal for the
-  source a host has to assemble all the same.
+  source a host has to assemble all the same. The static check knows
+  bound data as it is, and a type a program defined, or data of such a
+  type, by the type's name; a host word's `Spec` may name such a type
+  too. Any other bound value — a function, a list with a value of a
+  program's type in it — it leaves to the run. A bound type with no name
+  of its own it takes where `make` and `is` take a type, and nowhere
+  else: a program that defines the type under a name makes it one the
+  check knows.
 - **One engine per goroutine.** An engine is not safe for concurrent use.
   Two engines share nothing a program can write, which
   `TestOneEnginePerGoroutine` checks under the race detector.
 - **What it costs.** The package links the static check: a stripped
-  binary built on the kernel and the parser alone grows by about 360 KB,
-  and one that links the pure words, which link the check already, by
-  about 80 KB. With `Options.Check`, the check has a registry of its own,
+  binary built on the kernel and the parser alone grows by about 350 KB,
+  and one that links the pure words, which link the check already, by 70
+  to 100 KB. With `Options.Check`, the check has a registry of its own,
   built as the program's is, so a checked run costs a second registry and
   a pass over the program: up to 0.6 ms for the tier examples. A
   set that is slow to install is installed twice; do its slow work once,

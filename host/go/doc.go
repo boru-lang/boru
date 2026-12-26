@@ -86,8 +86,10 @@
 // the check refuses is not run at all: Eval returns the check's first
 // error, marked [ErrRefused]. [Engine.Check] runs the check alone, and
 // [Engine.Diagnostics] returns what the last check found, warnings
-// included. The check types a host word by its Spec, a bound name by its
-// value, and knows the definitions of the sources evaluated before.
+// included. The check types a host word by its Spec, and knows the
+// definitions of the sources evaluated before. A bound name it knows by
+// its value where that is data, and a type a program defined by the type's
+// name; [Engine.Bind] says what it knows of any other value.
 //
 // The check does not run the program: no word's Go code is called for it.
 // The one exception is a module the program imports, whose body the check
@@ -99,13 +101,14 @@
 // # Limits and cancellation
 //
 // [Limits] bound one evaluation: its steps, counted across every nested run
-// and every module body; how deep its runs may nest; how long its source
-// may be. Past a limit the run ends with evaluation_limit. The context
-// passed to Eval bounds the run in time: once it is done the run takes no
-// more steps and ends with cancelled. A handler that waits on something
-// other than a step — the network, a timer — watches [Call.Context]. Memory
-// has no bound of its own; a host that must bound it runs programs in a
-// process of its own, under the system's limit.
+// and every module body; how deep its runs may nest; how long a source may be,
+// the program's and that of a module's file, which a loader reads with the
+// parser the engine gives every registry it builds. Past a limit the run ends
+// with evaluation_limit. The context passed to Eval bounds the run in time:
+// once it is done the run takes no more steps and ends with cancelled. A
+// handler that waits on something other than a step — the network, a timer —
+// watches [Call.Context]. Memory has no bound of its own; a host that must
+// bound it runs programs in a process of its own, under the system's limit.
 //
 // # Nothing ambient
 //
