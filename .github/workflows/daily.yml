@@ -154,7 +154,7 @@ jobs:
   fuzz:
     runs-on: ubuntu-latest
     # The property fuzzers and the survival lane each run under a 20-minute
-    # go test timeout (scripts/fuzz-daily.sh); today they take about 6 and
+    # go test timeout (scripts/fuzz-daily.sh); today they take about 4 and
     # 8 minutes.
     timeout-minutes: 45
     steps:

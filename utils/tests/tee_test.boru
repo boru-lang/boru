@@ -30,6 +30,14 @@ def out1 "/tmp/boru-utils-tee-test-1.txt"
 def out2 "/tmp/boru-utils-tee-test-2.txt"
 def nodir "/tmp/boru-utils-tee-test-no-such-dir/f.txt"
 
+# The cases open their files as tee does, with IO.open, and an open makes no
+# directory (which the `nodir` cases rely on). So the suite makes sure of /tmp
+# itself. Every Unix has one; on Windows the path is \tmp on the current
+# drive, and nothing has made that on a fresh machine. The other suites'
+# fixtures are written with IO.write, which makes the directory it needs, so
+# this suite passed there only when one of them had run first.
+IO.folder (make Pathon "/tmp") drop
+
 # ----------------------------------------------------------------------------
 # 1. Pure fns.
 # ----------------------------------------------------------------------------
