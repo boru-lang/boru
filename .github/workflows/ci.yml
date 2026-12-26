@@ -246,10 +246,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      # Fetched to a file, with retries, and run from there, as the setup
+      # action fetches the lint installer: the same host serves both.
       - name: Install elan
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain none
+          installer="$RUNNER_TEMP/elan-init.sh"
+          curl -sSfL --retry 6 --retry-delay 5 --retry-all-errors -o "$installer" \
+            https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+          sh "$installer" -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: scripts/ci-steps.sh spec
 
