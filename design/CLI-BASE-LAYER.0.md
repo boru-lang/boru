@@ -4576,6 +4576,49 @@ excerpts escape control bytes.
 - The global type table is documented as init-time only, and
   `RegisterType` is guarded.
 
+### 6.6 A policy holds wherever the program's code runs
+
+NUR572 (done), found while `boru-on-host` was designed: the language
+builds more registries than the program's own, and code of the
+program's runs on four kinds of them — a module body's, the home of a
+native module written in boru (`boru:cli`, `boru:sift`,
+`boru:vault-tui`, `boru:test`, `boru:repl`), the one `Debug.disasm`
+compiles its body on, and the one `boru:test` replays a failing
+generator on. A host's promise that a program is refused something is
+kept only if every one of them holds the program's policy and reaches
+what the program reaches.
+
+- One builder makes them all: `loader.Host.Body(parent)`, the kernel's
+  `Modules.NewBody`, which `lang` now gives the three modules as well
+  (`moduleBody`). The scaffold of a module written in boru and
+  boru:debug take the importing registry (`bodymod.Host.NewRegistry`,
+  `debug.Host.NewRegistry`), and boru:test's replay is built for it.
+- The registry holds what its importer holds and no more. The host's
+  registry is built before it has a policy, so it comes with a table
+  store, formats and a reader over the input of its own; the builder
+  removes each one the importer has not, so a capability a policy
+  leaves out is left out there too. A table store the importer has
+  stays the body's own.
+- A module written in boru loads as the language's own code. The
+  modules its body imports are its implementation, and the import gate
+  admits them while the body loads (`praxis.LibraryLoad`, the bracket
+  `bodymod.Host.Loading` runs round the load); the policy is on the
+  home throughout, so the word gate, the gate on a module's exports
+  and every capability's own gate hold during the load and after it. A
+  program allowed to import `boru:repl` need not be allowed
+  `boru:net`; what `Repl.serve` does is the program's doing, and is
+  refused as `Net.listen` is.
+- A home's module asks for the slots a host hands down to a module
+  body — the environment, the script's arguments, a terminal, a vault —
+  and a home that does not ask has none of them (`Inherit`). The one
+  reader over the input is not asked for: a home reads its importer's
+  input, so it reads through its importer's reader.
+
+A host on `host` has the same builder. It gives praxis's loader the
+engine's registry for a module body (`host.BodyBuilder`, as tier 4 of
+the examples does), and the loader's `Body` makes that registry its
+importer's.
+
 ---
 
 ## 7. The kernel: performance

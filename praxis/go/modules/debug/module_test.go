@@ -134,7 +134,7 @@ func TestModuleOffersOnlyWhatTheHostLends(t *testing.T) {
 	}{
 		{"nothing lent", Host{}, map[string]bool{"modules": false, "disasm": false}},
 		{"module names", Host{ModuleNames: names}, map[string]bool{"modules": true, "disasm": false}},
-		{"a registry", Host{NewRegistry: bare}, map[string]bool{"modules": false, "disasm": true}},
+		{"a registry", Host{NewRegistry: forAnyParent(bare)}, map[string]bool{"modules": false, "disasm": true}},
 		{"both", host(), map[string]bool{"modules": true, "disasm": true}},
 	} {
 		m := Module(c.h)

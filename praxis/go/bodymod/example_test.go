@@ -11,6 +11,15 @@ import (
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
+// newHome is the home a host builds for a module that parent's program
+// imports. This host's programs hold no policy and reach nothing outside
+// the run, so a home is the language and no more; a host whose programs
+// hold either gives a home the importer's (praxis/go/loader's Host.Body
+// does).
+func newHome(parent *core.Registry) (*core.Registry, error) {
+	return newRegistry()
+}
+
 // newRegistry is the language a host lends: here the base words, pure's
 // (export and import among them) and the parser. A program runs on one,
 // and so does each module body it imports.
@@ -42,7 +51,7 @@ func Example() {
 			export "Calc" {plus: plus/v}
 		`,
 	}
-	host := bodymod.Host{NewRegistry: newRegistry}
+	host := bodymod.Host{NewRegistry: newHome}
 
 	program, err := newRegistry()
 	if err != nil {

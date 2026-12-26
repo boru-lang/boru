@@ -171,8 +171,12 @@ Language-agnostic content stays at the top of each component:
     (`praxis/go/modules/test`), a body on the same scaffold whose
     property shrinker replays a generator on a registry the host builds,
     with `boru:rand`'s words seeded; `modules/body_host.go` lends them
-    the language (`bodyHost`: the default registry, `native.Register`,
-    `native.ModuleInheritedCaps`) and offers them, `boru test --coverage`
+    the language (`bodyHost`: a home built for its importer by
+    `moduleBody` — the loader's `Host.Body` over the default registry,
+    so a home holds the importing program's policy and capabilities as
+    a module body's registry does, NUR572 — with `native.Register`, the
+    slots a module asks for (`homeSlots`) and `praxis.LibraryLoad`,
+    which admits the imports a body makes) and offers them, `boru test --coverage`
     (`cmd/go/internal/test`) arms boru:test's collector itself
     (`ArmCoverageCollector`, `CoverageFor`), and `boru:repl`
     (`praxis/go/modules/repl`) is a body on the same scaffold and host,
@@ -182,8 +186,9 @@ Language-agnostic content stays at the top of each component:
     policy, offering lang's modules through `Resolve`, which holds a
     sandbox's imports to that policy). `boru:debug` is
     `praxis/go/modules/debug`; `modules/debug_host.go` lends it the
-    language's module names, which `Debug.modules` lists, and the default
-    registry `Debug.disasm` compiles on. So are the `help`
+    language's module names, which `Debug.modules` lists, and the
+    registry `Debug.disasm` compiles on (`moduleBody`, built for the
+    registry running the word). So are the `help`
     and `describe` words, with the examples computed on the describing
     engine for a word defined after startup and the members a value of a
     type answers (`praxis/go/describe`); `native/register.go` installs

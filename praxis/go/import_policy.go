@@ -26,6 +26,13 @@ import (
 // module alone, with capability_not_installed. A refusal carries its
 // policy code (PolicyRefusal), as the file-module gate's does, so a
 // program's error handler can dispatch on it.
+//
+// The gate is for a program's imports. A registry that is loading a
+// module the host itself wrote (LibraryLoad) imports every module next
+// offers: what such a body imports is its implementation, which the
+// program was admitted to when it was let import the module. The words
+// of the modules it imports stay held to the registry's policy — the
+// per-export gate, and each capability's own.
 func PolicyResolver(next func(name string, parent *core.Registry) (core.ModuleDesc, error)) func(name string, parent *core.Registry) (core.ModuleDesc, error) {
 	return func(name string, parent *core.Registry) (core.ModuleDesc, error) {
 		if err := importRefusal(name, parent); err != nil {
@@ -40,7 +47,7 @@ func PolicyResolver(next func(name string, parent *core.Registry) (core.ModuleDe
 // parent's policy (or its having none) allows it.
 func importRefusal(name string, parent *core.Registry) error {
 	pol := HostPolicy(parent)
-	if pol == nil {
+	if pol == nil || libraryLoading(parent) {
 		return nil
 	}
 	moduleID := "boru:" + name
@@ -59,4 +66,27 @@ func importRefusal(name string, parent *core.Registry) error {
 		})
 	}
 	return nil
+}
+
+// capLibraryLoad is the slot that marks a registry as loading a module
+// the host itself wrote (LibraryLoad).
+const capLibraryLoad = "engine.libraryload"
+
+// LibraryLoad marks home, the registry a module written in boru loads on
+// (praxis/go/bodymod), as loading the host's own code, until the function
+// it answers is called: PolicyResolver admits what the body imports
+// meanwhile. A host gives it to bodymod as Host.Loading. The mark is the
+// registry's alone — neither a module body nor a home built for it during
+// the load carries it — and nothing but the import gate reads it: the
+// body's words, and the words of what it imports, are held to home's
+// policy while it loads as they are afterwards.
+func LibraryLoad(home *core.Registry) (done func()) {
+	_ = home.Capabilities.Set(capLibraryLoad, true)
+	return func() { _, _ = home.Capabilities.Delete(capLibraryLoad) }
+}
+
+// libraryLoading reports whether r is marked by LibraryLoad.
+func libraryLoading(r *core.Registry) bool {
+	marked, _, _ := core.Cap[bool](r, capLibraryLoad)
+	return marked
 }

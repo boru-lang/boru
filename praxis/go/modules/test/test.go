@@ -123,9 +123,9 @@ const capTestRun = "Test.run.active"
 // the importing registry — registered before it, so its exports name
 // them. Its home is the descriptor's Src, so an import adopts the record
 // and table types the exports carry (TestSet, TestCase, …). The shrinker
-// replays a failing generator on a registry of h's language
-// (seededRegistry). The body imports nothing; the language must offer
-// boru:rand's words to a generator that calls them.
+// replays a failing generator on a registry of h's language, built for
+// the importing registry (seededRegistry). The body imports nothing; the
+// language must offer boru:rand's words to a generator that calls them.
 //
 // Each call answers a module of its own, which parses the body at its
 // first import: a host calls Module once and offers what it answers.
@@ -134,7 +134,7 @@ func Module(h bodymod.Host) pure.NativeModule {
 		Name: "test",
 		Body: testBoruPreamble,
 		Natives: func(parent *core.Registry) []core.NativeFunc {
-			return append(testNatives(parent, seededRegistry(h)), coverNatives(parent)...)
+			return append(testNatives(parent, seededRegistry(h, parent)), coverNatives(parent)...)
 		},
 	}
 	return pure.NativeModule{
@@ -147,15 +147,18 @@ func Module(h bodymod.Host) pure.NativeModule {
 
 // seededRegistry answers the builder of the registry the shrinker replays
 // a failing generator's stack form on: a registry of the whole language,
-// built as h builds a program's, whose word table also holds boru:rand's
-// words, bound to a generator of their own seeded with seed, under the
-// names its methods dispatch to (rand-int, rand-bool, …; randmod.Natives).
-// The form calls the rand words by those names, which a registry without
-// them could not dispatch, and the language's other words (arithmetic,
-// comparison, the stack words), which a gen body may mix with them.
-func seededRegistry(h bodymod.Host) func(seed int64) (*core.Registry, error) {
+// built by h for parent, the importing registry — so it holds parent's
+// policy and reaches what parent reaches, the form being the program's
+// code (bodymod's Host.NewRegistry) — whose word table also holds
+// boru:rand's words, bound to a generator of their own seeded with seed,
+// under the names its methods dispatch to (rand-int, rand-bool, …;
+// randmod.Natives). The form calls the rand words by those names, which a
+// registry without them could not dispatch, and the language's other
+// words (arithmetic, comparison, the stack words), which a gen body may
+// mix with them.
+func seededRegistry(h bodymod.Host, parent *core.Registry) func(seed int64) (*core.Registry, error) {
 	return func(seed int64) (*core.Registry, error) {
-		r, err := h.NewRegistry()
+		r, err := h.NewRegistry(parent)
 		if err != nil {
 			return nil, err
 		}

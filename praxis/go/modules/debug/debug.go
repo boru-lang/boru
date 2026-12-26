@@ -15,7 +15,8 @@
 // Debug.words lists its words. Two words need what only the host knows,
 // and a [Host] lends it: Debug.modules lists the native modules the host
 // offers to `import` (Host.ModuleNames), and Debug.disasm compiles its body
-// on a fresh registry of the language (Host.NewRegistry). Each is offered
+// on a fresh registry of the language, built for the program that calls it
+// and held to its policy (Host.NewRegistry). Each is offered
 // only where the host lends what it needs, as boru:scry's modules word is
 // (pure/go/modules.ScryWith).
 //
@@ -58,14 +59,19 @@ type Host struct {
 	// modules the host offers to `import`; Debug.modules lists them, sorted,
 	// as boru:scry's modules word does. Nil offers no Debug.modules.
 	ModuleNames func() []string
-	// NewRegistry builds a registry of the language, as the host builds one
-	// for a program, for Debug.disasm to compile its body on: the body runs
-	// there, so what it defines stays there. The module nests it under the
-	// registry running the word (core's Registry.NestUnder), marks it ready,
-	// refusing it if that leaves it with an error (core's Registry.Err), and
-	// gives it its root context; a registry the host has already readied is
-	// left as it is. An error is the word's. Nil offers no Debug.disasm.
-	NewRegistry func() (*core.Registry, error)
+	// NewRegistry builds a registry of the language for Debug.disasm to
+	// compile its body on: the body runs there, so what it defines stays
+	// there. It is built for parent, the registry running the word, as the
+	// host builds the one a module body of parent's runs on — holding
+	// parent's policy and the capabilities parent has, and none of its own
+	// (praxis/go's loader.Host.Body builds one so): the body is the
+	// program's code, and a registry built without them runs it outside
+	// the program's policy. The module nests it under parent (core's
+	// Registry.NestUnder), marks it ready, refusing it if that leaves it
+	// with an error (core's Registry.Err), and gives it its root context; a
+	// registry the host has already readied is left as it is. An error is
+	// the word's. Nil offers no Debug.disasm.
+	NewRegistry func(parent *core.Registry) (*core.Registry, error)
 }
 
 // Module returns boru:debug, with what h lends.
@@ -518,14 +524,14 @@ func disasmNative(h Host) core.NativeFunc {
 	}
 }
 
-// disasmRegistry has h build the registry Debug.disasm compiles on and
-// nests it under r, the registry running the word: the compile runs inside
+// disasmRegistry has h build, for r, the registry Debug.disasm compiles on
+// and nests it under r, the registry running the word: the compile runs inside
 // the word, so what it nests is counted with its caller's. It then marks
 // the registry ready, refusing it where that leaves it with an error, and
 // gives it its root context — both of which do nothing to a registry the
 // host has already readied.
 func disasmRegistry(h Host, r *core.Registry) (*core.Registry, error) {
-	sub, err := h.NewRegistry()
+	sub, err := h.NewRegistry(r)
 	if err != nil {
 		return nil, err
 	}

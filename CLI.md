@@ -1513,7 +1513,20 @@ The restrictive built-ins (`sandbox` and the profiles that extend it,
 kind: ["file"] } }` — a module body runs under the importer's profile, so
 the import widens nothing its body could do, and reading the file is still
 the `fileops` scope's call. Refuse them with the mirror rule, or one module
-with `modules.scopes."./lib.boru": { install: false }`.
+with `modules.scopes."./lib.boru": { install: false }`. A capability the
+profile leaves out is left out of a module body too: under
+`--no-install sqlite` a query in a module body is refused as one at top
+level is.
+
+Five native modules are written in boru — `boru:cli`, `boru:sift`,
+`boru:vault-tui`, `boru:test` and `boru:repl` — and are the language's own
+code. The modules such a module's body imports are its implementation, and
+a profile that admits the module admits them with it: `boru:repl` is built
+on `boru:net` and `boru:vm`, and a program allowed to import `boru:repl`
+need not be allowed those two. What the module's words do is the program's
+doing, and runs under the program's profile: `Repl.serve` under a profile
+with no network is refused as `Net.listen` is, and a rule on an export of
+`boru:net` applies to the calls `boru:repl` makes.
 
 Under any profile, an aontu include — `@"path"` in a `parse aontu`
 source or a `boru:model` source — is refused (`permission_denied`, or

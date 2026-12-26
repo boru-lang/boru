@@ -42,9 +42,11 @@ func language() (*core.Registry, error) {
 }
 
 // lent is what testHost records of the language it lends: the homes it
-// built and the registries its Install was given.
+// built, the importing registry each was built for, and the registries
+// its Install was given.
 type lent struct {
 	homes     []*core.Registry
+	builtFor  []*core.Registry
 	installed []*core.Registry
 }
 
@@ -53,10 +55,11 @@ type lent struct {
 func testHost(inherited ...string) (Host, *lent) {
 	l := &lent{}
 	return Host{
-		NewRegistry: func() (*core.Registry, error) {
+		NewRegistry: func(parent *core.Registry) (*core.Registry, error) {
 			r, err := language()
 			if err == nil {
 				l.homes = append(l.homes, r)
+				l.builtFor = append(l.builtFor, parent)
 			}
 			return r, err
 		},
@@ -69,7 +72,7 @@ func testHost(inherited ...string) (Host, *lent) {
 var errNoHome = errors.New("no home today")
 
 func failingHost() Host {
-	return Host{NewRegistry: func() (*core.Registry, error) { return nil, errNoHome }}
+	return Host{NewRegistry: func(*core.Registry) (*core.Registry, error) { return nil, errNoHome }}
 }
 
 // native is m as a native module of the language built on h, for a

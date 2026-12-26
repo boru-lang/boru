@@ -14,7 +14,7 @@ import (
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// The registry a module body runs on (Host.newBody, the kernel's
+// The registry a module body runs on (Host.Body, the kernel's
 // Modules.NewBody, which pure's module words ask for). Each error arm is
 // paired with the adjacent positive path where one is expressible.
 
@@ -110,7 +110,7 @@ func TestNewBodyChildMissingFormatsAndExtensions(t *testing.T) {
 func TestNewBodyOverlaysTheImportersFormats(t *testing.T) {
 	parent := parentRegistry(t)
 	iomod.HostExtensions(parent)["conf"] = "jsonic"
-	body, err := testHost().newBody(parent)
+	body, err := testHost().Body(parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestNewBodyOverlaysTheImportersFormats(t *testing.T) {
 	}
 }
 
-// newBody gives a body its importer's streams and the hooks that observe
+// Body gives a body its importer's streams and the hooks that observe
 // its run (pure's module words give it neither: ADR-017). When the importer
 // models its effects — a check pass, or a body a check pass runs — the
 // body's output goes nowhere and its input stays the importer's.
@@ -140,7 +140,7 @@ func TestNewBodyStreamsAndHooks(t *testing.T) {
 	// A run: the importer's streams, and its coverage run.
 	parent := importer()
 	t.Cleanup(parent.ArmCoverageHook(func(string, int) {}))
-	body, err := h.newBody(parent)
+	body, err := h.Body(parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestNewBodyStreamsAndHooks(t *testing.T) {
 	modelled := importer()
 	modelled.Check.ModelEffects = true
 	for name, parent := range map[string]*core.Registry{"a check pass": checked, "a modelled importer": modelled} {
-		body, err := h.newBody(parent)
+		body, err := h.Body(parent)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,8 @@ func TestNewBodyStreamsAndHooks(t *testing.T) {
 // A body takes its importer's file access and memory overlay, the very
 // values, and the slots the host names; a slot the host does not name stays
 // the body's own. The names are read for each body, so a slot named after
-// Install is inherited by the next body.
+// Install is inherited by the next body. (A named slot the importer has
+// not: TestNewBodyKeepsNoNamedSlotOfItsOwn.)
 func TestNewBodyInheritsTheSlotsTheHostNames(t *testing.T) {
 	parent := parentRegistry(t)
 	mem := capabilities.NewMem()
@@ -193,7 +194,7 @@ func TestNewBodyInheritsTheSlotsTheHostNames(t *testing.T) {
 		NewRegistry: testHost().NewRegistry,
 		Inherited:   func() []string { return names },
 	}
-	body, err := h.newBody(parent)
+	body, err := h.Body(parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +214,7 @@ func TestNewBodyInheritsTheSlotsTheHostNames(t *testing.T) {
 	}
 
 	names = append(names, "test.unnamed")
-	body, err = h.newBody(parent)
+	body, err = h.Body(parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +223,7 @@ func TestNewBodyInheritsTheSlotsTheHostNames(t *testing.T) {
 	}
 
 	// A host that names none.
-	body, err = Host{NewRegistry: h.NewRegistry}.newBody(parent)
+	body, err = Host{NewRegistry: h.NewRegistry}.Body(parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +241,7 @@ func TestNewBodyRunsUnderTheImportersPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := testHost().newBody(parent)
+	body, err := testHost().Body(parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,11 +257,104 @@ func TestNewBodyRunsUnderTheImportersPolicy(t *testing.T) {
 
 	// No policy stays no policy.
 	free := parentRegistry(t)
-	body, err = testHost().newBody(free)
+	body, err = testHost().Body(free)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if praxis.HostPolicy(body) != nil {
 		t.Error("a body gained a policy its importer never had")
+	}
+}
+
+// A slot the host names is the body's only as its importer's: where the
+// importer has no such slot, the one the host's registry came with — a
+// backend of its own, which the importing program cannot reach — is
+// removed, and a slot the host does not name is left alone.
+func TestNewBodyKeepsNoNamedSlotOfItsOwn(t *testing.T) {
+	type backend struct{ name string }
+	own := &backend{"the host registry's own"}
+	h := Host{
+		NewRegistry: func() (*core.Registry, error) {
+			sub, err := newRegistry(praxis.NotInstalledFileOps{}, nil)
+			for _, slot := range []string{"test.named", "test.unnamed"} {
+				if err == nil {
+					err = sub.Capabilities.Set(slot, own)
+				}
+			}
+			return sub, err
+		},
+		Inherited: func() []string { return []string{"test.named"} },
+	}
+	body, err := h.Body(parentRegistry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok, _ := body.Capabilities.Get("test.named"); ok {
+		t.Errorf("the body kept a named slot its importer has not: %v", v)
+	}
+	if v, _, _ := body.Capabilities.Get("test.unnamed"); v != own {
+		t.Errorf("a slot the host does not name: %v, want the body's own", v)
+	}
+}
+
+// What a policy uninstalls for a program is uninstalled for its module
+// bodies. A policy that leaves the formats out empties the importer's
+// format and extension slots, and one that leaves the table store out
+// empties that slot; the body's registry was built before it had a policy,
+// with defaults and a store of its own, and loses them. An importer that
+// has them leaves the body its own store and gives it its formats.
+func TestNewBodyHasNothingItsImportersPolicyLeavesOut(t *testing.T) {
+	type store struct{ name string }
+	own := &store{"the body registry's own"}
+	h := Host{NewRegistry: func() (*core.Registry, error) {
+		sub, err := newRegistry(praxis.NotInstalledFileOps{}, nil)
+		if err == nil {
+			err = sub.Capabilities.Set(praxis.CapSQLite, own)
+		}
+		return sub, err
+	}}
+	importer := func(policy string) *core.Registry {
+		t.Helper()
+		r, err := newRegistry(capabilities.NewMem(), loadPolicyOrNil(t, policy))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A host installs a store where the policy lets it (praxis/sqlite/go's
+		// SetHostStore); these tests stand in for one.
+		if pol := praxis.HostPolicy(r); pol == nil || pol.Installed("sqlite") {
+			if err := r.Capabilities.Set(praxis.CapSQLite, &store{"the importer's"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return r
+	}
+
+	for _, c := range []struct {
+		name, policy   string
+		formats, store bool
+	}{
+		{"no policy", ``, true, true},
+		{"a policy that leaves neither out", `{version: 1, name: "p", scopes: {network: {install: false}}}`, true, true},
+		{"the formats left out", `{version: 1, name: "p", scopes: {formats: {install: false}}}`, false, true},
+		{"the table store left out", `{version: 1, name: "p", scopes: {sqlite: {install: false}}}`, true, false},
+	} {
+		parent := importer(c.policy)
+		body, err := h.Body(parent)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := iomod.HostFormats(body) != nil; got != c.formats {
+			t.Errorf("%s: the body has formats: %v, want %v", c.name, got, c.formats)
+		}
+		if got := iomod.HostExtensions(body) != nil; got != c.formats {
+			t.Errorf("%s: the body has extensions: %v, want %v", c.name, got, c.formats)
+		}
+		v, stored, _ := body.Capabilities.Get(praxis.CapSQLite)
+		if stored != c.store {
+			t.Errorf("%s: the body has a table store: %v, want %v", c.name, stored, c.store)
+		}
+		if stored && v != own {
+			t.Errorf("%s: the body's store is %v, want its own", c.name, v)
+		}
 	}
 }

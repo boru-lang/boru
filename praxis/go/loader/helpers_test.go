@@ -57,7 +57,7 @@ func newRegistry(ops capabilities.FileOps, pol policy.Policy) (*core.Registry, e
 
 // testHost is the Host these tests install: a module body runs on a
 // registry newRegistry builds, with no file access and no policy of its
-// own (newBody gives it its importer's), and inherits the slots inherited
+// own (Body gives it its importer's), and inherits the slots inherited
 // names, read for each body.
 func testHost(inherited ...string) Host {
 	return Host{

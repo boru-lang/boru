@@ -48,7 +48,9 @@ import (
 //
 // The slot is named in the language's ModuleInheritedCaps (lang/go/native)
 // so a module body shares the importer's reader rather than opening a
-// second one. That only works because the holder is installed EAGERLY at
+// second one, and the home of a module written in boru is built as a
+// body's registry is (lang/go/modules, moduleBody), so it shares it too.
+// That only works because the holder is installed EAGERLY at
 // registry construction (InstallStdinLines, which the language calls as it
 // builds a registry): a module body's registry snapshots the inherited
 // slots at IMPORT time, so a lazily-created holder would not be there to

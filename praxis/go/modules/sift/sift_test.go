@@ -102,7 +102,7 @@ func TestModuleSettings(t *testing.T) {
 // With no home to run in, the module is refused, naming itself.
 func TestModuleRefusedWithoutAHome(t *testing.T) {
 	noHome := errors.New("no home")
-	h := bodymod.Host{NewRegistry: func() (*core.Registry, error) { return nil, noHome }}
+	h := bodymod.Host{NewRegistry: func(*core.Registry) (*core.Registry, error) { return nil, noHome }}
 	if _, err := Module(h).Build(newParent(t, h)); !errors.Is(err, noHome) || !strings.HasPrefix(err.Error(), "sift: init: ") {
 		t.Errorf("build without a home: %v", err)
 	}

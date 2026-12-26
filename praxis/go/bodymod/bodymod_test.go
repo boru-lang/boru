@@ -75,8 +75,8 @@ func TestBuildDescriptor(t *testing.T) {
 func TestBuildHomeTakesTheImportersSetting(t *testing.T) {
 	h, l := testHost()
 	base := h.NewRegistry
-	h.NewRegistry = func() (*core.Registry, error) {
-		r, err := base()
+	h.NewRegistry = func(parent *core.Registry) (*core.Registry, error) {
+		r, err := base(parent)
 		if err == nil {
 			r.ParseFunc = nil // the home parses with the importer's parser
 			r.BaseDir = "/elsewhere"
@@ -208,6 +208,121 @@ func TestBuildInstallsTheLanguage(t *testing.T) {
 	h.Install = nil
 	if _, err := m.Build(h, newParent(t)); err != nil {
 		t.Errorf("with neither: %v", err)
+	}
+}
+
+// A home is built for the registry that imports its module: the host's
+// builder is given the importer, which is how the home comes to hold the
+// importer's policy and capabilities (the host's part: praxis/go/loader's
+// Host.Body). A module imported by two registries has a home built for
+// each.
+func TestBuildBuildsTheHomeForItsImporter(t *testing.T) {
+	h, l := testHost()
+	m := &Module{Name: "m", Body: `export "M" {v: 1}`}
+	first, second := newParent(t), newParent(t)
+	for _, p := range []*core.Registry{first, second} {
+		if _, err := m.Build(h, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(l.builtFor) != 2 || l.builtFor[0] != first || l.builtFor[1] != second {
+		t.Errorf("homes were built for %p, want one for each importer (%p, %p)", l.builtFor, first, second)
+	}
+}
+
+// A slot the host names is the home's only as its importer's: what the
+// host's registry came with under that name — a backend of its own, which
+// the importing program has not — is removed from a home whose module
+// does not inherit, and from one whose importer has no such slot.
+func TestBuildHomeKeepsNoNamedSlotOfItsOwn(t *testing.T) {
+	type slot struct{ name string }
+	own, theirs := &slot{"the host registry's own"}, &slot{"the importer's"}
+	build := func(t *testing.T, inherit bool, parent *core.Registry) *core.Registry {
+		t.Helper()
+		h, l := testHost("slot")
+		base := h.NewRegistry
+		h.NewRegistry = func(p *core.Registry) (*core.Registry, error) {
+			r, err := base(p)
+			if err == nil {
+				err = r.Capabilities.Set("slot", own)
+			}
+			return r, err
+		}
+		if _, err := (&Module{Name: "m", Body: `export "M" {v: 1}`, Inherit: inherit}).Build(h, parent); err != nil {
+			t.Fatal(err)
+		}
+		return l.homes[0]
+	}
+	with := newParent(t)
+	if err := with.Capabilities.Set("slot", theirs); err != nil {
+		t.Fatal(err)
+	}
+
+	if v, ok, _ := build(t, false, with).Capabilities.Get("slot"); ok {
+		t.Errorf("a home that does not inherit kept the slot: %v", v)
+	}
+	if v, ok, _ := build(t, true, newParent(t)).Capabilities.Get("slot"); ok {
+		t.Errorf("a home whose importer has no such slot kept the host registry's own: %v", v)
+	}
+	if v, _, _ := build(t, true, with).Capabilities.Get("slot"); v != theirs {
+		t.Errorf("an inheriting home holds %v, want the importer's", v)
+	}
+}
+
+// The host brackets the load of a body: Loading is given the home before
+// the body runs, and what it answers is called once the run is over —
+// when the body fails too, so that what the bracket sets does not outlast
+// a load. A host with no Loading loads the body as it is.
+func TestBuildBracketsTheLoad(t *testing.T) {
+	const marked = "the-load-is-on"
+	h, l := testHost()
+	var trace []string
+	h.Loading = func(home *core.Registry) func() {
+		if home != l.homes[len(l.homes)-1] {
+			t.Error("Loading was not given the home")
+		}
+		trace = append(trace, "loading")
+		_ = home.Capabilities.Set(marked, true)
+		return func() {
+			trace = append(trace, "done")
+			_, _ = home.Capabilities.Delete(marked)
+		}
+	}
+	// during reports, from inside the body's run, whether the bracket is
+	// open.
+	during := func(*core.Registry) []core.NativeFunc {
+		return []core.NativeFunc{{
+			Name: "bracket-open",
+			Signatures: []core.Signature{{
+				Returns: []*core.Type{core.TBoolean}, BarrierPos: -1,
+				Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+					_, open, _ := r.Capabilities.Get(marked)
+					trace = append(trace, "body")
+					return []core.Value{core.NewBoolean(open)}, nil
+				}),
+			}},
+		}}
+	}
+
+	m := &Module{Name: "m", Body: `export "M" {open: (bracket-open)}`, Natives: during}
+	p := newParent(t, native(m, h))
+	if got := mustRun(t, p, `import "boru:m"  M.open`); got != "true" {
+		t.Errorf("inside the body the bracket was open: %s, want true", got)
+	}
+	if !slices.Equal(trace, []string{"loading", "body", "done"}) {
+		t.Errorf("the load ran as %v, want loading, body, done", trace)
+	}
+	if _, open, _ := l.homes[0].Capabilities.Get(marked); open {
+		t.Error("the bracket outlasted the load")
+	}
+
+	trace = nil
+	failing := &Module{Name: "f", Body: `bracket-open drop  raise "no"`, Natives: during}
+	if _, err := failing.Build(h, newParent(t)); err == nil {
+		t.Fatal("a failing body built a module")
+	}
+	if !slices.Equal(trace, []string{"loading", "body", "done"}) {
+		t.Errorf("a failing load ran as %v, want loading, body, done", trace)
 	}
 }
 

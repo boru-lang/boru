@@ -271,12 +271,26 @@ modules it lists and the registry it disassembles on are the host's.
   `.boru/`, from the working directory up; a folder by the `main` of the
   `.boru/boru.json` that `boru prep` writes in it, else its
   `index.boru`), runs a `.boru` file as a module, with the resources
-  that manifest lists, and reads a data file as boru:io's `read` does. `Modules.NewBody` builds the registry a body
+  that manifest lists, and reads a data file as boru:io's `read` does. `Modules.NewBody` is `Host.Body`: it builds the registry a body
   runs on with the host's `Host.NewRegistry`, and gives it its
   importer's file access and in-memory overlay, formats, extensions,
   policy, streams and observe hooks, and the capability slots
   `Host.Inherited` names, read at each body (`lang` names
   `native.ModuleInheritedCaps`, which its modules extend at init).
+  A body holds what its importer holds and no more (NUR572): the
+  host's registry is built before it has a policy, so it comes with
+  slots of its own, and `Body` removes each the importer has not — a
+  named slot, the formats, the extensions, the table store — because a
+  policy that uninstalls a scope empties the importer's slot, and the
+  body's own would answer in its place. A table store the importer has
+  stays the body's own (two modules' tables do not answer to one
+  name). `Body` is exported because a module body is not the only code
+  of a program's that runs on a registry of its own: a home of
+  `bodymod`'s, `Debug.disasm`'s registry and boru:test's replay
+  registry are built by it too (`lang/go/modules/body_host.go`,
+  `moduleBody`), so each holds the program's policy. A registry that
+  runs a program's code and is built any other way is outside the
+  policy.
   Without a `NewRegistry` a module body is refused and only data files
   are read. An import is refused when its file's import is still in
   progress (`import_cycle`, NUR537), past `MaxImportDepth` file imports
@@ -318,14 +332,20 @@ modules it lists and the registry it disassembles on are the host's.
   `Build(h, parent)` builds it for an importing registry: it parses the
   body once (a `sync.Once` holding the parse, or its refusal, with the
   first importer's parser), builds the module's home with
-  `Host.NewRegistry`, gives the home the importer's streams, observe
+  `Host.NewRegistry(parent)` — for its importer, so the home holds the
+  importer's policy and capabilities (NUR572; the module's exported
+  functions run there, and a home without the policy would run them
+  outside it) — gives the home the importer's streams, observe
   hooks, parser, base directory and module configuration
   (`Modules.InheritConfig`), with `Cover` makes it a coverage source
   under `boru:<name>`, with `Inherit` copies the capability slots
-  `Host.Inherited` names — before the home's `InitFunc` runs, so a word
+  `Host.Inherited` names and without it removes them — before the
+  home's `InitFunc` runs, so a word
   installed there sees them — then installs the language (the home's
   `InitFunc`, else `Host.Install`) and the module's `Natives`, and runs
-  the body with an `export` of its own: `export "Name" {...}` (a String
+  the body inside the host's bracket (`Host.Loading`, called with the
+  home before the run; the function it answers is called after it,
+  whether or not the run failed), with an `export` of its own: `export "Name" {...}` (a String
   or an Atom) collects a namespace, each exported word resolved on the
   home (`resolve`: a word, String or Atom names a binding, a type body
   first; a function is homed there). The descriptor's `Src` is the
@@ -333,8 +353,11 @@ modules it lists and the registry it disassembles on are the host's.
   name: `<name>: parser not configured`, `<name>: parse preamble: …`,
   `<name>: init: …` (the host's refusal, wrapped), `<name>: run
   preamble: …`, and `<name>/export: value must be a concrete map`.
-  `lang` hosts it (`lang/go/modules/body_host.go`: its default registry,
-  `native.Register`, `native.ModuleInheritedCaps`).
+  `lang` hosts it (`lang/go/modules/body_host.go`: `moduleBody`, the
+  loader's `Body` over its default registry; `native.Register`;
+  `homeSlots`, a module body's slots less the reader over the input,
+  which every home shares with its importer; and `praxis.LibraryLoad`
+  as the bracket, which admits the imports a body makes).
 - `modules/cli/`, `modules/sift/`, `modules/vaulttui/` — `boru:cli`,
   `boru:sift` and `boru:vault-tui`, each a body (`cli.boru`,
   `sift.boru`, `vault_tui.boru`, embedded) on `bodymod`, with its docs
@@ -362,7 +385,8 @@ modules it lists and the registry it disassembles on are the host's.
   property is shrunk in strict stack form (`stackform`,
   `modules/test/shrink`): first its generator's program, replayed on a
   registry of the host's language with `boru:rand`'s words seeded
-  (`seededRegistry`: `Host.NewRegistry`, then `modules/rand`'s
+  (`seededRegistry`: `Host.NewRegistry` for the importing registry,
+  so a replay is held to the program's policy, then `modules/rand`'s
   `Natives`), so a replay has the words the program's generator had;
   then the value it drew. `ArmCoverageCollector` and `CoverageFor` are
   `boru test --coverage`'s (`cmd/go/internal/test`). Its seams
@@ -423,9 +447,11 @@ modules it lists and the registry it disassembles on are the host's.
   `Module(h)` takes a `Host` that lends what only the host knows:
   `ModuleNames`, the native modules it offers to `import`, which
   `Debug.modules` lists as boru:scry's `modules` does (asked at each
-  call), and `NewRegistry`, a registry of its language for
-  `Debug.disasm` to compile its body on — `stackform.Compile` runs the
-  body there, so what it defines stays there. The module nests that
+  call), and `NewRegistry`, a registry of its language, built for the
+  registry running the word, for `Debug.disasm` to compile its body on
+  — `stackform.Compile` runs the body there, so what it defines stays
+  there, and the body is the program's code, so the registry holds the
+  program's policy. The module nests that
   registry under the one running the word (`NestUnder`), marks it ready,
   refusing one left with an error (`Err`), and gives it its root
   context; a registry the host has readied already is left as it is. A
@@ -439,8 +465,8 @@ modules it lists and the registry it disassembles on are the host's.
   constructor (`puremods.SelfKnowledge`) so the two cannot fork. It has
   no seam: what a test would replace is the host's. Its code,
   `debug_error`, is registered by `lang`, which lends the language's
-  module names and its default registry
-  (`lang/go/modules/debug_host.go`). Its tests build a praxis-only
+  module names and the registry it builds for a program's code
+  (`lang/go/modules/debug_host.go`, `moduleBody`). Its tests build a praxis-only
   language (`helpers_test.go`) and run every row of
   `lang/spec/module-debug.tsv`, plainly and in check mode; `lang`'s
   tests keep what needs its modules (`Debug.modules` listing the
@@ -511,7 +537,13 @@ modules it lists and the registry it disassembles on are the host's.
   (`import`, with the module's id and `kind: native`) and the module's
   own `install` flag, and refuses with those codes before the module is
   built; lang's resolver is `PolicyResolver` over `pure.NativeResolver`
-  of its list. A slot's key goes with the
+  of its list. `LibraryLoad(home)` marks a registry (the slot
+  `engine.libraryload`) until the function it answers is called, and
+  the gate admits every import of a marked registry: a module written
+  in boru loads so (`bodymod`'s `Host.Loading`), its body's imports
+  being the language's own. Nothing else reads the mark — the policy
+  stays on the home, and the word, export and capability gates hold
+  during the load as after it. A slot's key goes with the
   family that owns it, as boru:log's sinks, boru:io's formats,
   extensions and buffered standard input, boru:net's TLS identities and
   transports, and the backends of boru:tui and boru:vault have. The

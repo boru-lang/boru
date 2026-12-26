@@ -10,10 +10,15 @@ import (
 
 // Debug.disasm compiles its body on a registry the host lends
 // (Host.NewRegistry), asking for a fresh one at each call, and answers the
-// compiled form as text.
+// compiled form as text. The body is the calling program's code, so the
+// host is asked for a registry for the one that runs the word — which is
+// how a host holds the compile to that program's policy.
 func TestDisasmCompilesOnTheLentRegistry(t *testing.T) {
-	calls := 0
-	h := Host{NewRegistry: func() (*core.Registry, error) { calls++; return bare() }}
+	var builtFor []*core.Registry
+	h := Host{NewRegistry: func(parent *core.Registry) (*core.Registry, error) {
+		builtFor = append(builtFor, parent)
+		return bare()
+	}}
 	r := languageOn(t, h)
 	out, err := run(t, r, `import "boru:debug" Debug.disasm [ 1 add 2 ] Debug.disasm [ 3 ]`)
 	if err != nil {
@@ -22,8 +27,13 @@ func TestDisasmCompilesOnTheLentRegistry(t *testing.T) {
 	if got := core.Canon(out); got != `'1 2 add' '3'` {
 		t.Errorf("Debug.disasm answered %s", got)
 	}
-	if calls != 2 {
-		t.Errorf("NewRegistry called %d times for two calls of Debug.disasm", calls)
+	if len(builtFor) != 2 {
+		t.Fatalf("NewRegistry called %d times for two calls of Debug.disasm", len(builtFor))
+	}
+	for i, parent := range builtFor {
+		if parent != r {
+			t.Errorf("call %d: the registry was built for %p, want the one running the word (%p)", i, parent, r)
+		}
 	}
 }
 
@@ -40,7 +50,7 @@ func TestDisasmGivesTheRegistryItsRootContext(t *testing.T) {
 // A registry the host has readied itself — parser, marked ready, root
 // context — is taken as it is: readying it again changes nothing.
 func TestDisasmTakesAReadiedRegistry(t *testing.T) {
-	r := languageOn(t, Host{NewRegistry: language})
+	r := languageOn(t, Host{NewRegistry: forAnyParent(language)})
 	answersDisasm(t, r)
 }
 
@@ -59,7 +69,7 @@ func TestDisasmRefusedWithTheHostsError(t *testing.T) {
 			return sub, nil
 		},
 	} {
-		r := languageOn(t, Host{NewRegistry: newRegistry})
+		r := languageOn(t, Host{NewRegistry: forAnyParent(newRegistry)})
 		if _, err := run(t, r, `import "boru:debug" Debug.disasm [ 1 add 2 ]`); !errors.Is(err, errBoom) {
 			t.Errorf("%s: %v, want the host's error", name, err)
 		}

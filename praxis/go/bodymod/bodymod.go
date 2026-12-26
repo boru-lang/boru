@@ -11,8 +11,17 @@
 // as a program is: it defines words, imports other modules and exports
 // what it made. This package does not build that language; the host lends
 // it ([Host]). The language layer (lang/go) lends its own: the registry it
-// builds for a program, the words it installs, and the capability slots a
-// module body inherits.
+// builds for a program's module, the words it installs, and the capability
+// slots a module body inherits.
+//
+// A home runs code for the program that imported its module, so it is
+// built for that program ([Host.NewRegistry] takes the importing
+// registry): it holds the importer's policy and reaches what the importer
+// reaches, and a word of the module does nothing the program's policy
+// refuses the program. The body itself is the host's own text, and the
+// modules it imports are its implementation: a host admits those imports
+// whatever the importer's policy says of them ([Host.Loading]), while what
+// the imported words do stays held to the policy.
 //
 // A body is parsed once, with the parser of the first registry that
 // imports its module, and run again for each import, so each importing
@@ -29,10 +38,14 @@ import (
 // Host is what a module written in boru takes from its host: the language
 // its body runs in.
 type Host struct {
-	// NewRegistry builds a module's home: a registry of the whole
-	// language, built as the host builds a program's. Its error refuses
-	// the import.
-	NewRegistry func() (*core.Registry, error)
+	// NewRegistry builds a module's home for parent, the importing
+	// registry: a registry of the whole language, built as the host builds
+	// the one a module body of parent's runs on — holding parent's policy
+	// and the capabilities parent has, and none of its own (praxis/go's
+	// loader.Host.Body builds one so). A home built without them runs the
+	// module's words outside the program's policy. Its error refuses the
+	// import.
+	NewRegistry func(parent *core.Registry) (*core.Registry, error)
 	// Install gives a home the language's words when the importing
 	// registry's module configuration has no InitFunc of its own
 	// (core.ModuleRegistry.InitFunc), which otherwise does. Nil installs
@@ -41,8 +54,16 @@ type Host struct {
 	// Inherited names the capability slots a home takes from its importer
 	// when its module asks for them ([Module.Inherit]): the backends a
 	// body reaches as the importing program does, such as the environment
-	// or a terminal. It is read at each import. Nil names none.
+	// or a terminal. A home whose module does not ask has none of them,
+	// whatever NewRegistry gave it. It is read at each import. Nil names
+	// none.
 	Inherited func() []string
+	// Loading is called with a home before its module's body runs, and
+	// the function it answers is called when the run is over: the host's
+	// bracket round the load of its own code. The language layer admits
+	// the body's own imports with it (praxis.LibraryLoad), which the
+	// importer's policy may refuse a program. Nil does nothing.
+	Loading func(home *core.Registry) (done func())
 }
 
 // Module is a native module written in boru.
@@ -64,7 +85,8 @@ type Module struct {
 	// Inherit gives the home the importer's capability slots the host
 	// names (Host.Inherited), before the language's words are installed:
 	// a body that reads the environment, the terminal or a vault reads
-	// the importing program's.
+	// the importing program's. Without it the home has none of those
+	// slots.
 	Inherit bool
 	// Natives answers words written in Go that the home has beside the
 	// language, registered after the language and before the body runs.
@@ -77,11 +99,12 @@ type Module struct {
 }
 
 // Build makes the module for parent, the importing registry, on the
-// language h lends: it builds the home, gives it parent's streams, the
-// hooks that observe parent's run, its parser, its base directory and its
-// module configuration, installs the language, then the module's own
-// words, and runs the body. The descriptor carries the namespaces the
-// body exported, a module ID drawn from parent's counter, and the home
+// language h lends: it builds the home for parent, gives it parent's
+// streams, the hooks that observe parent's run, its parser, its base
+// directory and its module configuration, installs the language, then the
+// module's own words, and runs the body inside the host's bracket
+// (Host.Loading). The descriptor carries the namespaces the body
+// exported, a module ID drawn from parent's counter, and the home
 // (core.ModuleDesc.Src), from which an import adopts the types the body
 // exports.
 //
@@ -98,7 +121,7 @@ func (m *Module) Build(h Host, parent *core.Registry) (core.ModuleDesc, error) {
 		return core.ModuleDesc{}, fmt.Errorf("%s: parse preamble: %w", m.Name, m.err)
 	}
 
-	home, err := h.NewRegistry()
+	home, err := h.NewRegistry(parent)
 	if err != nil {
 		return core.ModuleDesc{}, fmt.Errorf("%s: init: %w", m.Name, err)
 	}
@@ -118,14 +141,18 @@ func (m *Module) Build(h Host, parent *core.Registry) (core.ModuleDesc, error) {
 	home.ParseFunc = parent.ParseFunc
 	home.BaseDir = parent.BaseDir
 	home.Modules.InheritConfig(parent.Modules)
-	if m.Inherit && h.Inherited != nil {
+	if h.Inherited != nil {
 		// The slots ride into the home by pointer, so the body reaches the
 		// backends the importing program does, as a file module's body
-		// does (praxis/go/loader).
+		// does (praxis/go/loader). A slot the module does not ask for, or
+		// the importer has not, is not the home's: one the host's registry
+		// came with would be a backend the program has not.
 		for _, name := range h.Inherited() {
-			if v, ok, gerr := parent.Capabilities.Get(name); gerr == nil && ok {
+			if v, ok, gerr := parent.Capabilities.Get(name); m.Inherit && gerr == nil && ok {
 				_ = home.Capabilities.Set(name, v)
+				continue
 			}
+			_, _ = home.Capabilities.Delete(name)
 		}
 	}
 	if home.Modules.InitFunc != nil {
@@ -167,7 +194,13 @@ func (m *Module) Build(h Host, parent *core.Registry) (core.ModuleDesc, error) {
 		},
 	})
 
-	if _, err := core.New(home).Run(m.parsed); err != nil {
+	loaded := func() {}
+	if h.Loading != nil {
+		loaded = h.Loading(home)
+	}
+	_, err = core.New(home).Run(m.parsed)
+	loaded()
+	if err != nil {
 		return core.ModuleDesc{}, fmt.Errorf("%s: run preamble: %w", m.Name, err)
 	}
 	return core.ModuleDesc{

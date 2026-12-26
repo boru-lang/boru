@@ -60,12 +60,19 @@ func language() (*core.Registry, error) {
 // modules are (Debug.modules).
 var testModuleNames = []string{"debug", "math-util"}
 
+// forAnyParent is build as a Host's NewRegistry, for a test host whose
+// registry is the same whichever registry runs the word: these hosts'
+// programs hold no policy and reach nothing outside the run.
+func forAnyParent(build func() (*core.Registry, error)) func(*core.Registry) (*core.Registry, error) {
+	return func(*core.Registry) (*core.Registry, error) { return build() }
+}
+
 // host is a Host that lends both of its inputs: the module names
 // (testModuleNames) and, for Debug.disasm, a registry built by bare.
 func host() Host {
 	return Host{
 		ModuleNames: func() []string { return append([]string(nil), testModuleNames...) },
-		NewRegistry: bare,
+		NewRegistry: forAnyParent(bare),
 	}
 }
 

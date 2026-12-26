@@ -172,7 +172,7 @@ func TestDebugDisasmArms(t *testing.T) {
 	}
 
 	// A host that cannot build the registry: its error is the word's.
-	failing := disasmNative(Host{NewRegistry: func() (*core.Registry, error) { return nil, errBoom }})
+	failing := disasmNative(Host{NewRegistry: func(*core.Registry) (*core.Registry, error) { return nil, errBoom }})
 	good := core.NewList([]core.Value{core.NewInteger(1)})
 	if _, err := callHandler(t, failing, 0, r, good); !errors.Is(err, errBoom) {
 		t.Errorf("disasm when the host cannot build its registry: got %v, want the host's error", err)
