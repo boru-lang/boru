@@ -168,9 +168,10 @@ has twenty-six packages so far:
   up, and reads a data file — JSON, CSV and the rest — as the value it
   holds, all through the run's own file access; and a module body runs
   on a registry the host builds (`Host.NewRegistry`), with its
-  importer's file access, formats, policy and streams, and with nothing
-  its importer has not: a table store or formats the importer's policy
-  leaves out are left out of the body's registry too. `Host.Body` is
+  importer's file access, formats, clock, HTTP transport, policy and
+  streams, and with nothing its importer has not: a table store or
+  formats the importer's policy leaves out are left out of the body's
+  registry too. `Host.Body` is
   that builder. A host gives it as well to each module that runs a
   program's code on a registry of its own — a home of `bodymod`'s,
   `Debug.disasm`, `boru:test`'s replay — so the code is held to the

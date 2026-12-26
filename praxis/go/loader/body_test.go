@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	core "github.com/boru-lang/boru/core/go"
 	praxis "github.com/boru-lang/boru/praxis/go"
@@ -357,4 +359,59 @@ func TestNewBodyHasNothingItsImportersPolicyLeavesOut(t *testing.T) {
 			t.Errorf("%s: the body's store is %v, want its own", c.name, v)
 		}
 	}
+}
+
+// A host's clock and its HTTP transport are the importer's too: a host
+// freezes time for a run, and pins or confines what a fetch reaches, by
+// installing them on the program's registry, and a module body that read
+// the wall clock, or fetched over the default transport, would be outside
+// both. A body takes the importer's; where the importer has none, the body
+// has none, whatever the host's registry came with.
+func TestNewBodyTakesTheImportersClockAndTransport(t *testing.T) {
+	frozen := capabilities.FixedClock{T: time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)}
+	transport := &hostTransport{}
+	parent := parentRegistry(t)
+	praxis.SetHostClock(parent, frozen)
+	praxis.SetHostHTTPOps(parent, transport)
+	body, err := testHost().Body(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := praxis.EffectiveClock(body); got != capabilities.Clock(frozen) {
+		t.Errorf("the body's clock is %v, want its importer's", got)
+	}
+	if got := praxis.EffectiveHTTPOps(body); got != capabilities.HTTPOps(transport) {
+		t.Errorf("the body's HTTP transport is %v, want its importer's", got)
+	}
+
+	// The host's registry comes with a clock and a transport of its own;
+	// the importer has neither, so the body has the defaults its importer
+	// has.
+	own := Host{NewRegistry: func() (*core.Registry, error) {
+		sub, err := newRegistry(praxis.NotInstalledFileOps{}, nil)
+		if err == nil {
+			praxis.SetHostClock(sub, frozen)
+			praxis.SetHostHTTPOps(sub, transport)
+		}
+		return sub, err
+	}}
+	body, err = own.Body(parentRegistry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := praxis.EffectiveClock(body).(capabilities.WallClock); !ok {
+		t.Errorf("the body kept a clock its importer has not: %v", praxis.EffectiveClock(body))
+	}
+	if _, ok := praxis.EffectiveHTTPOps(body).(capabilities.DefaultHTTPOps); !ok {
+		t.Errorf("the body kept a transport its importer has not: %v", praxis.EffectiveHTTPOps(body))
+	}
+}
+
+// hostTransport is an HTTP transport a host installs; a pointer, so two
+// are told apart.
+type hostTransport struct{ calls int }
+
+func (h *hostTransport) Transport(capabilities.TLSProfile, capabilities.ClientIdentity) (http.RoundTripper, error) {
+	h.calls++
+	return nil, errors.New("no transport in this test")
 }

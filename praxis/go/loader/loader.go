@@ -13,9 +13,10 @@
 //   - Modules.NewBody makes the registry a module body runs on
 //     ([Host.Body]): one the host builds as it builds the program's
 //     ([Host.NewRegistry]), holding what its importer holds and no more —
-//     the importer's file operations and formats, the slots the host
-//     names ([Host.Inherited]), a table store where the importer has one,
-//     its policy, its streams and the hooks that observe its run.
+//     the importer's file operations and formats, its clock and HTTP
+//     transport, the slots the host names ([Host.Inherited]), a table
+//     store where the importer has one, its policy, its streams and the
+//     hooks that observe its run.
 //
 // [Install] gives a registry both, and a module body's registry takes
 // them from its importer (core's InheritConfig), so a module imports as
@@ -60,7 +61,8 @@ type Host struct {
 	// code on a registry this builds.
 	NewRegistry func() (*core.Registry, error)
 	// Inherited names the capability slots a module body takes from its
-	// importer, beside the file operations, formats and policy it always
+	// importer, beside the file operations, formats, clock, HTTP transport
+	// and policy it always
 	// takes: the backends a body must reach as the importing program does
 	// (the one reader over the input, a terminal, the environment). It is
 	// read for each body, so a slot named after Install is inherited too.
@@ -89,6 +91,16 @@ func (h Host) inherited() []string {
 	return h.Inherited()
 }
 
+// slots names the capability slots a body takes from its importer: the
+// ones the host names, and before them two no host need name. A host
+// freezes a run's time with its clock (praxis.SetHostClock) and pins or
+// confines what a fetch reaches with its HTTP transport
+// (praxis.SetHostHTTPOps), each on the program's registry; a body with
+// the wall clock, or the default transport, would be outside both.
+func (h Host) slots() []string {
+	return append([]string{praxis.CapClock, praxis.CapHTTPOps}, h.inherited()...)
+}
+
 // Body builds the registry that code of parent's program runs on: the
 // kernel's Modules.NewBody, which pure's module words call for a module's
 // body, and the builder a host gives each module that runs a program's
@@ -96,9 +108,10 @@ func (h Host) inherited() []string {
 // boru:debug's Debug.disasm, boru:test's replay). It is the host's
 // registry (h.NewRegistry) with the host capabilities of parent, the
 // registry that runs the code, and no others: parent's file operations
-// and the memory overlay over them, the slots h.Inherited names, its
-// formats and extensions, a table store of its own where parent has one,
-// its policy, its streams and the hooks that observe its run. What
+// and the memory overlay over them, its clock and HTTP transport, the
+// slots h.Inherited names, its formats and extensions, a table store of
+// its own where parent has one, its policy, its streams and the hooks
+// that observe its run. What
 // h.NewRegistry gave the registry of its own, and parent has not — a
 // table store or formats that parent's policy leaves out, a reader over
 // the process's input — it loses, so the code reaches what its program
@@ -131,7 +144,7 @@ func (h Host) Body(parent *core.Registry) (*core.Registry, error) {
 	// slot the importer has not is removed: the host's registry may come
 	// with one of its own (a default registry reads the process's input),
 	// which the body would reach where its program cannot.
-	for _, capName := range h.inherited() {
+	for _, capName := range h.slots() {
 		if v, capOK, capErr := parent.Capabilities.Get(capName); capErr == nil && capOK {
 			_ = modReg.Capabilities.Set(capName, v)
 			continue

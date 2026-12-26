@@ -277,6 +277,11 @@ modules it lists and the registry it disassembles on are the host's.
   policy, streams and observe hooks, and the capability slots
   `Host.Inherited` names, read at each body (`lang` names
   `native.ModuleInheritedCaps`, which its modules extend at init).
+  Two slots no host need name go with them (`Host.slots`): the clock
+  and the HTTP transport, which a host installs on the program's
+  registry to freeze a run's time (`SetHostClock`) and to pin or
+  confine what a fetch reaches (`SetHostHTTPOps`) — a body with the
+  wall clock or the default transport would be outside both.
   A body holds what its importer holds and no more (NUR572): the
   host's registry is built before it has a policy, so it comes with
   slots of its own, and `Body` removes each the importer has not — a

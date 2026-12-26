@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/boru-lang/boru/lang/go"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // stubRoundTripper serves a canned response and counts calls, so a test
@@ -99,3 +101,40 @@ func TestRegisterClientIdentity(t *testing.T) {
 type identityStub func(lang.CertRequest) (*tls.Certificate, error)
 
 func (f identityStub) Certificate(req lang.CertRequest) (*tls.Certificate, error) { return f(req) }
+
+// The transport and the clock a host installs are the whole run's: a fetch
+// in a module body goes through the host's transport, and a module body
+// reads the host's clock, as the program's own lines do. A host pins or
+// confines what a fetch reaches with the one and freezes time with the
+// other, and a module body is the program's code.
+func TestSetHTTPOpsAndSetClockReachAModuleBody(t *testing.T) {
+	a, err := lang.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &stubRoundTripper{}
+	a.SetHTTPOps(stubHTTPOps{rt: rt})
+	a.SetClock(capabilities.FixedClock{T: time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)})
+
+	res, err := a.RunInterp(`import module [
+			import "boru:net"
+			import "boru:time-util"
+			export "M" {
+				status: ((convert Map (Net.fetch "https://stub.invalid/in-a-body")).status)
+				now: (convert String (TimeUtil.now))
+			}
+		] end
+		M.status M.now`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rt.hits != 1 || rt.url != "https://stub.invalid/in-a-body" {
+		t.Errorf("the host's transport saw %d requests, the last for %q; want the module body's one", rt.hits, rt.url)
+	}
+	if len(res) != 2 || fmt.Sprint(res[0]) != "204" {
+		t.Fatalf("the module body's fetch answered %v, want the stub's 204", res)
+	}
+	if got := fmt.Sprint(res[1]); got != "2021-01-01T00:00:00Z" {
+		t.Errorf("the module body's clock reads %s, want the host's 2021-01-01T00:00:00Z", got)
+	}
+}

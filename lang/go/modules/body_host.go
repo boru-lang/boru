@@ -14,10 +14,11 @@ import (
 // It is the registry a module body of parent's runs on (praxis/go/loader's
 // Host.Body): a default registry (newDefaultRegistry, read at each call so
 // a test's seam reaches it) holding parent's policy, its file access, its
-// formats, a table store where parent has one, and the slots a module
-// body inherits (native.ModuleInheritedCaps, read at each call, so the
-// terminal and vault slots tui_host.go and vault_host.go add are among
-// them) — what the program reaches, and no more.
+// formats, its clock and HTTP transport, a table store where parent has
+// one, and the slots a module body inherits (native.ModuleInheritedCaps,
+// read at each call, so the terminal and vault slots tui_host.go and
+// vault_host.go add are among them) — what the program reaches, and no
+// more.
 func moduleBody(parent *native.Registry) (*native.Registry, error) {
 	return loader.Host{
 		NewRegistry: func() (*native.Registry, error) { return newDefaultRegistry() },
