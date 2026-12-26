@@ -56,7 +56,7 @@ runs:
         version=${ASKED:-$(scripts/go-version.sh)}
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    - uses: actions/setup-go@v5
+    - uses: actions/setup-go@v7
       with:
         go-version: ${{ steps.go.outputs.version }}
         # Resolve `1.27.x` and `stable` against the published releases, not
@@ -74,7 +74,7 @@ runs:
     # the dependency set serves them all; the first job to see a new set
     # saves it, the rest find the key and never save.
     - name: Go module cache (shared, keyed by the dependency set)
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/go/pkg/mod
         key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum', 'go.work.sum') }}
@@ -101,7 +101,7 @@ runs:
     # those after every run, so the store stays one generation deep and
     # well under the 10 GB at which GitHub starts evicting warm entries.
     - name: Go build cache (per job, keyed per run)
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/.cache/go-build
@@ -109,7 +109,7 @@ runs:
         key: go-build-${{ runner.os }}-${{ inputs.cache-name || github.job }}-${{ github.run_id }}
         restore-keys: go-build-${{ runner.os }}-${{ inputs.cache-name || github.job }}-
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       if: inputs.node == 'true'
       with:
         node-version: 24
@@ -143,7 +143,7 @@ runs:
     # the entry is a family of its own, which nothing supersedes.)
     - name: golangci-lint (the binary, cached by its version)
       if: contains(inputs.tools, 'lint')
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/boru-lint
         key: golangci-lint-${{ runner.os }}-${{ runner.arch }}-${{ inputs.lint-version }}
