@@ -13,7 +13,10 @@ name: Daily build
 #     seeds × 5000 programs, and the survival lane at 20 seeds × 50
 #     in child processes, from a seed base that moves every day, so each
 #     day explores programs no earlier day generated. The report is in the
-#     run's summary and its artifact.
+#     run's summary and its artifact. A child ends itself past 4 GiB, and
+#     that is a finding: under no ceiling, two children took a runner's
+#     16 GB, and the runner was shut down under the job with nothing
+#     reported, on every run from 2026-12-10 to 2026-12-25.
 #   - The suites too long for a PR: every RACE_MODULES package under the
 #     race detector (a PR runs one race test), the generated syntax matrix
 #     row by row (SPECGEN_FULL), and the TypeScript twins no PR runs — core,
@@ -42,6 +45,12 @@ name: Daily build
 #
 # Run by hand, seed-base replays a day (the base its report names) and
 # selftest exercises the issue plumbing end to end, leaving nothing open.
+#
+# A job that ends `cancelled` after fifteen minutes with no step run was
+# never given a runner (GitHub's record of the job has runner_id 0 and no
+# steps); it happens to the macOS jobs, in nine of the twenty-one runs from
+# 2026-12-05 to 2026-12-25. Nothing of the repository ran: run the run's
+# failed jobs again, once (`gh run rerun <run id> --failed`).
 
 on:
   schedule:
@@ -145,7 +154,7 @@ jobs:
   fuzz:
     runs-on: ubuntu-latest
     # The property fuzzers and the survival lane each run under a 20-minute
-    # go test timeout (scripts/fuzz-daily.sh); today they take about 6 and
+    # go test timeout (scripts/fuzz-daily.sh); today they take about 4 and
     # 8 minutes.
     timeout-minutes: 45
     steps:

@@ -85,9 +85,19 @@ func TestNetAcceptsTakeTurns(t *testing.T) {
 // program makes on a served Listener waits for the turn, until its
 // {within:} runs out or its run ends, and the server serves on. Before the
 // turn, the deadline either set ended the server's accept loop.
+//
+// Each server reads the client's line before it answers. A raw handler
+// that answered and returned with the line unread had its connection
+// closed over input nobody took, which the system answers with a reset,
+// and on Windows a reset takes with it what the peer had not yet read:
+// the client lost its "hi" there now and then (wsarecv: an established
+// connection was aborted), in the daily build of 2026-12-23 and in one
+// after it.
 func TestNetServedListenerKeepsItsTurn(t *testing.T) {
 	for name, serve := range map[string]string{
-		"serve-raw": `def srv (Net.serve-raw {tcp: 0  host: "127.0.0.1"} ([c:Any] => [ Net.send-bytes (convert Bytes "hi\n") c ]))`,
+		"serve-raw": `def srv (Net.serve-raw {tcp: 0  host: "127.0.0.1"} ([c:Any] => [
+			(Net.recv-until c (convert Bytes "\n") {within: 5000}) drop
+			Net.send-bytes (convert Bytes "hi\n") c ]))`,
 		"listen with a codec": `def svc (service {})
 			add {} ([req:Map state:Any] => [ "hi" ]) svc
 			def srv (Net.listen {tcp: 0  host: "127.0.0.1"  codec: Net.lines} svc)`,

@@ -198,8 +198,8 @@ func (e *Engine) evalSealed(toks []Value, kind string, group bool) ([]Value, err
 		if !e.scopeLeft(e.stepLimit) || !e.tick() {
 			return nil, e.failSealed(saved, at, tail, e.evalLimitError(e.stepLimit))
 		}
-		if e.Tape.Exhausted() {
-			return nil, e.failSealed(saved, at, tail, e.tapeExhaustedError())
+		if err := e.tapeSpent(); err != nil {
+			return nil, e.failSealed(saved, at, tail, err)
 		}
 		end := e.Tape.Len() - tail
 		if e.Pointer >= end {

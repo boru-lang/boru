@@ -47,11 +47,21 @@ var realProgramSlow = map[string]bool{
 var realProgramRunLedger = map[string]string{}
 
 // realRunOutcome is one suite's answer, as the helper subprocess reports it.
+// Failed is the cases that failed, as the suite's own report words them: a
+// suite that fails on a machine nobody can sit at has to say where.
 type realRunOutcome struct {
-	Result  string `json:"result"`
-	Err     string `json:"err"`
-	Summary string `json:"summary"`
+	Result  string   `json:"result"`
+	Err     string   `json:"err"`
+	Summary string   `json:"summary"`
+	Failed  []string `json:"failed,omitempty"`
 }
+
+// realRunFailedShown is the failed cases a suite's outcome carries, and the
+// length each is cut to.
+const (
+	realRunFailedShown = 20
+	realRunFailedWidth = 240
+)
 
 const realRunHelperEnv = "BORU_REAL_RUN_FILE"
 
@@ -155,7 +165,11 @@ func realRunJudge(out realRunOutcome) string {
 		return "run failed: " + firstN(out.Err, 300)
 	}
 	if !strings.Contains(out.Summary, "failed:0") || strings.Contains(out.Summary, "total:0") {
-		return "summary is not clean: " + out.Summary
+		failure := "summary is not clean: " + out.Summary
+		for _, c := range out.Failed {
+			failure += "\n        " + c
+		}
+		return failure
 	}
 	return ""
 }
@@ -223,4 +237,26 @@ func realRunHelper(file string) {
 	if v, e := a.RunInterpValues("Test.summary"); e == nil {
 		o.Summary = fmt.Sprint(v)
 	}
+	if v, e := a.RunInterpValues("Test.report"); e == nil && len(v) == 1 {
+		report, _ := v[0].AsConcreteString()
+		o.Failed = realRunFailed(report)
+	}
+}
+
+// realRunFailed is the lines of a suite's report (Test.report) that are a
+// failed case, the first realRunFailedShown of them.
+func realRunFailed(report string) []string {
+	var failed []string
+	for _, line := range strings.Split(report, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "FAIL: ") {
+			continue
+		}
+		if len(failed) == realRunFailedShown {
+			failed = append(failed, "… and more")
+			break
+		}
+		failed = append(failed, firstN(line, realRunFailedWidth))
+	}
+	return failed
 }

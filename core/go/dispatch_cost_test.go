@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -29,25 +30,41 @@ func echoProgram(tb testing.TB, n int) (*core.Registry, []core.Value) {
 	return r, prog
 }
 
-// echoPerCall runs echoProgram(n) and answers its time per call, the best
-// of three runs.
+// dispatchCalls is the calls one measurement times, whatever the size of
+// the program: enough that the span is long against the clock. A Windows
+// program's clock moves at the system's clock ticks and not between them
+// (the Go runtime reads the interrupt time there, nanotime1), so a span
+// shorter than a tick reads as nothing, or as whatever the clock moved by
+// meanwhile. One run of a thousand calls read 0s in two of the daily
+// build's Windows runs and 372µs in a third, where sixteen thousand calls
+// cost between 1.3µs and 1.7µs each, and the ratio below came out +Inf and
+// 4.4.
+const dispatchCalls = 64_000
+
+// echoPerCall answers the time a call takes in echoProgram(n): programs of
+// n calls, dispatchCalls calls between them, built beforehand and timed as
+// one span.
 func echoPerCall(t *testing.T, n int) time.Duration {
 	t.Helper()
-	best := time.Duration(1<<63 - 1)
-	for range 3 {
-		r, prog := echoProgram(t, n)
-		start := time.Now()
-		out, err := core.NewTop(r).Run(prog)
-		elapsed := time.Since(start)
+	type program struct {
+		r    *core.Registry
+		prog []core.Value
+	}
+	programs := make([]program, dispatchCalls/n)
+	for i := range programs {
+		programs[i].r, programs[i].prog = echoProgram(t, n)
+	}
+	start := time.Now()
+	for _, p := range programs {
+		out, err := core.NewTop(p.r).Run(p.prog)
 		if err != nil || len(out) != n {
 			t.Fatalf("echo × %d: %d values, %v", n, len(out), err)
 		}
 		if v, _ := out[n-1].AsConcreteInteger(); v != 1 {
 			t.Fatalf("echo × %d: the last call answered %s", n, out[n-1].String())
 		}
-		best = min(best, elapsed)
 	}
-	return best / time.Duration(n)
+	return time.Since(start) / dispatchCalls
 }
 
 // A call costs the same whatever the stack below it holds: its match reads
@@ -56,14 +73,20 @@ func echoPerCall(t *testing.T, n int) time.Duration {
 // sixteen thousand times was quadratic — about 50 µs a call at a thousand
 // calls, 625 to 740 at sixteen thousand (design/CLI-BASE-LAYER.0.md §7).
 // The ceiling is the ratio between the two, which a flat cost keeps near
-// 1, and a generous bound on the call itself.
+// 1, and a generous bound on the call itself. Each is the best of three
+// measurements, taken in turn so that what else the machine is doing
+// falls on both.
 func TestDispatchCostIsFlatInStackDepth(t *testing.T) {
 	// Wall-clock assertion — meaningless under the race detector, which
 	// inflates CPU ~5-10x. The race lane runs -short (Makefile test-race).
 	if testing.Short() {
 		t.Skip("perf timing assertion; skipped under -short (race lane)")
 	}
-	shallow, deep := echoPerCall(t, 1_000), echoPerCall(t, 16_000)
+	shallow, deep := time.Duration(math.MaxInt64), time.Duration(math.MaxInt64)
+	for range 3 {
+		shallow = min(shallow, echoPerCall(t, 1_000))
+		deep = min(deep, echoPerCall(t, 16_000))
+	}
 	t.Logf("per call: %v at 1,000 calls, %v at 16,000", shallow, deep)
 	if deep > 3*shallow {
 		t.Errorf("a call over 16,000 values costs %v, %.1f× one over 1,000 (%v): the match reads below the top of the stack",

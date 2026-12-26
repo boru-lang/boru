@@ -1146,6 +1146,32 @@ func (e *Engine) tapeExhaustedError() *BoruError {
 		"raise the tape size via options (initial size / grow count / growth factor) for a legitimately large program; otherwise check for a loop or recursion that never terminates")
 }
 
+// tapeSpent is the run's end when its tape has run out: tape_exhausted once
+// an edit has met the tape's growth ceiling, and nil before. The tape drops
+// that edit (Tape.grow) and what stands on it is no longer what the program
+// wrote, so no token after it may be stepped. EVERY loop that steps tokens
+// asks before each step — the main loop, a sealed region's (sealed.go), an
+// argument group's (evalParenGroupAt, which asks once more before the word
+// waiting for the group runs), the steps after a call completed at the end
+// of the input (resolveOrphanedForwards) and a group's re-run at its close
+// (stepCloseParen). Until 2026-12-26 only the first two did. A recursion
+// that ran the tape out inside an argument group — `print (f 0)` — was
+// stepped on: the call the tape had refused left nothing, so each level
+// already open ran the rest of its body as if the call had returned, and
+// the run ended tape_exhausted only when the last of them had. The words
+// that ran were the program's, after the run had failed; and where each
+// level left a loop with a signal, each counted the whole group over for
+// the loop (as a signal in a group did then, see loopInGroup), time
+// quadratic in the depth: 201 seconds under the survival lane's tape
+// ceiling, where the refusal takes a second and a half (NUR571,
+// TestTapeSpentEndsEveryStepLoop). A new token loop asks the same way.
+func (e *Engine) tapeSpent() error {
+	if e.Tape.Exhausted() {
+		return e.tapeExhaustedError()
+	}
+	return nil
+}
+
 // tapeWarn passes a tape capacity warning to the registry's Warn hook, and
 // drops it when the registry has none. Wired as the Tape's warn sink so the
 // 90/95/99% crossings surface without the tape knowing the registry.
@@ -1506,8 +1532,8 @@ func (e *Engine) runSteps() ([]Value, error) {
 		// splice leaves the pointer past the truncated tape, which is
 		// indistinguishable from normal completion and used to return
 		// success with the results silently gone.
-		if e.Tape.Exhausted() {
-			return nil, e.tapeExhaustedError()
+		if err := e.tapeSpent(); err != nil {
+			return nil, err
 		}
 		if e.Pointer >= e.Tape.Len() {
 			completed = true
@@ -1801,6 +1827,9 @@ func (e *Engine) resolveOrphanedForwards() error {
 		for e.Pointer < e.Tape.Len() {
 			if !e.scopeLeft(e.stepLimit) || !e.tick() {
 				return e.evalLimitError(e.stepLimit)
+			}
+			if err := e.tapeSpent(); err != nil {
+				return err
 			}
 			val := e.Tape.At(e.Pointer)
 			// Line-coverage seam (coverage.go): this forward-retry loop steps
@@ -2307,6 +2336,11 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 		if !e.tick() {
 			break
 		}
+		// The run ends where the tape ran out, as it does on the main loop
+		// (tapeSpent): the group's next token is never stepped.
+		if err := e.tapeSpent(); err != nil {
+			return err
+		}
 		if e.Pointer >= e.Tape.Len() {
 			break
 		}
@@ -2421,22 +2455,31 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 		// its tokens leave the tape with them.
 		// A loop the group itself holds is the nearest one and takes the
 		// signal first — `size (for 2 [break])` breaks the inner loop and
-		// size collects its result. Its resolution rewrites the group's
-		// tokens (the loop region, with any paren the signal escaped), so
-		// the depth is read back from the tape.
-		if e.Registry.FlowCtrl != FlowNone && e.loopContWithin(scanIdx+groupExtent(e.Tape, scanIdx)) && e.handleFlowCtrl() {
-			depth = openDepthBetween(e.Tape, scanIdx, e.Pointer)
-			continue
-		}
+		// size collects its result. Its resolution takes the loop's region
+		// off the tape from its mark on, and with it every paren the signal
+		// escaped: the opens between the mark and the pointer, which the
+		// depth gives up. Nothing before the mark changes, so nothing
+		// before it is read (loopInGroup says what reading it cost).
 		if e.Registry.FlowCtrl != FlowNone {
+			markIdx, moveIdx, info, end := e.loopInGroup(depth)
+			if moveIdx >= 0 {
+				depth -= openDepthBetween(e.Tape, markIdx, e.Pointer)
+				e.resolveFlowAt(markIdx, moveIdx, info)
+				continue
+			}
 			e.Registry.HoldFlowAt(e.currentPos())
-			end := scanIdx + groupExtent(e.Tape, scanIdx)
 			e.unwindLiveFrames(scanIdx, end)
 			e.abandonDrivenLoops(scanIdx, end)
 			e.Tape.Splice(scanIdx, end-scanIdx)
 			e.Pointer = savedPointer
 			return nil
 		}
+	}
+
+	// The group's last step may be the one the tape refused, and then the
+	// word waiting for the group must not run on what is left of it.
+	if err := e.tapeSpent(); err != nil {
+		return err
 	}
 
 	// Budget exhausted before the group closed (depth still open with tape
@@ -2481,8 +2524,8 @@ func (e *Engine) loopContWithin(end int) bool {
 	return false
 }
 
-// openDepthBetween is the paren depth at to of a group opening at from:
-// the open markers in [from, to) less the closes among them.
+// openDepthBetween is the paren depth that the tokens in [from, to) add:
+// the open markers among them less the closes.
 func openDepthBetween(tape *Tape, from, to int) int {
 	depth := 0
 	for i := from; i < to; i++ {
@@ -2495,23 +2538,41 @@ func openDepthBetween(tape *Tape, from, to int) int {
 	return depth
 }
 
-// groupExtent is the token count of the paren group opening at open on
-// tape — through its matching close, or to the tape's end when the group
-// never closes.
-func groupExtent(tape *Tape, open int) int {
-	depth := 0
-	for i := open; i < tape.Len(); i++ {
-		v := tape.At(i)
-		if IsOpenParen(&v) {
+// loopInGroup is the loop that takes a signal raised inside an argument
+// group which is depth parens deep at the pointer: the nearest loop ahead
+// (loopAt) that stands before the group's own close. It answers the loop's
+// mark, its move and the move's continuation. Where the group's close comes
+// first no loop is the group's — the signal leaves the group, which is
+// abandoned whole — and the answer is a move of -1 with end, the position
+// after that close, or the tape's length for a group that never closes.
+//
+// The search reads forward from the pointer and stops at the loop. The
+// group's end was counted from the group's open, and the depth after the
+// resolution counted from it once more, until 2026-12-26: two passes over
+// the whole group for every signal. A function that calls itself from
+// inside one group keeps every level of the recursion in that group, so a
+// loop left by a signal at each level cost the square of the depth, and a
+// loop that went round on `continue` at the foot of thirty thousand levels
+// took the whole tape twice a turn: the run's step limit, which ends two
+// million steps in a second, came after more than a minute
+// (TestLoopSignalOutOfEveryLevelIsLinear).
+func (e *Engine) loopInGroup(depth int) (markIdx, moveIdx int, info MoveInfo, end int) {
+	for i := e.Pointer; i < e.Tape.Len(); i++ {
+		v := e.Tape.Ref(i)
+		switch {
+		case IsOpenParen(v):
 			depth++
-		} else if IsCloseParen(&v) {
-			depth--
-			if depth == 0 {
-				return i - open + 1
+		case IsCloseParen(v):
+			if depth--; depth == 0 {
+				return 0, -1, MoveInfo{}, i + 1
+			}
+		default:
+			if markIdx, info, ok := e.loopAt(i); ok {
+				return markIdx, i, info, 0
 			}
 		}
 	}
-	return tape.Len() - open
+	return 0, -1, MoveInfo{}, e.Tape.Len()
 }
 
 // stepWord handles a word (function reference) at the current pointer.
@@ -8029,43 +8090,59 @@ func (e *Engine) exitWithFlowCtrl() ([]Value, error) {
 	return e.Tape.TakeAll(), nil
 }
 
+// loopAt is the loop a break or a continue is resolved against when its
+// move stands at i: a counted or a while loop's move, whose mark is still
+// on the tape. A DRIVEN loop (each, fold, …) is not a loop for a signal: it
+// passes through the region to the enclosing for/while, as it passed
+// through the handler's Go loop (loop.go). A move whose mark is gone is no
+// loop either, and is forgotten. The answer is the mark's position and the
+// move's continuation.
+func (e *Engine) loopAt(i int) (markIdx int, info MoveInfo, ok bool) {
+	v := e.Tape.Ref(i)
+	if !IsMove(v) {
+		return 0, MoveInfo{}, false
+	}
+	info, _ = AsMove(v)
+	if info.Cont == nil || info.Cont.Driver != nil {
+		return 0, MoveInfo{}, false
+	}
+	if markIdx = e.markBefore(i, info.To); markIdx < 0 {
+		delete(e.marks, info.To)
+		return 0, MoveInfo{}, false
+	}
+	return markIdx, info, true
+}
+
 // handleLoopBreak resolves a FlowBreak signal by finding the nearest
 // enclosing for-loop (move with continuation) on this tape and
 // terminating it. Returns true if a loop was found and rewritten,
 // false if no enclosing loop was on the tape.
 func (e *Engine) handleLoopBreak() bool {
-	// Scan forward from current pointer for a move with continuation.
 	for i := e.Pointer; i < e.Tape.Len(); i++ {
-		if IsMove(e.Tape.Ref(i)) {
-			info, _ := AsMove(e.Tape.Ref(i))
-			// A DRIVEN loop (each, fold, …) is not a loop for break: the
-			// signal passes through it to the enclosing for/while, as it
-			// passed through the handler's Go loop (loop.go).
-			if info.Cont != nil && info.Cont.Driver == nil {
-				// Found the for-loop's move. Find its mark.
-				markIdx := e.markBefore(i, info.To)
-				if markIdx < 0 {
-					delete(e.marks, info.To)
-					continue
-				}
-
-				// Unwind any fn frame the break is escaping — its cleanup
-				// tail is about to be discarded with the loop region and
-				// would otherwise leak the per-call stacks (fn_frame.go).
-				e.unwindLiveFrames(markIdx, i)
-				e.abandonDrivenLoops(markIdx, i)
-
-				// Uninstall the iterator (and any body level above it,
-				// NUR204), splice in accumulated results.
-				popIterLevels(info.Cont, true)
-				delete(e.marks, info.To)
-				e.Tape.Splice(markIdx, i-markIdx+1, info.Cont.Results...)
-				e.Pointer = markIdx
-				return true
-			}
+		if markIdx, info, ok := e.loopAt(i); ok {
+			e.breakLoopAt(markIdx, i, info)
+			return true
 		}
 	}
 	return false
+}
+
+// breakLoopAt ends the loop whose mark and move stand at markIdx and
+// moveIdx: its region leaves the tape for the results the loop has
+// gathered, and the pointer stands where the mark was.
+func (e *Engine) breakLoopAt(markIdx, moveIdx int, info MoveInfo) {
+	// Unwind any fn frame the break is escaping — its cleanup tail is
+	// about to be discarded with the loop region and would otherwise leak
+	// the per-call stacks (fn_frame.go).
+	e.unwindLiveFrames(markIdx, moveIdx)
+	e.abandonDrivenLoops(markIdx, moveIdx)
+
+	// Uninstall the iterator (and any body level above it, NUR204), splice
+	// in accumulated results.
+	popIterLevels(info.Cont, true)
+	delete(e.marks, info.To)
+	e.Tape.Splice(markIdx, moveIdx-markIdx+1, info.Cont.Results...)
+	e.Pointer = markIdx
 }
 
 // handleLoopContinue resolves a FlowContinue signal by finding the
@@ -8073,37 +8150,43 @@ func (e *Engine) handleLoopBreak() bool {
 // (discarding the current iteration's partial results). Returns true
 // if a loop was found, false if no enclosing loop was on the tape.
 func (e *Engine) handleLoopContinue() bool {
-	// Scan forward from current pointer for a move with continuation.
 	for i := e.Pointer; i < e.Tape.Len(); i++ {
-		if IsMove(e.Tape.Ref(i)) {
-			info, _ := AsMove(e.Tape.Ref(i))
-			if info.Cont != nil && info.Cont.Driver == nil {
-				// Found the for-loop's move. Find its mark.
-				markIdx := e.markBefore(i, info.To)
-				if markIdx < 0 {
-					delete(e.marks, info.To)
-					continue
-				}
-
-				// Unwind any fn frame the continue is escaping — its cleanup
-				// tail is about to be discarded with the iteration region and
-				// would otherwise leak the per-call stacks (fn_frame.go).
-				e.unwindLiveFrames(markIdx, i)
-				e.abandonDrivenLoops(markIdx, i)
-
-				// Remove values between mark and move (discard partial results).
-				if i-markIdx > 1 {
-					e.Tape.Splice(markIdx+1, i-markIdx-1)
-					// Recalculate move position.
-					i = markIdx + 1
-				}
-				// Set pointer to the move so stepMove fires next.
-				e.Pointer = i
-				return true
-			}
+		if markIdx, _, ok := e.loopAt(i); ok {
+			e.continueLoopAt(markIdx, i)
+			return true
 		}
 	}
 	return false
+}
+
+// continueLoopAt starts the next iteration of the loop whose mark and move
+// stand at markIdx and moveIdx: what the iteration left between them goes,
+// and the pointer stands at the move, whose step fires next.
+func (e *Engine) continueLoopAt(markIdx, moveIdx int) {
+	// Unwind any fn frame the continue is escaping — its cleanup tail is
+	// about to be discarded with the iteration region and would otherwise
+	// leak the per-call stacks (fn_frame.go).
+	e.unwindLiveFrames(markIdx, moveIdx)
+	e.abandonDrivenLoops(markIdx, moveIdx)
+
+	// Remove values between mark and move (discard partial results).
+	if moveIdx-markIdx > 1 {
+		e.Tape.Splice(markIdx+1, moveIdx-markIdx-1)
+	}
+	e.Pointer = markIdx + 1
+}
+
+// resolveFlowAt resolves the registry's signal, a break or a continue,
+// against the loop whose mark and move stand at markIdx and moveIdx, and
+// takes the signal: what handleFlowCtrl does for a caller that has found
+// the loop itself (loopInGroup).
+func (e *Engine) resolveFlowAt(markIdx, moveIdx int, info MoveInfo) {
+	if e.Registry.FlowCtrl == FlowBreak {
+		e.breakLoopAt(markIdx, moveIdx, info)
+	} else {
+		e.continueLoopAt(markIdx, moveIdx)
+	}
+	e.Registry.TakeFlow()
 }
 
 // cleanMarks removes any leftover mark and move entries from the stack.
@@ -8289,6 +8372,9 @@ func (e *Engine) stepCloseParen(reStepped, feedsForward bool) error {
 				for e.Pointer < closeIdx {
 					if !e.scopeLeft(e.stepLimit) || !e.tick() {
 						return e.evalLimitError(e.stepLimit)
+					}
+					if err := e.tapeSpent(); err != nil {
+						return err
 					}
 					val := e.Tape.At(e.Pointer)
 					// Line-coverage seam (coverage.go): this nested forward-

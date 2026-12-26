@@ -9,8 +9,9 @@
 # and TestCheckRunFalsePositive (programs the checker rejects that run
 # clean — counted and sampled, never gated at this budget); and the
 # survival lane, TestSurvival (no generated program may crash the process
-# that runs it, get it killed, stop answering or hit an internal error;
-# each runs in a child process). The seeds move every day:
+# that runs it, get it killed, hold more memory than a child may, stop
+# answering or hit an internal error; each runs in a child process, which
+# ends itself past a ceiling on its memory). The seeds move every day:
 # BORU_FUZZ_SEED_BASE defaults to the UTC date × 100, so 2026-10-19 runs
 # seeds 2026101901 … 2026101920 and no two days repeat a program; set it to
 # replay a day. BORU_FUZZ_SEEDS and BORU_FUZZ_ITERS set the property
@@ -21,7 +22,8 @@
 # Writes OUT_DIR (default fuzz-out/):
 #   findings.jsonl  the tests' own records (BORU_FUZZ_FINDINGS): one line
 #                   per internal error and one summary per fuzzer
-#   go-test.log     the go test -v output
+#   go-test.log     the go test -v output; its progress lines are echoed
+#                   as they come, so a run that dies shows how far it got
 #   report.md       the run in Markdown: each finding with its shrunk
 #                   program, the engine's message and the command that
 #                   reproduces it
@@ -76,7 +78,7 @@ render() { # render <go test exit status> — writes $report, returns the verdic
           elif .test == "TestPropertyRobustness" then
             "| \(.test) | \(.programs) | " + (if .failures == 0 then "clean" else "**\(.failures) internal error(s)**" end) + " |"
           elif .test == "TestSurvival" then
-            "| \(.test) | \(.programs) | " + (if .failures == 0 then "clean" else "**\(.failures) crash(es), kill(s), hang(s) or internal error(s)**" end) + " |"
+            "| \(.test) | \(.programs) | " + (if .failures == 0 then "clean" else "**\(.failures) crash(es), kill(s), memory ceiling(s) passed, hang(s) or internal error(s)**" end) + " |"
           else
             "| \(.test) | \(.programs) | \(.rejected) check-rejected, \(.divergent) of them run clean (reported, not gated) |"
           end' "$findings")
@@ -152,14 +154,21 @@ echo "==> fuzz-daily: seeds $((base + 1))..$((base + seeds)), $iters programs ea
 # its programs' cost has a long tail (each may run for a minute before it is
 # a hang), and a timeout ends the whole test binary, with every finding of
 # the fuzzers it was running.
+#
+# Each run's output goes to the log, and the lines that say how far it has
+# come and how it ended are echoed as they are written. Kept in the log
+# alone, a run whose machine was shut down under it left nothing: the daily
+# build's fuzz job ended that way for seventeen days with an empty step.
+progress='^(=== RUN|--- |ok|FAIL)|fuzz: seeds|survival lane: [0-9]+ (of [0-9]+ )?programs'
+: > "$log"
 ( cd test/go && BORU_FUZZ_SEED_BASE=$base BORU_FUZZ_SEEDS=$seeds BORU_FUZZ_ITERS=$iters \
     BORU_FUZZ_FINDINGS=$findings go test ./langspec/ -run '^(TestPropertyRobustness|TestCheckRunFalsePositive)$' \
-    -count=1 -v -timeout 20m ) > "$log" 2>&1
-rc=$?
+    -count=1 -v -timeout 20m ) 2>&1 | tee -a "$log" | grep --line-buffered -E "$progress" | sed -u 's/^ *//'
+rc=${PIPESTATUS[0]}
 ( cd test/go && BORU_FUZZ_SEED_BASE=$base BORU_FUZZ_SEEDS=$seeds BORU_SURVIVAL_ITERS=$survival_iters \
-    BORU_FUZZ_FINDINGS=$findings go test ./langspec/ -run '^TestSurvival$' -count=1 -v -timeout 20m ) >> "$log" 2>&1
-rc=$((rc | $?))
-grep -E '^(--- |ok|FAIL)|fuzz: seeds|survival lane: [0-9]+ programs' "$log" | sed 's/^ *//'
+    BORU_FUZZ_FINDINGS=$findings go test ./langspec/ -run '^TestSurvival$' -count=1 -v -timeout 20m ) 2>&1 \
+  | tee -a "$log" | grep --line-buffered -E "$progress" | sed -u 's/^ *//'
+rc=$((rc | ${PIPESTATUS[0]}))
 render "$rc"
 verdict=$?
 echo "==> fuzz-daily: report in $report ($([ "$verdict" = 0 ] && echo clean || echo 'FINDINGS or FAILURE'))"

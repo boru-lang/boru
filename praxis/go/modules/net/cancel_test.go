@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -88,6 +89,41 @@ var netPair = []string{
 	`def peer (Net.accept ln)`,
 }
 
+// fillSocket writes to the program's `sock` until a write waits: its peer
+// does not read, so what the system buffers for the connection fills. When
+// a send waits is the system's own. On Linux and macOS a send waits once
+// the buffers are full, whatever its size. Windows takes a send whole,
+// whatever its size, while the socket is within its send quota or has one
+// send buffered (Microsoft's account of Winsock's send buffering, KB
+// 214397), so the first sends on a connection never wait there: the one
+// 64 MiB send this test made of a fresh connection returned at once on
+// Windows, and the run it was to wait in ended with nothing to cancel.
+func fillSocket(t *testing.T, reg *core.Registry) {
+	t.Helper()
+	sc, ok := asSocket(mustRunNet(t, reg, `sock`)[0])
+	if !ok {
+		t.Fatal("sock is not a Socket")
+	}
+	chunk := make([]byte, 64<<10)
+	for range 1 << 14 {
+		if err := sc.conn.SetWriteDeadline(time.Now().Add(250 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		_, err := sc.conn.Write(chunk)
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("filling the socket: %v", err)
+		}
+		if err := sc.conn.SetWriteDeadline(time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatal("a peer that does not read took a gibibyte and no send waited")
+}
+
 // A program waiting on the network is ended by its context: an accept with
 // no one connecting, with a deadline and without; a receive with nothing
 // sent, by each of the three words; a send to a peer that does not read;
@@ -123,10 +159,14 @@ func TestNetWaitsEndWithTheRun(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			reg := netReg(t)
-			// More than the loopback's buffers hold, so a send to a peer
-			// that does not read waits.
+			// More than the loopback's buffers hold, sent on a socket
+			// whose buffers are full already (fillSocket): a send to a
+			// peer that does not read waits, on every system.
 			reg.Defs.Push("big", pure.NewBytes(make([]byte, 64<<20)))
 			mustRunNet(t, reg, c.setup...)
+			if c.name == "send-bytes" {
+				fillSocket(t, reg)
+			}
 			runCancelled(t, reg, c.wait)
 			if c.after != nil {
 				mustRunNet(t, reg, c.after...)

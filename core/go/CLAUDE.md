@@ -193,6 +193,16 @@ on the tape once, so the mark is the nearest behind its move. The
 resolvers looked for it from the start of the tape until 2026-12-09, and
 a recursion through a loop that each level leaves with a signal ran in
 time quadratic in its depth (`TestLoopSignalOutOfEveryLevelIsLinear`).
+Inside a group that a waiting word evaluates, the group's own loop
+resolves the signal (`evalParenGroupAt`), and it keeps a count of the
+parens open in the group. It reads forward from the signal to the loop
+that takes it, or to the group's close where none does (`loopInGroup`),
+and gives up the parens the signal left: the opens between that loop's
+mark and the pointer. Until 2026-12-26 it counted the group's end from
+the group's open, and its depth from there again after the resolution —
+two passes over the whole group for every signal, where a function that
+calls itself from inside one group keeps every level of the recursion in
+it (the same test, run as a word's argument).
 
 Until 2026-10-08 the driven words looped in Go and ran their body on a
 pooled sub-engine per element; the registry `Invoker` that drive ran
@@ -228,6 +238,18 @@ as an unnamed argument through a usurped call, which completes at the end
 of input, was called on what the body left — `def un fn [[Any][Any][true]]
 ; un/u not/uv` answered `false`. A new token loop steps an open paren the
 same way or re-opens that.
+
+Every token loop ends the run where the tape runs out, too. An edit past
+the tape's growth ceiling is dropped (`Tape.Exhausted`), and nothing is
+stepped on a tape that has lost an edit: each loop asks `tapeSpent`
+before each step — the four above and a sealed region's (`sealed.go`) —
+and the group evaluator once more before the word waiting for its group
+runs. Until 2026-12-26 only the main loop and the sealed loop asked. A
+recursion that ran the tape out inside a group went on: the words after
+the call that never returned ran, and `tape_exhausted` was reported once
+every level had unwound, at the position where the run then stood
+(NUR571, `TestTapeSpentEndsEveryStepLoop`). A new token loop asks the
+same way.
 
 A native whose LAST act is running a body — `case`'s matched block or
 default (`if` splices a computed arm inline already) — returns that run as a **call
