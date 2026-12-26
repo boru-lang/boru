@@ -23,7 +23,9 @@ type Options struct {
 	// Err is where an error is reported. With none it is Out.
 	Err io.Writer
 	// Editor reads the lines in place of In: a terminal's line editor,
-	// with its history and its completion.
+	// with its history and its completion. One that is a Recorder is
+	// given what was entered, and one that is a Completer what to
+	// complete with.
 	Editor Editor
 	// Prompt is shown before a line, and Continue before a line that goes
 	// on with a structure the lines before it left open. Without them
@@ -44,6 +46,11 @@ type Options struct {
 	// request to exit, which the loop passes on as any other. Without
 	// one it is host.Report, which writes nothing for such a request.
 	Report func(w io.Writer, err error)
+	// Color has the loop's own report drawn in colour (host.ReportColor).
+	// It is for an Err that is a terminal which shows colour, which is
+	// the host's to find out. A Report of the host's own is not changed
+	// by it.
+	Color bool
 }
 
 // Loop reads lines and evaluates each on a session: see the package's
@@ -57,6 +64,8 @@ type Loop struct {
 	commands     map[string]Command
 	show         func(io.Writer, []core.Value)
 	report       func(io.Writer, error)
+	// record keeps what was entered, where the editor keeps a history.
+	record func(entry string)
 }
 
 // New makes a loop on the session s. It fails for no session, and for a
@@ -70,6 +79,7 @@ func New(s *host.Session, o Options) (*Loop, error) {
 		s: s, editor: o.Editor, out: o.Out, err: o.Err,
 		prompt: o.Prompt, more: o.Continue, script: o.Script,
 		commands: map[string]Command{}, show: o.Show, report: o.Report,
+		record: func(string) {},
 	}
 	if l.out == nil {
 		l.out = io.Discard
@@ -97,13 +107,25 @@ func New(s *host.Session, o Options) (*Loop, error) {
 		l.show = showLine
 	}
 	if l.report == nil {
-		l.report = func(w io.Writer, err error) { host.Report(w, err) }
+		report := host.Report
+		if o.Color {
+			report = host.ReportColor
+		}
+		l.report = func(w io.Writer, err error) { report(w, err) }
 	}
 	for _, c := range append(builtins(), o.Commands...) {
 		if !isName(c.Name) || c.Run == nil {
 			return nil, fmt.Errorf("repl.New: command %q: a command has a Run, and a name of letters, digits, - and _", c.Name)
 		}
 		l.commands[c.Name] = c
+	}
+	// The editor is given what it can use once the loop is whole: the
+	// commands are what the completion offers.
+	if recorder, records := l.editor.(Recorder); records {
+		l.record = recorder.Record
+	}
+	if completer, completes := l.editor.(Completer); completes {
+		completer.CompleteWith(l.Complete)
 	}
 	return l, nil
 }
@@ -165,6 +187,7 @@ func (l *Loop) Run(ctx context.Context) int {
 		}
 		if open.lines == 0 {
 			if name, args, isCommand := command(line); isCommand {
+				l.record(line)
 				err := l.run(name, args)
 				if errors.Is(err, ErrQuit) {
 					return 0
@@ -184,6 +207,9 @@ func (l *Loop) Run(ctx context.Context) int {
 		}
 		src := open.text.String()
 		open = pending{}
+		// The program is recorded before it runs: one that fails is
+		// what its author wants back, to mend.
+		l.record(src)
 		out, err := l.s.Eval(ctx, src)
 		if _, exit := core.ExitCode(err); exit {
 			l.report(l.err, err)

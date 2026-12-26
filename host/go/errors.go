@@ -266,6 +266,20 @@ func ErrorText(err error) string {
 	return core.DiagText(err.Error())
 }
 
+// ErrorTextColor is ErrorText for a terminal that shows colour: the
+// report of an error the engine returned has its code, its position and
+// its marks in the kernel's colours. What the report quotes is escaped as
+// ErrorText escapes it, so the colours are the only sequences in the
+// text. An error of any other kind has no such parts, and its text is
+// ErrorText's.
+func ErrorTextColor(err error) string {
+	be, isBoru := err.(*core.BoruError)
+	if !isBoru {
+		return ErrorText(err)
+	}
+	return be.Render(core.RenderOpts{Color: true})
+}
+
 // Report ends an evaluation as a command-line program does: it writes
 // err's report to w, on a line that starts "error:", and returns the
 // process status (ExitCode). It writes nothing for a nil error, and
@@ -273,8 +287,23 @@ func ErrorText(err error) string {
 //
 //	os.Exit(host.Report(os.Stderr, err))
 func Report(w io.Writer, err error) int {
+	return report(w, err, ErrorText)
+}
+
+// ReportColor is Report for a terminal that shows colour: the report is
+// ErrorTextColor's. Whether a stream is such a terminal is the host's to
+// find out: this package looks at no stream and at no environment. The
+// terminal module (host/term/go) decides it by the stream and by
+// NO_COLOR, with term.Color.
+func ReportColor(w io.Writer, err error) int {
+	return report(w, err, ErrorTextColor)
+}
+
+// report writes err's report to w as text gives it, and returns the
+// process status.
+func report(w io.Writer, err error, text func(error) string) int {
 	if _, exit := core.ExitCode(err); err != nil && !exit {
-		fmt.Fprintln(w, "error:", ErrorText(err))
+		fmt.Fprintln(w, "error:", text(err))
 	}
 	return ExitCode(err)
 }

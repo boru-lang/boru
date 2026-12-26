@@ -72,6 +72,20 @@
 // gives up the line being typed. [Loop.Complete] is what an editor's
 // completion asks.
 //
+// # An editor
+//
+// An [Editor] is where the loop reads its lines; given none, it reads
+// them from In. An editor that keeps a history ([Recorder]) is given each
+// command and each whole program as it was entered, and one that
+// completes ([Completer]) is given [Loop.Complete] to ask. With
+// [Options.Color] an error is reported in the kernel's colours
+// (host.ReportColor); whether the stream shows them is the host's to
+// find out.
+//
+// The terminal module, github.com/boru-lang/boru/host/term/go, is all of
+// that for a terminal: an editor with a history and completion, the
+// answer for colour, and Ctrl-C passed on to the session.
+//
 // # What a host should know
 //
 // A program that reads the input its lines come from needs the engine and
@@ -97,6 +111,7 @@
 // # What it links
 //
 // The package needs package host and the kernel, and nothing else: no
-// terminal library, and no word of the language. It has no line editing,
-// history or colour; a terminal layer gives the loop an [Editor].
+// terminal library, and no word of the language. It has no line editing
+// or history of its own; the terminal module gives the loop an [Editor]
+// that has, and is a module of its own for the library it links.
 package repl

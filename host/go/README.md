@@ -156,8 +156,9 @@ s.Eval(ctx, `def x 10 nosuch`) // an error: x is not defined after it
   signal handler calls it for Ctrl-C.
 - `Session.Unfinished` says whether a source ends inside a structure a
   further line could close, `Session.Complete` lists the names a line
-  could go on with, and `Engine.Lookup` reads a name without running
-  anything.
+  could go on with — words, definitions, types, and after a dot the
+  members of a module or a map — and `Engine.Lookup` reads a name without
+  running anything.
 - What a line did beyond the engine is done: what it printed is printed,
   and a file it wrote is written.
 
@@ -177,8 +178,14 @@ loop, err := repl.New(eng.Session(host.SessionOptions{}), repl.Options{
 os.Exit(loop.Run(ctx))
 ```
 
-It links nothing beyond this module and the kernel. It has no line
-editing, history or colour: a terminal layer gives the loop an `Editor`.
+It links nothing beyond this module and the kernel, and has no line
+editing or history of its own: it reads through an `Editor`, an interface
+of one method, and a terminal layer gives it one. The module
+[`host/term`](../term/go/README.md) is that layer — a line that can be
+changed before it is entered, a history kept in a file, completion on
+Tab, colour, and Ctrl-C for the line that is running — and a module of
+its own because it links a line-editing library, which this one does
+not.
 
 ## The sets a program has
 
@@ -211,6 +218,9 @@ builds one tool at each level.
   that was running. `host.ExitCode` maps an error to a process status,
   `host.ErrorText` is its report with every character a terminal would
   act on escaped, and `host.Report` writes the one and returns the other.
+  `host.ErrorTextColor` and `host.ReportColor` are the same report in the
+  kernel's colours, for a stream the host has found to be a terminal that
+  shows them (`term.Color`, in the terminal module).
   `New` returns the error of a set that failed as the set gave it. The
   package's own codes are `host_error` and `json_error`.
 - **The static check.** With `Options.Check`, a source the check refuses

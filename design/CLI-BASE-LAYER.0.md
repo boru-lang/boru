@@ -4119,6 +4119,154 @@ comment in it is put to the parser at every line. The lexer the count
 uses is built at every call, which is nearly all of the two seconds
 above; a lexer the parser kept would make it a tenth of a second.
 
+**The terminal (the item `term`).** Layer 3 is in, as a module of its
+own.
+
+Done for `term`. The terminal is a module, `host/term/go`, whose package
+`term` is the editor the loop reads with at a terminal. `term.New` makes
+one — its options name the terminal's two ends and the history file —
+and the loop reads its lines with it, has it keep what was entered, and
+gives it the completion to ask. `term.Interrupts` has the interrupt a
+terminal sends for Ctrl-C call a function, which a host makes
+`Session.Cancel`; `term.Color` says whether a stream is to have colour,
+from `NO_COLOR` and from whether the stream is a terminal that shows
+it; `term.IsTerminal` is the answer for a stream of the host's own. The
+module links the engine's module, the kernel under it and
+`chzyer/readline` at v1.5.1 (ruling 13), and nothing else: a seventh
+check of the tier gate holds it to that, as the fifth holds the engine
+from the editor.
+
+*What the loop and the engine gained.* The loop's `Editor` stays an
+interface of one method. Two more are asked of an editor by its type,
+so that a host's own editor can have either: `repl.Recorder`, which is
+given each command and each whole program as it was entered, and
+`repl.Completer`, which is given `Loop.Complete`. `repl.Options.Color`
+has the loop report in colour. The report in colour is the engine's,
+`host.ReportColor` and `host.ErrorTextColor`: it is the kernel's
+renderer and needs no library, and what it quotes is escaped as the
+plain report's is. Whether to use it is decided in the terminal module,
+which is where a stream is looked at.
+
+*The example is its own, and not `tier2 --repl`.* `chzyer/readline`
+imports the standard library's `net` package, for a remote mode this
+module does not use, and the tier gate holds tiers 0 to 3 to no `net`:
+with it, a binary built with cgo on is not statically linked. So
+`tier2 --repl` stays as it was, and `examples/go/terminal` is tier 2's
+REPL with the editor: 124 lines, about 300 KB more than tier2, and
+static with cgo off or with the `netgo` tag. The guide says what it
+costs.
+
+*What the plan left open, and how it was decided.*
+
+- An editor is made only where there is a terminal at both ends: the
+  input is one, and the output, where it is a file, is one. Elsewhere
+  `New` answers `ErrNotTerminal`, which is no failure: the host's lines
+  are a script then. A command whose output goes to a file writes no
+  prompt into it.
+- The module builds for every platform. Where the editor has no
+  terminal — js/wasm and wasip1/wasm, for which readline does not
+  compile — it has the same functions and `New` answers
+  `ErrNotTerminal`, so a host needs no build tags of its own.
+- The history file is the module's own to read and write, and not
+  readline's. It is opened for appending and made with mode 0600, since
+  what is typed at a prompt can be a secret (on Windows a file has no
+  such mode, and the documents say so); read from its end, the last
+  500 lines that can be recalled of its last 1 MiB; and cut in place
+  when it holds more than twice the lines kept, or more than is read.
+  A line with a control character is not recalled: a recalled line is
+  drawn as it is, and the file is one anything can write to. A line
+  that begins with a space is not kept (§5, layer 3), nor a blank line,
+  nor a line entered twice running. A program of several lines is kept
+  a line to a line.
+- Ctrl-C at the prompt gives up the line being typed and the program
+  it went on with. Ctrl-D on an empty line ends the input.
+- Completion puts no space after a name, which can go on with a dot.
+- On Windows an editor wants the process's console at both ends, since
+  readline reads the console's key events whatever it is given, and
+  colour wants a console that has virtual terminal processing on.
+
+*What readline does that the module does not let it.* Six things, each
+found by a test or by reading its source, and each worked round in the
+module; they are upstream's to fix, and the module's guide lists what
+to read again on a new version.
+
+1. Its `Close` races with its own terminal goroutine when no line was
+   read — about one run in a hundred under the race detector — and
+   leaves a goroutine parked. The module has a close sequence of its
+   own, after which nothing of readline's runs.
+2. Ctrl-Z sends the stop signal to the process that started this one
+   as well, and then waits to be told to go on; where nothing stops the
+   process, it waits for good. The key is filtered out.
+3. It installs one handler for the window-size signal for the whole
+   process, which serves the editor made last and writes the width
+   with no lock. The module has none installed, and asks the width as
+   each line starts.
+4. A terminal that reports no size has it divide by zero when it lists
+   candidates. A width of none is taken as 80.
+5. After the up arrow its history position stays at the line brought
+   back, and the next line kept overwrites that one. The position is
+   put back after every line.
+6. Its history file is made with mode 0666, and an error from opening
+   it is dropped. It is given no file.
+
+*A defect of the session's, found by a hand run.* Tab after `Int`
+offered nothing. `Session.Complete` listed the definitions, and a
+type's name and the words for a constant are in no definition table. It
+lists every name a bare word can be now — the list the kernel's hint
+for an undefined word draws on — each once.
+
+*A defect of the module's own, found by reading before it ran.* The
+history file was cut through the file it is appended to. On Windows a
+file opened for appending may add to the file and may not write in its
+place, and Go's `File.Truncate` on it is refused: once a history passed
+a thousand lines, or 1 MiB, no editor would have been made on Windows
+again. No pull request's CI would have said so, being Linux; the daily
+build would have, the day after the merge, since it runs every module's
+tests on Windows. The cut is the platform's now — through the file on
+Unix, by name on Windows — and the tests that cut a file are the ones
+the daily build runs there. Two more were found on the way: the Windows
+file asked a file for its descriptor outright, which the Unix file
+takes care not to, and the two share one function now; and two tests
+took the mode of a file they made from the process's mask, and failed
+under `umask 077`.
+
+*How it is tested.* The tests drive an editor through a
+pseudo-terminal, on Linux: keys are written to the terminal's other
+end, and what the editor draws is read from it. One runs the loop with
+the editor in the test process, and the example's test runs the
+example's `run` so; each sends itself the interrupt. Another runs the
+test binary again as a host whose controlling terminal the
+pseudo-terminal is, so that Ctrl-C is the terminal's own signal.
+Between them they show the item's four: a program over several lines;
+the history, brought back with the up arrow, and from its file by an
+editor made later; a command completed with Tab, the names being the
+loop's own tests'; and Ctrl-C ending a line that would not end, with
+the prompt back and the session going on. The example was run by hand
+as well, through a terminal, for the guide's transcript: a history
+across two runs of the program, a name and a type completed, a real
+Ctrl-C. The module's tests pass thirty times running under the race
+detector, which is how the close race was found.
+
+A pull request's CI is Linux, and the editor's tests are Linux's: a
+pseudo-terminal is where they drive it. The daily build runs every
+module's tests on macOS and on Windows runners, and of this module's
+those are the ones that need no terminal: the history file — made,
+read, cut and added to — and what the package answers for a file. The
+editor at a Windows console is run by no test: it is compiled for every
+Windows target, vetted and linted. The daily build was run on the
+item's branch before it merged, as its workflow asks of terminal code.
+
+*Known limits, each documented where a host's author reads.* A read
+that `Close` ended is left at the terminal and takes what is typed
+next, so an editor is closed when its loop is done, and not to
+interrupt it. Keys typed ahead and unread at `Close` leave readline's
+two goroutines parked. A terminal resized while a line is typed is
+drawn for at its old width until the line is entered. Ctrl-Z at the
+prompt does nothing. Ctrl-C with a list of candidates or a search open
+leaves that first. Home and End work on terminals that send the short
+sequences, and Ctrl-A and Ctrl-E on all. At a continuation prompt a
+line that begins with a slash is completed as a command.
+
 ---
 
 ## 6. The kernel: robustness and security
@@ -4627,7 +4775,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `host` | `host/go`: engine, options, limits, commands, binds, `Eval(ctx)` (done, §4.6: the module links the kernel and nothing else; the static check runs on a registry of its own; every error is a `*core.BoruError` with a position where the run had one; tiers 0 to 4 of the examples are rewritten on it, and two checks of the tier gate hold the module to the kernel and the examples to the engine) | the tier examples use nothing from `core` but values and types |
 | `host-json` | JSON in and out (done, §4.6: `host.FromJSON` and `host.JSONValues`, a reader of the package's own that is strict and places its refusals; `host.ToJSON`, which refuses what JSON cannot say; `host.Print`, which the tier examples now print with; and `host.Flags`, for `--arg`, `--json`, `--file` and `--json-file`, which opens no file itself) | exact integers and key order on a round trip; the targets of §7 |
 | `session` | `Session` and `host/repl`. In slices: a rollback that keeps the registry's type table (done, §5.1); the session and the loop (done, §5.1: `host.Session`, whose line is a transaction on the program's registry and the static check's; the package `host/go/repl`, the loop over a reader and a writer; and `tier2 --repl`, the example) | a failed line leaves no definition behind; scripted-session tests |
-| `term` | `host/term/go` on `chzyer/readline` | multi-line entry, history, completion, Ctrl-C returns to the prompt |
+| `term` | `host/term/go` on `chzyer/readline` (done, §5.1: the module, whose editor the loop reads with at a terminal, with the history file, completion, colour and Ctrl-C; the loop's `Recorder` and `Completer`; a seventh check of the tier gate; and `examples/go/terminal`, since the editor's library links `net` and tier 2 does not) | multi-line entry, history, completion, Ctrl-C returns to the prompt |
 | `boru-on-host` | `lang.Boru` and boru's own REPL on `host`; HOWTO corrected | the existing REPL tests pass against the new loop |
 
 **Dependencies and release**

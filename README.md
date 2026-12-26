@@ -155,6 +155,7 @@ as it needs. Each module's README says how to start:
 | Module | What it gives a program |
 |--------|-------------------------|
 | [`host`](host/go/README.md) | the engine a Go program embeds boru with: built from options — the sets of words a program has, its modules, streams and limits, the static check — with the host's own words declared in a line each, data bound in, and every failure one error type; a session that takes a program a line at a time, and the REPL loop over it (`host/go/repl`); it links the kernel and nothing else |
+| [`term`](host/term/go/README.md) | the terminal a REPL built on `host` reads at: a line editor with a history and completion, colour where the terminal shows it, and Ctrl-C for the line that is running; a module of its own, so that a CLI with no REPL links no line editor |
 | [`core`](core/go/README.md) | the kernel: values, the step loop, and the host's own words |
 | [`parser`](parser/go/README.md) | source text to values |
 | [`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words; and, in its `content` package, the predefined types (times, e-mail addresses, URLs) |
@@ -198,7 +199,8 @@ is tagged, the modules require one another at `v0.0.0` through local
 To build a command-line tool of your own on boru, read
 [Building a CLI on boru](examples/README.md): a working CLI on each tier,
 from the kernel alone to the whole language, built on `host`, with what
-each one links and what a host decides for a program it did not write.
+each one links, a REPL at a terminal, and what a host decides for a
+program it did not write.
 
 ## Documentation
 

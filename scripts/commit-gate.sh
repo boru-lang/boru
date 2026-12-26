@@ -14,6 +14,7 @@
 #   lang/go touched     the assertion lint
 #   pure/, the gate,    the purity gate (make purity-gate)
 #   core/go, host/go,
+#   host/term/go,
 #   go.work, the tier
 #   gate or the tier
 #   examples touched
@@ -129,9 +130,10 @@ elif [ -n "$touched_modules" ]; then
   lane "vet-copies ($touched_modules )" scripts/vet-copies.sh -m "$(echo $touched_modules)"
 fi
 # The purity gate, when a pure module, the gate, the kernel whose names it
-# refuses, the engine the tier gate holds to the kernel, the workspace, the
-# tier programs or the tier examples changed.
-if echo "$changed" | grep -q '^pure/\|^tools/puritygate/\|^core/go/\|^host/go/\|^go\.work$\|^test/go/tiergate/\|^examples/go/'; then
+# refuses, the engine the tier gate holds to the kernel, the terminal it
+# holds to the line editor, the workspace, the tier programs or the tier
+# examples changed.
+if echo "$changed" | grep -q '^pure/\|^tools/puritygate/\|^core/go/\|^host/go/\|^host/term/go/\|^go\.work$\|^test/go/tiergate/\|^examples/go/'; then
   lane "purity gate" make -s purity-gate
 fi
 

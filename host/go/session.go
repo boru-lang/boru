@@ -151,18 +151,23 @@ func (s *Session) Unfinished(src string) bool {
 }
 
 // Complete lists what a program could go on with after prefix, the start
-// of a name: the words, the types and the bound names that begin with it,
-// in order. After a dot it lists the members of what the name before the
-// dot holds — an imported module, a map — each with the path that led to
-// it, so that every candidate stands in place of prefix. A member is one
-// a program can write after a dot: a map's key of any other text is not
-// listed. It is empty when nothing begins so.
+// of a name: the words, the types, the bound names and the words for a
+// constant (true, false, none) that begin with it, in order. After a dot
+// it lists the members of what the name before the dot holds — an
+// imported module, a map — each with the path that led to it, so that
+// every candidate stands in place of prefix. A member is one a program
+// can write after a dot: a map's key of any other text is not listed. It
+// is empty when nothing begins so.
 func (s *Session) Complete(prefix string) []string {
 	var names []string
 	path := ""
 	last := prefix
 	if dot := strings.LastIndex(prefix, "."); dot < 0 {
-		names = s.e.reg.Defs.Names()
+		// Every name a bare word could be, as the kernel lists them for
+		// the hint an undefined word is answered with: a type's name
+		// and a constant's are not definitions, and a program writes
+		// them as it writes a word.
+		names = s.e.reg.SuggestionCandidates()
 	} else if holder, ok := s.e.Lookup(prefix[:dot]); ok {
 		path, last = prefix[:dot+1], prefix[dot+1:]
 		names = members(holder)
@@ -174,7 +179,7 @@ func (s *Session) Complete(prefix string) []string {
 		}
 	}
 	sort.Strings(found)
-	return found
+	return slices.Compact(found)
 }
 
 // Lookup is the value name holds, and whether it holds one: a word, a

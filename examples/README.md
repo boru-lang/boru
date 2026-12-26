@@ -6,8 +6,8 @@ the whole language, with files, processes and the network. The libraries
 are cut into six tiers, and [`go/`](go/) holds a small CLI on each, `tier0`
 to `tier5`. Each is one `main.go` of 88 to 171 lines with its tests
 (`main_test.go`, at 100% coverage), and each differs from the tier below it
-only by what its tier adds; `tier2` has a REPL besides. This guide walks
-through them.
+only by what its tier adds; `tier2` has a REPL besides, and `terminal` is
+that REPL with a line editor. This guide walks through them.
 
 Tiers 0 to 4 are built on [`host`](../host/go/README.md), the library a Go
 program embeds boru with: an engine made from options, the host's own
@@ -18,12 +18,12 @@ Each example runs its arguments, joined with spaces, as one program, and
 prints each value the program leaves, one to a line. A failed program
 prints its error to the standard error and exits 1; no program at all
 prints a usage line and exits 2. `tier2 --repl` reads its programs a line
-at a time instead ([A REPL](#a-repl)).
+at a time instead, and so does `terminal` ([A REPL](#a-repl)).
 
 ```sh
 cd examples/go
 go run ./tier0 'greet "world"'          # 'hello, world'
-go install ./...                        # tier0 … tier5, in $(go env GOPATH)/bin
+go install ./...                        # tier0 … tier5 and terminal, in $(go env GOPATH)/bin
 ```
 
 The transcripts below are the examples installed that way and run.
@@ -90,7 +90,8 @@ outside the run only through the words the host writes. The tier gate
 examples of tiers 0 to 3 with cgo on, and fails if one reaches Go's `net`
 package or cgo, or is not statically linked. It holds `host` to the kernel
 as well: the engine links the interpreter, the parser and the static
-check, and nothing else of boru.
+check, and nothing else of boru. And it holds the terminal module
+([At a terminal](#at-a-terminal)) to the engine and its line editor.
 
 The binaries, built with `CGO_ENABLED=0 go build -trimpath -ldflags='-s -w'`
 by Go 1.27.5 for linux/amd64, come to about 6.4 MB (tier 0), 7.0 MB (1),
@@ -801,14 +802,142 @@ error: [boru/undefined_word]: undefined word: rate
 The loop reads lines and nothing else. It links no terminal library, so
 it has no line editing, history or completion of its own: it reads
 through an interface of one method, `repl.Editor`, which a line editor
-implements, and `Loop.Complete` is what the editor's completion asks. It
-listens for no signal either: Ctrl-C ends the process, as it does any
-command. A host that wants it to end the line that is running calls
-`Session.Cancel` from its signal handler; the
-[package comment](../host/go/repl/doc.go) has the code. A terminal module
-that does both is the plan's next item.
+implements. It listens for no signal either: at `tier2 --repl`, Ctrl-C
+ends the process, as it does any command.
 
 With the loop, tier2's binary is 49 KB larger.
+
+### At a terminal
+
+At `tier2 --repl` a mistyped line is typed again: the loop takes each
+line whole, as the terminal hands it over. The terminal module,
+[`host/term`](../host/term/go/README.md), is the line editor a REPL
+wants at a terminal, and [`terminal`](go/terminal/main.go) is tier 2's
+REPL with it. The engine is tier 2's; this is the rest of its `run`:
+
+```go
+session := eng.Session(host.SessionOptions{KeepStack: true})
+options := repl.Options{
+	In:       stdin,
+	Out:      stdout,
+	Err:      stderr,
+	Script:   true,
+	Commands: commands,
+	// Colour is each stream's own to have: an error is in colour
+	// when the stream errors are written to is a terminal, and
+	// NO_COLOR is not set.
+	Color: term.Color(stderr),
+}
+
+history := ""
+if len(args) == 1 {
+	history = args[0]
+}
+editor, err := term.New(term.Options{In: stdin, Out: stdout, History: history})
+switch {
+case err == nil:
+	// The terminal is given back when the loop ends, and the
+	// interrupt is the process's own again.
+	defer editor.Close()
+	defer term.Interrupts(func() { session.Cancel() })()
+	options.Editor, options.Script = editor, false
+case !errors.Is(err, term.ErrNotTerminal):
+	// The history file could not be opened. ErrNotTerminal is no
+	// failure: there is no terminal to edit at.
+	return host.Report(stderr, err)
+}
+
+loop, err := repl.New(session, options)
+if err != nil {
+	return host.Report(stderr, err)
+}
+return loop.Run(ctx)
+```
+
+```
+$ terminal ~/.terminal_history
+> def double fn [[n:Integer] [Integer] [n mul 2]]
+> double 21
+42
+> [1 2
+.    3]
+42 [1 2 3]
+> /clear
+> nope
+error: [boru/undefined_word]: undefined word: nope
+  --> 1:1
+  1 | nope
+      ^^^^ undefined word: nope
+  = note: the static check refused the program; nothing was run
+  = help: did you mean `Node`, `None`, or `node`?
+> while [true] []
+^Cerror: [boru/cancelled]: the run was cancelled
+  --> source position unknown
+  = the host ended the run through its context (Engine.RunContext); the program did not fail
+> while [true] []^C
+> 1 add 2
+3
+> ^D
+```
+
+What the transcript cannot show is the keys. `double 21` was typed as
+`dou`, Tab, and ` 21`; `/clear` as `/cl` and Tab. The loop that would
+never end was ended with Ctrl-C. The line after it was brought back with
+the up arrow and given up with Ctrl-C, and Ctrl-D on the empty line ended
+the program, with status 0. Started again with the same file, the up
+arrow brings back `1 add 2`.
+
+- **The editor is made at a terminal, and only there.** `term.New` fails
+  with `term.ErrNotTerminal` when the input is a pipe or a file, or the
+  output is a file. That is no failure: the example leaves `Script` on,
+  and the loop reads the lines itself, as `tier2 --repl` does from a
+  pipe. So `terminal < script.boru` runs a script, and `terminal >
+  out.txt` puts no prompt in the file.
+- **A line can be changed before it is entered.** The arrow keys move in
+  it, Ctrl-A and Ctrl-E go to its ends, Ctrl-W, Ctrl-U and Ctrl-K cut.
+  The up and down arrows go through what was entered before, and Ctrl-R
+  searches it.
+- **Tab completes** the word at the cursor: a command at the start of a
+  line, and elsewhere a name the session has — a word, a definition, a
+  type, a member of a module after its dot. Pressed again it lists what
+  the word could be. The editor asks the loop (`Loop.Complete`), and the
+  loop the session, so a function a line defined a moment ago is
+  completed as the words are. No space is put after a name, which can go
+  on with a dot.
+- **The history is kept in the file the host names**, and read back the
+  next time: the last 500 lines. The editor makes the file, for its
+  owner alone (mode 0600); the directory is the host's to make. A real
+  CLI keeps it under the directory `os.UserConfigDir` or
+  `os.UserCacheDir` gives it. A line that begins with a space is not
+  kept. A file that cannot be opened is an error, which the example
+  reports and exits 1 with; with no file named, the history lasts as
+  long as the program.
+- **Ctrl-C is two things.** While a line is typed the editor reads the
+  key and gives the line up. While a line runs, the terminal sends the
+  process an interrupt, and `term.Interrupts` has it call
+  `session.Cancel`: the line ends as `cancelled` and leaves nothing —
+  no definition, no value — and the prompt comes back. Without that
+  line of the example, Ctrl-C ends the program.
+- **An error is in colour** where it will be seen: `term.Color(stderr)`
+  is true when errors go to a terminal and `NO_COLOR` is not set, and
+  the loop then reports with the kernel's colours.
+- **What it costs.** The binary is about 300 KB larger than tier2's, and
+  it has Go's `net` package in it: the line-editing library imports it,
+  though nothing here opens a connection. Built with cgo off, as the
+  sizes in this guide are, the binary is statically linked all the
+  same. Built with cgo on, a binary with `net` in it is linked against
+  the C library, unless it is built with the `netgo` tag. Tiers 0 to 3
+  reach no `net`, and the tier gate holds them to it; that is why the
+  editor is an example of its own, and a module of its own: a CLI with
+  no REPL at a terminal links none of it.
+- **Where there is no terminal to have** — js/wasm and wasip1/wasm —
+  the module has the same functions and `term.New` answers
+  `term.ErrNotTerminal`, so the example builds for every platform and
+  reads a script there. The editor is for Unix and Windows. Its tests
+  drive it through a terminal on Linux; the history file's are run on
+  macOS and Windows too, by the daily build; and the editor at a Windows
+  console is compiled and linted, and no test of this repository runs
+  it.
 
 ## Programs you did not write
 
@@ -948,12 +1077,12 @@ js/wasm; and wasip1/wasm. Three do not build for all of them:
 | `praxis/sdk` | linux/386, linux/arm | voxgig/struct, which the SDK library voxgig/udk requires, does not compile for a 32-bit platform; the package `model` builds there |
 | `lang` | wasip1/wasm, linux/386, linux/arm | it requires both |
 
-So tiers 0 to 4 build for all eleven, and tier 5 for eight. CI's `tiers`
-job ([`scripts/tiers.sh`](../scripts/tiers.sh); `make tiers` locally) links
-every example for every platform, compiles every package of every library
-for each platform it builds for, and runs the tests of tiers 0 to 4 as
-linux/386 binaries as well. The script's `packages` table is where the
-exceptions are written down.
+So tiers 0 to 4 and `terminal` build for all eleven, and tier 5 for eight.
+CI's `tiers` job ([`scripts/tiers.sh`](../scripts/tiers.sh); `make tiers`
+locally) links every example for every platform, compiles every package of
+every library for each platform it builds for, and runs the tests of tiers
+0 to 4 and of `terminal` as linux/386 binaries as well. The script's
+`packages` table is where the exceptions are written down.
 
 ## Before the first release
 
@@ -973,6 +1102,10 @@ in the clone.
 - [`host/go/repl`](../host/go/repl/doc.go): the loop's options, its
   commands, and what its author should know of long programs and shared
   input.
+- [`host/term`](../host/term/go/README.md) and its package documentation
+  ([`doc.go`](../host/term/go/doc.go)): the editor's keys, the history
+  file, what the module links, and what a host should know of the
+  terminal.
 - Each module's README — its sets and packages, and what a host should
   know — linked from the [top-level README](../README.md#use-boru-from-go).
 - [`lang/go`](../lang/go/README.md), where every set and module is wired

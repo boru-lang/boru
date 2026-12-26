@@ -97,7 +97,9 @@
 //
 // [ExitCode] maps an error to a process status, [ErrorText] is its report
 // with every character a terminal would act on escaped, and [Report]
-// writes the one and returns the other. They take any error: [New] returns
+// writes the one and returns the other. [ErrorTextColor] and [ReportColor]
+// are the same report in the kernel's colours, for a terminal the host
+// has found to show them. They take any error: [New] returns
 // the error of a set that failed as the set gave it, which need not be a
 // boru error, and a declaration [Engine.Command] or [Engine.Bind] refuses
 // is a boru error with a code.
@@ -131,11 +133,15 @@
 // next line starts with, as on a calculator. [Session.Cancel] ends the
 // line that is running, from any goroutine. [Session.Unfinished] says
 // whether a source could go on over another line, [Session.Complete] lists
-// the names a line could go on with, and [Engine.Lookup] reads one.
+// the names a line could go on with — words, definitions, types, the
+// members of a module — and [Engine.Lookup] reads one.
 //
 // Package repl (github.com/boru-lang/boru/host/go/repl) is the loop over a
 // session: prompts, commands, programs over several lines, and scripts
-// from a pipe, with the status for the process.
+// from a pipe, with the status for the process. The terminal — a line
+// editor with a history and completion, colour, Ctrl-C for the line that
+// is running — is a module of its own, github.com/boru-lang/boru/host/term/go,
+// because it links a line-editing library and this module links none.
 //
 // # Limits and cancellation
 //
@@ -168,8 +174,9 @@
 // [Session.Cancel], which any goroutine may call at any time. A [Flags]
 // holds the values it was given, and is one goroutine's at a time as
 // well. The package's functions ([Quote], [ExitCode], [ErrorText],
-// [Report], [FromJSON], [JSONValues], [ToJSON], [Print]) keep no state and
-// are safe to call from any goroutine.
+// [ErrorTextColor], [Report], [ReportColor], [FromJSON], [JSONValues],
+// [ToJSON], [Print]) keep no state and are safe to call from any
+// goroutine.
 //
 // A handler may evaluate on the engine that is running it, on the
 // goroutine it was called on. The source runs inside the run in progress

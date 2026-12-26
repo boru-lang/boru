@@ -6,6 +6,7 @@ require (
 	github.com/boru-lang/boru/basic/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/host/go v0.0.0
+	github.com/boru-lang/boru/host/term/go v0.0.0
 	github.com/boru-lang/boru/lang/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/boru-lang/boru/praxis/go v0.0.0
@@ -20,6 +21,7 @@ require (
 	github.com/boru-lang/boru/check/go v0.0.0 // indirect
 	github.com/boru-lang/boru/praxis/sdk/go v0.0.0 // indirect
 	github.com/boru-lang/boru/praxis/sqlite/go v0.0.0 // indirect
+	github.com/chzyer/readline v1.5.1 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
@@ -88,3 +90,5 @@ replace github.com/boru-lang/boru/praxis/sdk/go => ../../praxis/sdk/go
 replace github.com/boru-lang/boru/praxis/sqlite/go => ../../praxis/sqlite/go
 
 replace github.com/boru-lang/boru/host/go => ../../host/go
+
+replace github.com/boru-lang/boru/host/term/go => ../../host/term/go

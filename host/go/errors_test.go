@@ -3,6 +3,7 @@ package host_test
 import (
 	"bytes"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -77,6 +78,84 @@ func TestReport(t *testing.T) {
 	}
 	if strings.ContainsRune(w.String(), '\x1b') {
 		t.Errorf("the report holds a control character: %q", w.String())
+	}
+}
+
+// colours is every sequence that sets a colour or a weight, which is what
+// the kernel's palette is made of.
+var colours = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// hostile is a text with what a terminal would act on in it: an escape
+// sequence that clears the screen, one that sets a colour, the one-byte
+// form of the sequence's start, a carriage return and a bell.
+const hostile = "x\x1b[2J\x1b[31m\u009b2J\r\a"
+
+// A coloured report is the plain report with the kernel's colours in it,
+// and nothing else: whatever an error carries, in any of its parts, the
+// only sequences in the text are the colours.
+func TestErrorTextColor(t *testing.T) {
+	if got := host.ErrorTextColor(nil); got != "" {
+		t.Errorf("no error: %q", got)
+	}
+	// An error that is not the engine's has no parts to colour.
+	if got := host.ErrorTextColor(errors.New("raw \x1b[0m")); got != `raw \u001b[0m` {
+		t.Errorf("any other error: %q", got)
+	}
+
+	e := leaving(t)
+	replacement := "use " + hostile
+	for name, err := range map[string]error{
+		"a failure": fails(t, e, `fail`),
+		"every part an error has": &core.BoruError{
+			Code:       "code" + hostile,
+			Detail:     "detail " + hostile,
+			File:       "file" + hostile,
+			Row:        2,
+			Col:        3,
+			Src:        "word",
+			FullSource: "first " + hostile + "\n  word " + hostile + "\nthird " + hostile,
+			Hint:       "hint " + hostile,
+			Notes:      []string{"note " + hostile},
+			Suggestions: []core.DiagSuggestion{
+				{Message: "help " + hostile, Replacement: &replacement},
+			},
+			Spans: []core.DiagSpan{
+				{Label: "no position " + hostile},
+				{Label: "in the error's source " + hostile, Pos: core.SrcPos{Row: 1, Col: 1, Src: "first"}},
+				{
+					Label: "in a source of its own " + hostile, File: "other" + hostile,
+					Source: "elsewhere " + hostile, Pos: core.SrcPos{Row: 1, Col: 1, Src: "elsewhere"},
+				},
+			},
+		},
+	} {
+		plain := host.ErrorText(err)
+		if plain != err.Error() {
+			t.Errorf("%s: the kernel's report had a character to escape:\n%q", name, err.Error())
+		}
+		coloured := host.ErrorTextColor(err)
+		if !strings.HasPrefix(coloured, "\x1b[1m\x1b[31m[boru/") {
+			t.Errorf("%s: the report's code is not coloured:\n%q", name, coloured)
+		}
+		if got := colours.ReplaceAllString(coloured, ""); got != plain {
+			t.Errorf("%s: without its colours the report is\n%q\nwant the plain report\n%q", name, got, plain)
+		}
+	}
+}
+
+func TestReportColor(t *testing.T) {
+	e := leaving(t)
+	var w bytes.Buffer
+	if status := host.ReportColor(&w, nil); status != 0 || w.Len() != 0 {
+		t.Errorf("no error: status %d, wrote %q", status, w.String())
+	}
+	if status := host.ReportColor(&w, fails(t, e, `leave 4`)); status != 4 || w.Len() != 0 {
+		t.Errorf("a request to leave: status %d, wrote %q", status, w.String())
+	}
+	status := host.ReportColor(&w, fails(t, e, `fail`))
+	want := "error: \x1b[1m\x1b[31m[boru/host_error]:\x1b[0m fail: a failure with \\u001b[2J in it\n"
+	if status != 1 || !strings.HasPrefix(w.String(), want) || !strings.HasSuffix(w.String(), "\n") {
+		t.Errorf("a failure: status %d, wrote %q", status, w.String())
 	}
 }
 
