@@ -247,6 +247,16 @@ func (s *tableScreen) applyCursor() {
 	s.tbl.SetRows(s.rows)
 }
 
+// selected is the current row's index, and -1 when the table has no rows.
+// The table component's own cursor is not that answer: over no rows it is 0
+// or -1 by how the table came to be empty, and by the component's version.
+func (s *tableScreen) selected() int {
+	if s.count == 0 {
+		return -1
+	}
+	return s.tbl.Cursor()
+}
+
 func (s *tableScreen) Init() tea.Cmd       { return nil }
 func (s *tableScreen) Title() string       { return s.title }
 func (s *tableScreen) capturesInput() bool { return false }
@@ -266,7 +276,7 @@ func (s *tableScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 			if key.Matches(msg, a.binding) {
 				// Each action's closure guards against an empty selection, so
 				// row-less actions (add/grant) still work on an empty table.
-				return s, a.run(s.tbl.Cursor())
+				return s, a.run(s.selected())
 			}
 		}
 	}
@@ -299,8 +309,16 @@ func (s *tableScreen) reload() tea.Cmd {
 		s.tbl.SetColumns(append([]table.Column{arrowColumn()}, cols...))
 		s.rows = withArrowCol(rows)
 		s.count = len(rows)
-		if s.tbl.Cursor() >= s.count {
+		// The rows first: the component places a cursor against the rows it
+		// holds, so one set before them is placed against the old ones — and
+		// over none it lands on -1, where it stayed when rows came back, no
+		// row marked or selected until an arrow key moved it.
+		s.tbl.SetRows(s.rows)
+		switch cur := s.tbl.Cursor(); {
+		case cur >= s.count: // fewer rows than before: the last one
 			s.tbl.SetCursor(maxInt(0, s.count-1))
+		case cur < 0: // rows again after none: the first
+			s.tbl.SetCursor(0)
 		}
 		s.applyCursor()
 	}

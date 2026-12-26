@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -24,8 +25,10 @@ import (
 // standInScanner is the govulncheck the gate finds on PATH under test. It
 // ignores its arguments and replays what the environment names: a stream
 // for the ordinary scan, another for the js/wasm scan the gate adds for the
-// playground, a pause before answering, or a failure.
+// playground, a pause before answering, or a failure. Asked to, it notes
+// the directory it was run in.
 const standInScanner = `#!/bin/sh
+[ -z "$VULN_TEST_WHERE" ] || pwd >> "$VULN_TEST_WHERE"
 [ -z "$VULN_TEST_PAUSE" ] || sleep "$VULN_TEST_PAUSE"
 if [ -n "$VULN_TEST_FAIL" ]; then
   echo "$VULN_TEST_FAIL" >&2
@@ -82,8 +85,56 @@ type gateRun struct {
 	exit           int
 }
 
-// runVulnGate runs scripts/vuln.sh over the named modules with the stand-in
-// scanner first on PATH and env (KEY=value) added to the environment.
+// runVulnGate runs scripts/vuln.sh over the named modules — or, for "", over
+// the ones the scanned tree's Makefile lists — with the stand-in scanner
+// first on PATH and env (KEY=value) added to the environment.
+// scannerOnPath puts the stand-in scanner first on PATH: the PATH= entry
+// for a command's environment.
+func scannerOnPath(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "govulncheck"), []byte(standInScanner), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")
+}
+
+// anotherTree is a tree that is not this repository: a Makefile naming two
+// modules, and their directories. It returns the tree and, in the order the
+// Makefile names them, the directories as a shell reports them — with
+// their links resolved (a temporary directory is behind one on macOS).
+func anotherTree(t *testing.T) (tree string, moduleDirs []string) {
+	t.Helper()
+	tree = t.TempDir()
+	if err := os.WriteFile(filepath.Join(tree, "Makefile"), []byte("MODULES := one two/go\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"one", filepath.Join("two", "go")} {
+		if err := os.MkdirAll(filepath.Join(tree, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		moduleDirs = append(moduleDirs, filepath.Join(resolved, dir))
+	}
+	return tree, moduleDirs
+}
+
+// scannedDirs is where the stand-in scanner ran, sorted: the directories
+// it noted in the file VULN_TEST_WHERE named.
+func scannedDirs(t *testing.T, where string) []string {
+	t.Helper()
+	noted, err := os.ReadFile(where)
+	if err != nil {
+		t.Fatalf("the scanner noted no directory: %v", err)
+	}
+	dirs := strings.Fields(string(noted))
+	sort.Strings(dirs)
+	return dirs
+}
+
 func runVulnGate(t *testing.T, modules string, env ...string) gateRun {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -99,19 +150,18 @@ func runVulnGate(t *testing.T, modules string, env ...string) gateRun {
 			t.Skipf("%s is not on PATH", tool)
 		}
 	}
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "govulncheck"), []byte(standInScanner), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	root, err := filepath.Abs(docRoot())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("bash", filepath.Join(root, "scripts", "vuln.sh"), "-m", modules)
+	args := []string{filepath.Join(root, "scripts", "vuln.sh")}
+	if modules != "" {
+		args = append(args, "-m", modules)
+	}
+	cmd := exec.Command("bash", args...)
 	// Outside GitHub's eyes unless the case asks: under GITHUB_ACTIONS the
 	// gate writes annotations, and CI runs this test with it set.
-	cmd.Env = append(os.Environ(), "GITHUB_ACTIONS=", "VULNDB=",
-		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Env = append(os.Environ(), "GITHUB_ACTIONS=", "VULNDB=", "VULN_ROOT=", scannerOnPath(t))
 	cmd.Env = append(cmd.Env, env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -302,6 +352,37 @@ func TestVulnGateReportsProgress(t *testing.T) {
 
 // TestVulnGateUsage: an argument the gate does not know is refused, not
 // read as a module list.
+// TestVulnGateScansAnotherTree: VULN_ROOT names the tree — the release
+// watch's checkout of the last release — and the gate scans THAT tree's
+// modules, the ones its own Makefile lists, each in its own directory
+// there. Scanning this repository under another's name would report the
+// last release clean on the strength of main.
+func TestVulnGateScansAnotherTree(t *testing.T) {
+	tree, moduleDirs := anotherTree(t)
+	where := filepath.Join(t.TempDir(), "where")
+	stream := streamFile(t, scanStream(depFixed))
+	run := runVulnGate(t, "", "VULN_ROOT="+tree, "VULN_TEST_STREAM="+stream, "VULN_TEST_WHERE="+where)
+	if run.exit != 1 {
+		t.Errorf("exit status %d, want 1: each module of the tree reaches the finding\n%s", run.exit, quoted(run.stdout))
+	}
+	// Those two modules and no other: none of this repository's.
+	var scanned []string
+	for _, line := range strings.Split(run.stdout, "\n") {
+		if strings.HasPrefix(line, "==> vuln ") && strings.HasSuffix(line, "in the standard library") {
+			scanned = append(scanned, line)
+		}
+	}
+	if want := []string{
+		"==> vuln one: 1 reached in a dependency, 0 in the standard library",
+		"==> vuln two/go: 1 reached in a dependency, 0 in the standard library",
+	}; strings.Join(scanned, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the modules reported are\n%s\nwant\n%s", quoted(strings.Join(scanned, "\n")), quoted(strings.Join(want, "\n")))
+	}
+	if got := scannedDirs(t, where); strings.Join(got, "\n") != strings.Join(moduleDirs, "\n") {
+		t.Errorf("the scans ran in\n%s\nwant\n%s", quoted(strings.Join(got, "\n")), quoted(strings.Join(moduleDirs, "\n")))
+	}
+}
+
 func TestVulnGateUsage(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("scripts/vuln.sh is a bash script")

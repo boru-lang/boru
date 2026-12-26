@@ -16,6 +16,10 @@
 #                        -C kg check test): every pipeline file and suite
 #                        type-checks, and the nine suites pass — the real
 #                        graph built end to end is most of its two minutes
+#   updates              a dependency update stays mergeable
+#                        (scripts/updates.sh): the update bot's
+#                        configuration names every module of the
+#                        workspace, and every go.mod and go.sum is tidy
 #   vet | lint-assertions | lint
 #   lint-hosts           the host-specific filesystem and terminal code
 #                        (lang/go/native, praxis/go/capabilities, and
@@ -54,6 +58,14 @@
 #   vuln                 the vulnerability gate (scripts/vuln.sh): fails when
 #                        a module reaches a known vulnerability in a
 #                        dependency; the standard library's are listed
+#   vuln-release DIR     the same gate over another checkout — the last
+#                        release's, for the release watch
+#                        (.github/workflows/release-watch.yml)
+#   release-ref [REF]    prints `ref=REF` when the remote has that branch
+#                        or tag (default `release`, the last release) and
+#                        `ref=` when there is no release yet: the release
+#                        watch's "is there a release to scan". A REF that
+#                        was asked for and is not there fails
 #   spec                 the Lean specification of the kernel: its lattice
 #                        matches core/go, the model and theorems build, and
 #                        the model answers core/spec (make -C spec check).
@@ -186,6 +198,36 @@ case "$step" in
       echo "==> [ci] spec: SKIPPED — no Lean toolchain on PATH (see spec/README.md); CI runs it"
     fi ;;
   vuln)             run make vuln ;;
+  vuln-release)     run env VULN_ROOT="${1:?the checkout to scan}" scripts/vuln.sh ;;
+  # The line a workflow step's output takes: `ref=<name>` when the remote
+  # has the branch or tag. With none asked for, the last release — and
+  # `ref=` with a notice while there is none. A name that was asked for
+  # and is not there is a mistake, and fails. The name is asked for whole
+  # (refs/heads/<name>, refs/tags/<name>): a bare name would also match a
+  # branch that merely ends in it. RELEASE_REMOTE is the remote to ask
+  # (default origin; a test names a repository of its own).
+  release-ref)
+    ref=${1:-release}
+    case "$ref" in
+      -*|*[!A-Za-z0-9._/-]*) echo "ci-steps: '$ref' is not a branch or tag name" >&2; exit 2 ;;
+    esac
+    if git ls-remote --exit-code -- "${RELEASE_REMOTE:-origin}" "refs/heads/$ref" "refs/tags/$ref" > /dev/null 2>&1; then
+      echo "==> [ci] scanning '$ref'" >&2
+      echo "ref=$ref"
+    elif [ -n "${1:-}" ]; then
+      echo "ci-steps: the remote has no branch or tag '$ref'" >&2
+      exit 1
+    else
+      echo "==> [ci] the remote has no '$ref' branch: nothing is released yet, and there is nothing to scan" >&2
+      [ -z "${GITHUB_ACTIONS:-}" ] || echo "::notice title=Release watch::no '$ref' branch — nothing is released yet, nothing to scan" >&2
+      echo "ref="
+    fi ;;
+  # A dependency update stays mergeable: the update bot's configuration
+  # names every module of the workspace, and every go.mod and go.sum is
+  # tidy (scripts/updates.sh says why each matters).
+  updates)
+    run scripts/updates.sh bot-check
+    run scripts/updates.sh tidy-check ;;
   direction-gates)  run make test-direction || echo "==> [ci] the direction lane is red by design until the debt is paid; its table is the output" ;;
   race-modules)     run make test-race ;;
   syntax-matrix)    SPECGEN_FULL=1 run make spec-test ;;
@@ -209,7 +251,7 @@ case "$step" in
     done
     exit $rc ;;
   all)
-    for s in build-cli kg-verify kg-test vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit tiers wasm vuln spec; do
+    for s in build-cli kg-verify kg-test updates vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit tiers wasm vuln spec; do
       "$0" "$s"
     done
     echo "==> [ci] every CI step ran" ;;

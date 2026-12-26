@@ -71,6 +71,7 @@ jobs:
           tools: lint
           build-cli: 'true'
       - run: scripts/ci-steps.sh kg-verify
+      - run: scripts/ci-steps.sh updates
       - run: scripts/ci-steps.sh vet
       - run: scripts/ci-steps.sh lint-assertions
       - run: scripts/ci-steps.sh lint

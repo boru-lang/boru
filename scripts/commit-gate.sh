@@ -34,6 +34,10 @@
 #   kg's own code       the pipeline's suite (make -C kg check test):
 #   touched             a minute and a half, most of it the real graph
 #                       built end to end
+#   a go.mod, a go.sum, the update bot's configuration names go.work's
+#   go.work or the      modules, and every go.mod and go.sum is tidy
+#   update bot's file   (scripts/updates.sh)
+#   touched
 #
 # The gate says where it is as it runs: each lane's name as it starts, and
 # a line every 20 seconds (COMMIT_GATE_HEARTBEAT) through any stretch in
@@ -42,7 +46,10 @@
 # "Touched" is the working tree against HEAD (staged, unstaged and
 # untracked files); on a clean tree, HEAD against its merge base with
 # origin/main, so the gate also answers "is this branch ready to push".
-# COMMIT_GATE_ALL=1 runs every lane whatever changed. Each lane prints its
+# COMMIT_GATE_ALL=1 runs every lane whatever changed. COMMIT_GATE_PLAN=1
+# runs none: it prints the lanes the gate would run for this change, a
+# `would run:` line each (test/go/docexamples/commitgate_test.go holds
+# "every lane" to its word that way). Each lane prints its
 # time; the total is checked against the ceiling and a breach is a
 # warning, not a failure — the ceiling is the gate's own contract to keep,
 # and the fix is in this script or in the tests it runs, never in
@@ -89,8 +96,11 @@ beat_stop() {
   beat=""
 }
 
+plan() { [ "${COMMIT_GATE_PLAN:-}" = 1 ]; }
+
 lane() { # lane <name> <command…> — runs it, records the time and the verdict
   local name=$1; shift
+  if plan; then echo "==> [commit-gate] would run: $name"; return 0; fi
   local s=$(date +%s) rc=0
   echo "==> [commit-gate] $name"
   beat_start "$name"
@@ -120,9 +130,18 @@ if [ "${COMMIT_GATE_ALL:-}" = "1" ]; then
 fi
 echo "==> [commit-gate] scope: $scope — $(echo "$changed" | grep -c . || true) files"
 
+# touches <pattern> — a changed file's path matches. From a here-string,
+# never `echo "$changed" | grep -q`: grep -q leaves at its first match, and
+# with a list longer than a pipe holds (64 KB, some 1,900 of this
+# repository's paths) the echo is then killed mid-write — which under
+# pipefail reads as "no match". A change that long skipped lanes without
+# a word: under COMMIT_GATE_ALL=1 the gate ran six to nine of the twenty
+# modules, and neither the purity gate nor the graph's check.
+touches() { grep -q "$1" <<< "$changed"; }
+
 touched_modules=""
 for m in $modules; do
-  if echo "$changed" | grep -q "^$m/"; then touched_modules="$touched_modules $m"; fi
+  if touches "^$m/"; then touched_modules="$touched_modules $m"; fi
 done
 go_files=$(echo "$changed" | grep '\.go$' || true)
 # A spec file the change deleted is not walked: BORU_SPEC_FILES refuses a
@@ -133,13 +152,15 @@ smoke=0
 for m in $engine_modules test/specfix; do
   case " $touched_modules " in *" $m "*) smoke=1 ;; esac
 done
-if echo "$changed" | grep -q '^test/go/langspec/\|^lang/spec/'; then smoke=1; fi
+if touches '^test/go/langspec/\|^lang/spec/'; then smoke=1; fi
 docs=0
-if echo "$changed" | grep -q '\.md$\|^Makefile$\|^kg/\|^scripts/\|^\.github/\|^go\.work\|go\.mod$'; then docs=1; fi
+if touches '\.md$\|^Makefile$\|^kg/\|^scripts/\|^\.github/\|^go\.work\|go\.mod$'; then docs=1; fi
 # The pipeline's own code: its modules and tests, its fixtures, its Makefile.
 # The project file and the built graph are its data, and verify reads them.
+updates=0
+if touches 'go\.mod$\|go\.sum$\|^go\.work$\|^\.github/dependabot\.yml$\|^scripts/updates\.sh$'; then updates=1; fi
 kg_code=0
-if echo "$changed" | grep -q '^kg/[^/]*\.boru$\|^kg/tests/\|^kg/fixtures/\|^kg/Makefile$'; then kg_code=1; fi
+if touches '^kg/[^/]*\.boru$\|^kg/tests/\|^kg/fixtures/\|^kg/Makefile$'; then kg_code=1; fi
 
 # ---- fmt, vet, lint ---------------------------------------------------------
 if [ -n "$go_files" ]; then
@@ -152,7 +173,7 @@ if [ -n "$go_files" ]; then
 fi
 if [ -n "$touched_modules" ]; then
   lane "vet ($touched_modules )" scripts/each-module.sh -m "$touched_modules" go vet -copylocks=false ./...
-  if command -v golangci-lint > /dev/null; then
+  if plan || command -v golangci-lint > /dev/null; then
     lane "golangci-lint ($touched_modules )" scripts/each-module.sh -m "$touched_modules" golangci-lint run --allow-parallel-runners ./...
   else
     failed=1; lanes+=("golangci-lint: MISSING — go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0")
@@ -161,7 +182,7 @@ if [ -n "$touched_modules" ]; then
 fi
 # The no-copy ratchet on the touched modules, or on every module when the
 # ratchet itself (its tool, its ceilings, its script) changed.
-if echo "$changed" | grep -q '^tools/vetcopies/\|^scripts/vet-copies\.sh$\|^go\.work$'; then
+if touches '^tools/vetcopies/\|^scripts/vet-copies\.sh$\|^go\.work$'; then
   lane "vet-copies (every module)" scripts/vet-copies.sh
 elif [ -n "$touched_modules" ]; then
   lane "vet-copies ($touched_modules )" scripts/vet-copies.sh -m "$(echo $touched_modules)"
@@ -170,7 +191,7 @@ fi
 # refuses, the engine the tier gate holds to the kernel, the terminal it
 # holds to the line editor, the workspace, the tier programs or the tier
 # examples changed.
-if echo "$changed" | grep -q '^pure/\|^tools/puritygate/\|^core/go/\|^host/go/\|^host/term/go/\|^go\.work$\|^test/go/tiergate/\|^examples/go/'; then
+if touches '^pure/\|^tools/puritygate/\|^core/go/\|^host/go/\|^host/term/go/\|^go\.work$\|^test/go/tiergate/\|^examples/go/'; then
   lane "purity gate" make -s purity-gate
 fi
 
@@ -183,7 +204,7 @@ unit_tests() {
     local pkgs="./..."
     case "$m" in
       lang/go|cmd/go)
-        if ! echo "$changed" | grep -q "^$m/go\.mod$"; then
+        if ! touches "^$m/go\.mod$"; then
           pkgs=$(echo "$changed" | grep "^$m/.*\.go$" | xargs -r -n1 dirname | sort -u | sed "s#^$m#.#" | paste -sd' ' -)
           [ -n "$pkgs" ] || continue
         fi ;;
@@ -209,13 +230,18 @@ smoke_run() {
 # otherwise. The heartbeat speaks for them meanwhile. The wait names the two
 # jobs — a bare `wait` would wait for the heartbeat too, which never ends.
 runs=()
-if [ -n "$touched_modules" ]; then
-  ( unit_tests > "$tmp/unit.log" 2>&1; echo $? > "$tmp/unit.rc" ) &
-  runs+=($!)
-fi
-if [ "$smoke" = 1 ]; then
-  ( smoke_run > "$tmp/smoke.log" 2>&1; echo $? > "$tmp/smoke.rc" ) &
-  runs+=($!)
+if plan; then
+  [ -z "$touched_modules" ] || echo "==> [commit-gate] would run: unit tests ($touched_modules )"
+  [ "$smoke" != 1 ] || echo "==> [commit-gate] would run: langspec smoke"
+else
+  if [ -n "$touched_modules" ]; then
+    ( unit_tests > "$tmp/unit.log" 2>&1; echo $? > "$tmp/unit.rc" ) &
+    runs+=($!)
+  fi
+  if [ "$smoke" = 1 ]; then
+    ( smoke_run > "$tmp/smoke.log" 2>&1; echo $? > "$tmp/smoke.rc" ) &
+    runs+=($!)
+  fi
 fi
 s=$(date +%s)
 if [ ${#runs[@]} -gt 0 ]; then
@@ -230,6 +256,12 @@ fi
 if [ -f "$tmp/smoke.rc" ]; then
   cat "$tmp/smoke.log"
   if [ "$(cat "$tmp/smoke.rc")" = 0 ]; then lanes+=("langspec smoke: ok in $(( $(date +%s) - s ))s"); else failed=1; lanes+=("langspec smoke: FAILED in $(( $(date +%s) - s ))s"); fi
+fi
+
+# ---- dependency updates -----------------------------------------------------
+if [ "$updates" = 1 ]; then
+  updates_check() { scripts/updates.sh bot-check && scripts/updates.sh tidy-check; }
+  lane "updates: the bot's module list, tidy go.mod and go.sum" updates_check
 fi
 
 # ---- the knowledge graph ------------------------------------------------------
@@ -263,6 +295,10 @@ if [ "$kg_code" = 1 ]; then
 fi
 
 # ---- the verdict ---------------------------------------------------------------
+if plan; then
+  echo "==> [commit-gate] a plan only (COMMIT_GATE_PLAN=1): nothing was run"
+  exit 0
+fi
 total=$(( $(date +%s) - t0 ))
 echo
 echo "==> [commit-gate] lanes:"
