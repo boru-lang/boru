@@ -316,18 +316,23 @@ func NewDynamicTypeTable() *TypeTable {
 // Nth mint in any two sibling tables the same ID: a `refine Integer`
 // minted in one inline module was teq-identical to a `refine String`
 // minted in another, and to the first top-level mint after the
-// import (design/OPEN-WORDS.0.md §4.2; pinned in mintid_test.go and
-// lang/spec/module-instance.tsv §7). Who shares:
+// import (design/OPEN-WORDS.0.md §4.2; pinned in
+// typetable_restore_test.go and lang/spec/module-instance.tsv §7). Who
+// shares:
 //
 //   - CloneDynamic (concurrent forks — await results escape): SHARES.
 //   - Module sub-registries (exports escape): adopt the importing
 //     tree's counter via AdoptSeqFrom (RunModuleBody, boru:io's build).
-//   - Clone (rollback sandboxes): COPIES. Sandbox mints are discarded
-//     on restore, so the parent's later mints must reproduce the same
-//     IDs as if the sandbox never minted — that copy is what keeps a
-//     check-mode engine and a plain run of the same program minting
-//     identical IDs (the type-soundness ratchet compares the two by
-//     identity).
+//   - Clone (a rollback's snapshot): shares nothing. The snapshot is
+//     restored INTO the table it was taken of (Restore), never put in
+//     its place: a registry given the clone for its table counts apart
+//     from the modules it has loaded, which drew their counter from
+//     the table it had.
+//
+// The count only goes forward. No rollback puts it back — not the
+// predicate sandbox's, which runs on a fork while the fork's maker
+// mints on the same counter, nor a host's — so an identity is given
+// out once, whatever became of the type it named.
 //
 // One counter per tree — rather than per process — keeps dynamic IDs
 // a deterministic function of the program: two engines running the
@@ -650,9 +655,9 @@ func (tt *TypeTable) Retire(def *Type) {
 	delete(tt.byID, IDOf(def))
 }
 
-// Clone returns a deep copy of tt — used for snapshot/restore around
-// predicate sandbox boundaries. Type pointers are shared (defs are
-// immutable once minted); only the stacks themselves are duplicated.
+// Clone returns a deep copy of tt — the snapshot a rollback takes, which
+// Restore puts back. Type pointers are shared (defs are immutable once
+// minted); only the indexes themselves are duplicated.
 func (tt *TypeTable) Clone() *TypeTable {
 	if tt == nil {
 		return nil
@@ -662,12 +667,11 @@ func (tt *TypeTable) Clone() *TypeTable {
 		byName:    make(map[string]*Type, len(tt.byName)),
 		parts:     make(map[string]bool, len(tt.parts)),
 		MintOwner: tt.MintOwner,
-		// COPY the mint counter, don't share it: Clone is the rollback
-		// snapshot (predicate / compile sandboxes), whose mints are
-		// discarded on restore. The parent's later mints must reproduce
-		// the same IDs as if the sandbox never minted — that is what
-		// keeps a check-mode pass and a plain run of the same program
-		// minting identical IDs. See mintID.
+		// A counter of its own, never the table's: a snapshot is not
+		// minted on, and the table's counter is the one the registry's
+		// tree mints from. It starts where the table's stands, so a
+		// clone that is minted on (a test's) goes on from there. See
+		// mintID.
 		seq: new(atomic.Int64),
 	}
 	if tt.seq != nil {
@@ -683,6 +687,34 @@ func (tt *TypeTable) Clone() *TypeTable {
 		nt.parts[k] = v
 	}
 	return nt
+}
+
+// Restore puts tt's indexes back as snap has them, snap being a Clone
+// taken of tt earlier: the types minted since are the table's no longer.
+// snap is spent — its indexes are tt's from here on.
+//
+// The table stays the one it was, and its counter with it. Every module
+// a registry has loaded draws its identities from that counter
+// (AdoptSeqFrom), and every fork shares it (CloneDynamic). A rollback
+// that gave the registry the clone in place of its table gave it the
+// clone's counter too, one nothing else counted on: the registry and its
+// modules then minted the same identity each, and a value of a type a
+// module made was taken for one of an unrelated type the program made
+// next (`inst is P` true).
+//
+// The count is left where it stands, so an identity is given out once
+// whatever became of the type it named. A value of a type that was rolled
+// back may have outlived it — in a store, in another process, in a table
+// that shares the counter — and is never taken for a value of a type
+// minted later. Nor may the count be put back: the counter is shared
+// with tables whose mints since the snapshot stand, a concurrent fork's
+// maker among them.
+func (tt *TypeTable) Restore(snap *TypeTable) {
+	if tt == nil || snap == nil {
+		return
+	}
+	tt.byID, tt.byName, tt.parts = snap.byID, snap.byName, snap.parts
+	tt.MintOwner = snap.MintOwner
 }
 
 // builtinDecl describes one builtin type. The declarative list below

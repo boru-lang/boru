@@ -447,13 +447,15 @@ func TestCheckTakesAnUnnamedBoundTypeForSomeType(t *testing.T) {
 }
 
 // A check that is rolled back leaves no module loaded and no type kind
-// registered. The types go back with the rest, and a module left loaded
-// keeps its types' identities while the count gives them out again: the
-// module's next import mints nothing, so the next type a program defines
-// and one of the module's are one type to the check. The proof is a
-// program that hands a value of its own type where the module's tensor is
-// asked for. The check refuses it; with the module left loaded, the check
-// let it through, and it failed part of the way into its run.
+// registered, and leaves the registry the type table it had. The types go
+// back with the rest, so a module left loaded would have its types out of
+// the table and nothing to put them back: its next import finds it loaded
+// and mints nothing. The table stays the registry's own because the
+// modules it has loaded mint from that table's counter; the first version
+// put the count back as well, and a module left loaded then had, for its
+// types, identities the count gave out again. The program at the end
+// hands a value of its own type where the module's tensor is asked for,
+// and the check refuses it.
 func TestARolledBackCheckLeavesNoModuleLoaded(t *testing.T) {
 	const imports = `import "boru:matrix-util"`
 	const mistaken = `def Celsius refine Integer  ` + imports +
@@ -488,11 +490,14 @@ func TestARolledBackCheckLeavesNoModuleLoaded(t *testing.T) {
 				t.Fatalf("the first check: %v, with %d registries built", err, len(built))
 			}
 			twin := built[1]
-			kinds := twin.Ideals.Names()
+			kinds, types := twin.Ideals.Names(), twin.Types
 
 			rollBack(t, e)
 			if twin.Modules.IsLoaded("matrix-util") {
 				t.Error("the module the pass loaded is still loaded")
+			}
+			if twin.Types != types {
+				t.Error("the rollback gave the registry another type table: the modules it has loaded count on the one it had")
 			}
 			if got := twin.Ideals.Names(); !slices.Equal(got, kinds) {
 				t.Errorf("the type kinds are %v, want %v as before the pass", got, kinds)

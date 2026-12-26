@@ -3950,6 +3950,38 @@ Two kernel changes make it possible, both wanted for their own sake:
 boru's own REPL then becomes a client of these layers with the full
 registry, and the HOWTO is corrected.
 
+### 5.1 As built
+
+**A rollback keeps the registry's type table (the first slice).** A
+line's transaction undoes a line on the program's registry, as the
+static check's rollback undoes a pass on its own (§4.6). Both take a
+copy of the type table beforehand and, to undo, put the copy in the
+table's place. The kernel's sandbox for a predicate did the same, for
+every predicate a program ran. A copy counts on a counter of its own,
+and every module a registry has loaded mints its type identities from
+the counter of the table the registry had when it loaded them. So once
+a predicate had run, a program and its modules counted apart, and the
+next type each made had one identity: an instance of a class that a
+module's function made at a call was an instance of an unrelated class
+the program defined next (`inst is P` answered `true`), with the static
+check or without it. `main` had it, and no rollback of the host's was
+needed to reach it.
+
+The kernel now restores a type table in place: `TypeTable.Restore` puts
+the indexes back and leaves the table and its counter where they are.
+The count is left where it stands, by the predicate sandbox and by the
+host's rollback alike, so an identity is given out once: a value of a
+type that was taken back, which a store or another process may still
+hold, is never taken for a value of a type made later. The count
+cannot be put back in any case. The counter is shared with tables
+whose types stand — a predicate runs on a fork while the fork's maker
+mints on the same counter — and the review of the change showed the
+maker's next two types with one identity when the sandbox put the
+count back. The spec has the program that showed the defect
+(`lang/spec/module-instance.tsv` §7), and the kernel's tests hold the
+table, its counter and the count in place
+(`core/go/typetable_restore_test.go`).
+
 ---
 
 ## 6. The kernel: robustness and security
@@ -4457,7 +4489,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `host` | `host/go`: engine, options, limits, commands, binds, `Eval(ctx)` (done, §4.6: the module links the kernel and nothing else; the static check runs on a registry of its own; every error is a `*core.BoruError` with a position where the run had one; tiers 0 to 4 of the examples are rewritten on it, and two checks of the tier gate hold the module to the kernel and the examples to the engine) | the tier examples use nothing from `core` but values and types |
 | `host-json` | JSON in and out (done, §4.6: `host.FromJSON` and `host.JSONValues`, a reader of the package's own that is strict and places its refusals; `host.ToJSON`, which refuses what JSON cannot say; `host.Print`, which the tier examples now print with; and `host.Flags`, for `--arg`, `--json`, `--file` and `--json-file`, which opens no file itself) | exact integers and key order on a round trip; the targets of §7 |
-| `session` | `Session` and `host/repl` | a failed line leaves no definition behind; scripted-session tests |
+| `session` | `Session` and `host/repl`. In slices: a rollback that keeps the registry's type table (done, §5.1); the session and the loop | a failed line leaves no definition behind; scripted-session tests |
 | `term` | `host/term/go` on `chzyer/readline` | multi-line entry, history, completion, Ctrl-C returns to the prompt |
 | `boru-on-host` | `lang.Boru` and boru's own REPL on `host`; HOWTO corrected | the existing REPL tests pass against the new loop |
 

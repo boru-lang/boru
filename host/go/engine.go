@@ -609,21 +609,22 @@ func (e *Engine) check(ctx context.Context, src string, keep bool) ([]core.Check
 	return slices.Clone(e.diags), runError(err, at, src)
 }
 
-// marked is what a pass over a registry can leave on it: the definitions,
-// the types a program defined and the count their identities are drawn
-// from, the context stack, the modules loaded, and the type kinds a
-// module's import registered.
+// marked is what a source can leave on a registry: the definitions, the
+// types a program defined, the context stack, the modules loaded, and the
+// type kinds a module's import registered.
 //
 // They go back together or the registry is no longer one a program could
-// have made. A type is told from another by an identity minted from the
-// count. Put the count back and leave a module loaded, and the types that
-// module minted keep identities the count will give out again: the import
-// that would have minted them afresh finds the module loaded and mints
-// nothing, so the next type a program defines and one of the module's are
-// one type to the check, which passes a value of the one where the other
-// is asked for. And with the definitions put back alone, a type's name
-// would stay taken, and the source that defined it would be refused the
-// next time it was read.
+// have made. With the definitions put back alone, a type's name would stay
+// taken, and the source that defined it would be refused the next time it
+// was read. A module the source loaded goes with the types: its types went
+// into the table as it was imported and come out with the rest, and an
+// import that finds the module loaded puts nothing back.
+//
+// The types go back into the registry's own table (core.TypeTable.Restore),
+// which keeps its counter: every module the registry has loaded mints its
+// identities from that counter, and a registry given another table counts
+// apart from them. The count is not put back, so no identity is given out
+// twice, whatever a source that was taken back had made.
 type marked struct {
 	defs     core.EntriesSnapshot
 	types    *core.TypeTable
@@ -648,12 +649,12 @@ func mark(r *Registry) marked {
 	}
 }
 
-// restore puts r back as it was when m was taken. The kinds go back as a
-// registry of their own, in the order they were registered, since one
-// cannot be taken out of a registry.
+// restore puts r back as it was when m was taken, m being spent by it. The
+// kinds go back as a registry of their own, in the order they were
+// registered, since one cannot be taken out of a registry.
 func (m marked) restore(r *Registry) {
 	r.Defs.RestoreEntriesSnapshot(m.defs)
-	r.Types = m.types
+	r.Types.Restore(m.types)
 	r.Contexts.Restore(m.contexts)
 	r.Modules.Loaded = m.loaded
 	r.Ideals = core.NewIdealRegistry()
