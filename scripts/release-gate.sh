@@ -9,9 +9,9 @@
 # With no COMMIT the candidate is the head of the most recent successful
 # daily build on main, so the second condition holds by construction; to
 # release something newer, run the daily build on main first
-# (`gh workflow run daily.yml`). A third condition keeps the release branch
-# a snapshot of main: the last release must already be merged into the
-# candidate (scripts/release.sh merges each release back into main).
+# (`gh workflow run daily.yml`). A third condition keeps every release an
+# ancestor of the next: the last release must already be merged into the
+# candidate (scripts/release.sh merges each release into main, as history).
 #
 # Prints the commit, and writes commit=<sha> to $GITHUB_OUTPUT when set.
 # Needs gh (a token that may read the repository's Actions) and a checkout

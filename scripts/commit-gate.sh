@@ -28,6 +28,9 @@
 #   spec file touched   BORU_SPEC_FILES — every per-row verdict (a wrong
 #                       answer, a check false positive, a type-soundness
 #                       violation) asserts; the corpus-wide counts report
+#   a release script    the release scripts' tests (make test-release):
+#   or their tests      the three scripts on a made-up repository, a
+#   touched             minute and more, beside the two runs above
 #   docs, Makefile,     the knowledge graph against the tree
 #   scripts, kg, CI,    (make -C kg verify, which needs the CLI built)
 #   a go.mod touched
@@ -41,7 +44,7 @@
 #
 # The gate says where it is as it runs: each lane's name as it starts, and
 # a line every 20 seconds (COMMIT_GATE_HEARTBEAT) through any stretch in
-# which a lane, or the two test runs, would otherwise say nothing.
+# which a lane, or the test runs, would otherwise say nothing.
 #
 # "Touched" is the working tree against HEAD (staged, unstaged and
 # untracked files); on a clean tree, HEAD against its merge base with
@@ -153,6 +156,9 @@ for m in $engine_modules test/specfix; do
   case " $touched_modules " in *" $m "*) smoke=1 ;; esac
 done
 if touches '^test/go/langspec/\|^lang/spec/'; then smoke=1; fi
+# The release scripts, the heartbeat they speak through, and their tests.
+release=0
+if touches '^scripts/release\.sh$\|^scripts/release-verify\.sh$\|^scripts/release-rehearsal\.sh$\|^scripts/with-heartbeat\.sh$\|^test/go/release/'; then release=1; fi
 docs=0
 if touches '\.md$\|^Makefile$\|^kg/\|^scripts/\|^\.github/\|^go\.work\|go\.mod$'; then docs=1; fi
 # The pipeline's own code: its modules and tests, its fixtures, its Makefile.
@@ -195,7 +201,8 @@ if touches '^pure/\|^tools/puritygate/\|^core/go/\|^host/go/\|^host/term/go/\|^g
   lane "purity gate" make -s purity-gate
 fi
 
-# ---- unit tests of what changed, and the smoke corpus, side by side ----------
+# ---- unit tests of what changed, the smoke corpus, the release scripts' tests,
+# ---- side by side -------------------------------------------------------------
 tmp=$(mktemp -d); trap 'beat_stop; rm -rf "$tmp"' EXIT
 
 unit_tests() {
@@ -211,7 +218,10 @@ unit_tests() {
     esac
     echo "==> [commit-gate] go test $m: $pkgs"
     if [ "$m" = "test/go" ]; then
-      ( cd "$m" && go test -timeout 10m $(go list ./... | grep -v '/langspec$') ) || rc=1
+      # The corpus is the smoke's, and the release scripts' tests are a
+      # run of their own: they are longer than the module's other packages
+      # together, and are for a change to the scripts or to them.
+      ( cd "$m" && go test -timeout 10m $(go list ./... | grep -v -e '/langspec$' -e '/release$') ) || rc=1
     else
       ( cd "$m" && go test -timeout 10m $pkgs ) || rc=1
     fi
@@ -226,13 +236,19 @@ smoke_run() {
   ( cd test/go && BORU_SPEC_FILES="$files" go test -timeout 10m ./langspec/ -skip "$smoke_skip" )
 }
 
-# Each writes to its log, shown when both are in: the two would interleave
-# otherwise. The heartbeat speaks for them meanwhile. The wait names the two
+release_tests() {
+  echo "==> [commit-gate] the release scripts' tests"
+  make -s test-release
+}
+
+# Each writes to its log, shown when all are in: they would interleave
+# otherwise. The heartbeat speaks for them meanwhile. The wait names the
 # jobs — a bare `wait` would wait for the heartbeat too, which never ends.
 runs=()
 if plan; then
   [ -z "$touched_modules" ] || echo "==> [commit-gate] would run: unit tests ($touched_modules )"
   [ "$smoke" != 1 ] || echo "==> [commit-gate] would run: langspec smoke"
+  [ "$release" != 1 ] || echo "==> [commit-gate] would run: release tests"
 else
   if [ -n "$touched_modules" ]; then
     ( unit_tests > "$tmp/unit.log" 2>&1; echo $? > "$tmp/unit.rc" ) &
@@ -242,10 +258,14 @@ else
     ( smoke_run > "$tmp/smoke.log" 2>&1; echo $? > "$tmp/smoke.rc" ) &
     runs+=($!)
   fi
+  if [ "$release" = 1 ]; then
+    ( release_tests > "$tmp/release.log" 2>&1; echo $? > "$tmp/release.rc" ) &
+    runs+=($!)
+  fi
 fi
 s=$(date +%s)
 if [ ${#runs[@]} -gt 0 ]; then
-  beat_start "unit tests and the langspec smoke"
+  beat_start "the test runs"
   wait "${runs[@]}"
   beat_stop
 fi
@@ -256,6 +276,10 @@ fi
 if [ -f "$tmp/smoke.rc" ]; then
   cat "$tmp/smoke.log"
   if [ "$(cat "$tmp/smoke.rc")" = 0 ]; then lanes+=("langspec smoke: ok in $(( $(date +%s) - s ))s"); else failed=1; lanes+=("langspec smoke: FAILED in $(( $(date +%s) - s ))s"); fi
+fi
+if [ -f "$tmp/release.rc" ]; then
+  cat "$tmp/release.log"
+  if [ "$(cat "$tmp/release.rc")" = 0 ]; then lanes+=("release tests: ok in $(( $(date +%s) - s ))s"); else failed=1; lanes+=("release tests: FAILED in $(( $(date +%s) - s ))s"); fi
 fi
 
 # ---- dependency updates -----------------------------------------------------

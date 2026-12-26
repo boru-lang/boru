@@ -70,7 +70,7 @@ func TestCommitGateRunsEveryLaneWhenAskedTo(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"lint-assertions", "vet-copies (every module)", "purity gate", "langspec smoke",
+		"lint-assertions", "vet-copies (every module)", "purity gate", "langspec smoke", "release tests",
 		"updates: the bot's module list, tidy go.mod and go.sum", "kg verify", "kg check and tests",
 	} {
 		found := false

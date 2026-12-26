@@ -31,14 +31,23 @@
 #                        under pure/ computes and changes nothing
 #   test-module D [ONLY] one module's tests (ONLY=root: its root package
 #                        alone; ONLY=rest: every other package); test/go
-#                        never includes the langspec corpus
+#                        never includes the langspec corpus, nor the
+#                        release scripts' tests
 #   test-modules-core    the small modules in one go (everything but
 #                        lang/go, cmd/go, test/go)
 #   test-modules         every module's tests except test/go/langspec
+#                        and test/go/release
 #   test-modcache-core   the small published modules' tests from a module
 #                        cache (scripts/test-modcache.sh): each one's zip
 #                        built for HEAD and tested as a consumer has it,
 #                        with nothing of the repository around it
+#   release-rehearsal    the release of HEAD, rehearsed
+#                        (scripts/release-rehearsal.sh): scripts/release.sh
+#                        pins, tags and pushes every published module to a
+#                        scratch remote on this machine, and the CLI is
+#                        installed from that remote as after a release
+#   test-release         the release scripts' tests (make test-release):
+#                        the three scripts on a made-up repository
 #   test-langspec N      langspec shard N of $(make langspec-shard-count)
 #   test-langspec-all    every langspec shard in sequence, refreshing
 #                        test/go/langspec/GATE_STATUS.md
@@ -147,6 +156,8 @@ case "$step" in
   test-modules)     run make test-modules ;;
   test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go host/go host/term/go praxis/go praxis/sqlite/go praxis/sdk/go" ;;
   test-modcache)    run scripts/test-modcache.sh ;;
+  release-rehearsal) run scripts/release-rehearsal.sh ;;
+  test-release)     run make test-release ;;
   test-langspec)    run make test-langspec SHARD="${1:?shard number}" ;;
   test-langspec-all)
     n=$(make -s langspec-shard-count)
@@ -262,7 +273,7 @@ case "$step" in
     done
     exit $rc ;;
   all)
-    for s in build-cli kg-verify kg-test updates vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit tiers wasm vuln spec; do
+    for s in build-cli kg-verify kg-test updates vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core release-rehearsal test-release test-langspec-all parser-parity cover-gate-core race-gates test-32bit tiers wasm vuln spec; do
       "$0" "$s"
     done
     echo "==> [ci] every CI step ran" ;;

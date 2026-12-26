@@ -1,7 +1,7 @@
-.PHONY: all brand-audit build install test test-race test-32bit test-module test-modcache commit-gate test-ts test-ts-core test-ts-parser test-ts-parser-package vet fmt fmt-docs lint vuln tidy updates-check bench clean cover cover-gate cover-profile cover-check cover-html cover-html-open \
+.PHONY: all brand-audit build install test test-race test-32bit test-module test-modcache test-release commit-gate test-ts test-ts-core test-ts-parser test-ts-parser-package vet fmt fmt-docs lint vuln tidy updates-check bench clean cover cover-gate cover-profile cover-check cover-html cover-html-open \
         spec-gen spec-test crossdiff parser-crossdiff parser-parity cover-gate-core cover-gate-check cover-gate-parser \
         fuzz \
-        publish publish-basic publish-lang publish-cmd release tags \
+        publish release release-rehearsal tags \
         viz viz-tools viz-clean viz-index \
         viz-callvis viz-callgraph viz-goda viz-godepgraph \
         viz-gomod viz-golds viz-plantuml viz-list viz-modgraph
@@ -69,7 +69,10 @@
 # before lang, etc.
 MODULES := core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go host/go host/term/go praxis/go praxis/sqlite/go praxis/sdk/go lang/go cmd/go examples/go calc/go wpg test/go test/specfix test/solardemo
 
-# The modules a release tags, each after the ones it requires. Their tests
+# The modules a release tags, each after the ones it requires: the one list
+# of them. scripts/release.sh reads it from the commit it releases and
+# refuses a list out of order, or a module that requires a sibling the list
+# does not hold; a new published module is a word on this line. Their tests
 # must pass where a consumer has the module — from a module cache, with
 # nothing of the repository around it (`make test-modcache`).
 PUBLISHED_MODULES := core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go host/go host/term/go praxis/go praxis/sqlite/go praxis/sdk/go lang/go cmd/go
@@ -162,8 +165,10 @@ test:
 #
 #   make commit-gate             the pre-commit gate, three minutes or less
 #                                on what the change touched
-#   make test-modules            every module's tests except langspec
+#   make test-modules            every module's tests except langspec and
+#                                the release scripts' tests
 #   make test-module M=d         one module (ONLY=root|rest splits it)
+#   make test-release            the release scripts' tests
 #   make test-langspec SHARD=n   one langspec shard (shards.tsv; the CI
 #                                matrix runs them in parallel; each shard's
 #                                gates append to BORU_GATE_SUMMARY and CI
@@ -190,15 +195,32 @@ test-modules:
 # One module's tests. ONLY=root runs its root package alone and ONLY=rest
 # every other package — the split CI uses for lang/go, whose root package
 # is as long as everything else in the module together. test/go never
-# includes the langspec corpus here (that is test-langspec).
+# includes the langspec corpus here (that is test-langspec), nor the
+# release scripts' tests (test-release).
 test-module:
 	@test -n "$(M)" || { echo "usage: make test-module M=<dir> [ONLY=root|rest]"; exit 2; }
 	@echo "==> test $(M) $(ONLY)"
 	@$(if $(COVER),mkdir -p $(COVER_CI_DIR) &&) cd $(M) && case "$(ONLY)" in \
 	  root) go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M)).root) . ;; \
 	  rest) go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M)).rest) $$(go list ./... | grep -v "^$$(go list .)$$") ;; \
-	  *) if [ "$(M)" = "test/go" ]; then go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M))) $$(go list ./... | grep -v '/langspec$$'); else go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M))) ./...; fi ;; \
+	  *) if [ "$(M)" = "test/go" ]; then go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M))) $$(go list ./... | grep -v -e '/langspec$$' -e '/release$$'); else go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M))) ./...; fi ;; \
 	esac
+
+# The release scripts' tests (test/go/release): scripts/release.sh and the
+# two beside it, run on a made-up repository with the real go command and
+# git, release after release — longer than every other package of test/go
+# together. So they are a lane of their own, in CI and in the commit gate,
+# which runs them when the scripts or the tests changed.
+#
+# -count=1: never a result from the go command's test cache. The cache
+# knows a test by its binary, its environment and the files it opens
+# inside its own module, and the scripts are outside this one: a changed
+# script with unchanged tests would be answered "(cached)" — by the result
+# of the script as it was. (CI restores a job's build cache, results and
+# all, from its last run.)
+test-release:
+	@echo "==> test-release"
+	@cd test/go && go test -count=1 -timeout 35m ./release/
 
 test-langspec:
 	@test -n "$(SHARD)" || { echo "usage: make test-langspec SHARD=n   (n in 1..$$($(MAKE) -s langspec-shard-count))"; exit 2; }
@@ -675,52 +697,43 @@ clean:
 
 # ---- publishing --------------------------------------------------------
 #
-# The coordinated release is `make release` (scripts/release.sh, RELEASING.md):
-# it runs the full test suite, auto-bumps the PATCH of core/go, parser/go,
-# check/go, basic/go, pure/go, pure/format/go, pure/query/go, host/go,
-# host/term/go, praxis/go, praxis/sqlite/go, praxis/sdk/go, lang/go and
-# cmd/go, strips the
-# local sibling `replace` directives, pins real
-# versions, and tags/pushes each in dependency order so `go install
-# …@latest` works. `DRY_RUN=1 make release` previews it.
+# The release is `make release` (scripts/release.sh; RELEASING.md is the
+# guide): every module of PUBLISHED_MODULES, in that order, at the next
+# patch after its last tag (RELEASE_VERSIONS names another). For each it
+# makes a commit on top of the commit released — the sibling `replace`
+# lines dropped, each sibling required at the version this release gives
+# it, `go mod tidy` — and tags it <module>/vX.Y.Z; the `release` branch
+# moves to the last of them; main takes them as history and keeps its own
+# files. All of it is built in a scratch repository and checked there
+# (scripts/release-verify.sh installs the CLI from the tags as a user
+# would), and only then pushed, in one atomic push.
 #
-# Per-module publish (independent versions, via each module's own
-# Makefile; the kernel pieces core/go, parser/go and check/go, and pure/go,
-# pure/format/go, pure/query/go, host/go, host/term/go, praxis/go,
-# praxis/sqlite/go and praxis/sdk/go, are tagged by the release script and
-# have no per-module form):
-#   make publish-basic V=0.2.0 CORE=0.1.0 PARSER=0.1.0
-#   make publish-lang  V=0.2.0 CORE=0.1.0 CHECK=0.1.0 PARSER=0.1.0 BASIC=0.2.0 PURE=0.1.0 FORMAT=0.1.0 QUERY=0.1.0 PRAXIS=0.1.0 SQLITE=0.1.0 SDK=0.1.0
-#   make publish-cmd   V=0.2.0 LANG=0.2.0 PARSER=0.1.0
+#   make release                the release, from HEAD, after `make test`
+#   DRY_RUN=1 make release      all of it but the push
+#   make release-rehearsal      the release of HEAD, push included, to a
+#                               scratch remote on this machine — what CI
+#                               runs on every pull request
 #
-# After publishing, consumers install with:
-#   go install github.com/boru-lang/boru/cmd/go/boru@v0.2.0   # boru CLI
-#   go get     github.com/boru-lang/boru/lang/go@v0.2.0  # lang library
-#   go get     github.com/boru-lang/boru/basic/go@v0.2.0 # basic layer
-#   go get     github.com/boru-lang/boru/pure/go@v0.2.0  # pure words
-#   go get     github.com/boru-lang/boru/pure/format/go@v0.2.0  # formats
-#   go get     github.com/boru-lang/boru/pure/query/go@v0.2.0   # query languages
-#   go get     github.com/boru-lang/boru/host/go@v0.2.0         # the engine a host embeds
-#   go get     github.com/boru-lang/boru/host/term/go@v0.2.0    # the terminal for a host's REPL
-#   go get     github.com/boru-lang/boru/praxis/go@v0.2.0       # effects: policy, capabilities
-#   go get     github.com/boru-lang/boru/praxis/sqlite/go@v0.2.0  # the SQLite table store
-#   go get     github.com/boru-lang/boru/praxis/sdk/go@v0.2.0     # the API words
-#   go get     github.com/boru-lang/boru/core/go@v0.2.0  # interpreter kernel
+# The Release workflow (.github/workflows/release.yml) is how a release is
+# cut: it runs the same script on a commit CI and the daily build passed.
+#
+# There is one way to publish. (Each of basic/go, lang/go and cmd/go once
+# had a `publish` target of its own. It pinned the module on main, left its
+# `replace` lines in — `go install` refuses a command tagged that way —
+# and pushed a tag as soon as it was made.)
+#
+# After a release:
+#   go install github.com/boru-lang/boru/cmd/go/boru@latest     # the boru CLI
+#   go get     github.com/boru-lang/boru/host/go@latest         # a library, by its module path
 
 publish:
-	@echo "make publish: use 'make release' (scripts/release.sh) for a coordinated release, or publish-basic / publish-lang / publish-cmd for one module"; exit 2
+	@echo "make publish: the release is 'make release' (scripts/release.sh; RELEASING.md)"; exit 2
 
 release:
 	@scripts/release.sh
 
-publish-basic:
-	$(MAKE) -C basic/go publish V=$(V) CORE=$(CORE) PARSER=$(PARSER)
-
-publish-lang:
-	$(MAKE) -C lang/go publish V=$(V) CORE=$(CORE) CHECK=$(CHECK) PARSER=$(PARSER) BASIC=$(BASIC) PURE=$(PURE) FORMAT=$(FORMAT) QUERY=$(QUERY) PRAXIS=$(PRAXIS) SQLITE=$(SQLITE) SDK=$(SDK)
-
-publish-cmd:
-	$(MAKE) -C cmd/go publish V=$(V) LANG=$(LANG) PARSER=$(PARSER)
+release-rehearsal:
+	@scripts/release-rehearsal.sh
 
 # Show recent tags for every published module (newest first).
 tags:

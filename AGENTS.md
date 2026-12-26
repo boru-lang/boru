@@ -157,8 +157,9 @@ It runs gofmt, vet and golangci-lint on the touched modules (in parallel),
 the no-copy ratchet on them (`make vet-copies`, whose per-module ceilings
 only go down), the touched modules' unit tests (for `lang/go` and `cmd/go`
 the changed packages only — their full suites are CI's), the langspec gates
-over a smoke corpus plus every spec file the change touched, the
-knowledge graph when docs, tooling or a `go.mod` changed (with the
+over a smoke corpus plus every spec file the change touched, the release
+scripts' tests (`make test-release`) when a release script or those tests
+changed, the knowledge graph when docs, tooling or a `go.mod` changed (with the
 graph pipeline's own suite when its code did), and the dependency-update
 check when a `go.mod`, a `go.sum` or `go.work` did (below, *Dependency
 updates*); `scripts/commit-gate.sh` is the definition and prints each
