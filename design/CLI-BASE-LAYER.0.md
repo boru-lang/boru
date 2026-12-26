@@ -4620,6 +4620,25 @@ what the program reaches.
   so a module body read the wall clock and fetched over the default
   transport. Every registry the builder makes takes both.
 
+- A sandbox (`boru:vm`) is a registry a program's code runs on too,
+  under a policy narrower than the program's, and its host builds it as
+  it builds a program's: with file operations, streams, a clock and a
+  transport of its own. A sandbox reaches what the program that runs it
+  reaches, less what its policy leaves out. The module lends it what
+  the registry running the word reaches, in place of what it was built
+  with (`loader.Lend`): that registry's file access as it stands,
+  wrapped under the sandbox's policy; its streams and the one reader
+  over its input; its clock and HTTP transport; its formats; a table
+  store only where it has one. So the file operations a host gives a
+  program, a mount, a program's in-memory file system (`__sys.fs`) and
+  the overlay a check models a module body's writes in are a sandbox's
+  files; a sandbox prints where its caller prints, and a line it reads
+  is its caller's next line. The environment, the script's arguments,
+  the terminal probe and the terminal and vault hosts are not lent: a
+  sandbox has of those what its host's builder installs, which in
+  `lang` is none. `vm.Host.Sandbox` keeps its signature, so a host
+  changes nothing.
+
 A host on `host` has the same builder. It gives praxis's loader the
 engine's registry for a module body (`host.BodyBuilder`, as tier 4 of
 the examples does), and the loader's `Body` makes that registry its

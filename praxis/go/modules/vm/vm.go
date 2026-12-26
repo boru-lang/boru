@@ -25,6 +25,18 @@
 // none is set), and a sandbox cannot exit its host: an exit its program
 // asks for is an error at the boundary.
 //
+// A sandbox reaches what the program that runs it reaches, less what its
+// policy leaves out, and never more. The registry its host builds comes
+// with the host's own file operations, streams, clock and transport; the
+// module puts in their place the ones of the registry running the word
+// (praxis/go/loader's Lend): its file access as it stands, under the
+// sandbox's policy; its streams and the one reader over its input; its
+// clock and HTTP transport; its formats; and a table store only where it
+// has one. So the files a host gives a program, a mount, the program's
+// in-memory file system and the model a check runs a module body's writes
+// in are the sandbox's files too. A sandbox has no environment, no script
+// arguments and no terminal but what its host builds it with.
+//
 // A host offers the module with a resolver:
 //
 //	r.Modules.Resolver = pure.NativeResolver(vm.Module(vm.Host{Sandbox: build}))
@@ -40,6 +52,7 @@ import (
 	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
 	praxis "github.com/boru-lang/boru/praxis/go"
+	"github.com/boru-lang/boru/praxis/go/loader"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	pure "github.com/boru-lang/boru/pure/go"
 )
@@ -49,13 +62,19 @@ type Host struct {
 	// Sandbox builds the registry a sandbox runs on: a registry of the
 	// language as the host builds one for a program, under pol (nil for
 	// none: the host's default), offering the host's modules to `import`
-	// (Modules.Resolver). The module gives it the importer's parser, nests
-	// it under the registry running the word, hands it the hooks that
-	// observe the importer's run (core's Registry.InheritObserveHooks) and
-	// marks it ready, refusing it if that leaves it with an error (core's
-	// Registry.Err), then gives it its root context. A registry the host
-	// has already marked ready and given its root context is left as it
-	// is. An error is the sandbox's refusal.
+	// (Modules.Resolver). The policy is installed on it
+	// (praxis.SetHostPolicy) before any capability a policy wraps. The
+	// module gives it the importer's parser, nests it under the registry
+	// running the word, lends it what that registry reaches in place of
+	// what it was built with (praxis/go/loader's Lend: file access under
+	// pol, streams, the reader over the input, clock, HTTP transport,
+	// formats, a table store only where that registry has one), hands it
+	// the hooks that observe the importer's run (core's
+	// Registry.InheritObserveHooks) and marks it ready, refusing it if
+	// that leaves it with an error (core's Registry.Err), then gives it
+	// its root context. A registry the host has already marked ready and
+	// given its root context is left as it is. An error is the sandbox's
+	// refusal.
 	//
 	// The kernel holds the words a sandbox runs to pol; its imports are
 	// the resolver's to admit. A resolver that reads the registry's policy
@@ -380,11 +399,11 @@ func enterSandbox(caller *core.Registry, word string, pol policy.Policy) error {
 
 // sandbox has h build a sandbox's registry under pol and wires it to the
 // importing program: the parent's parser, the caller's count of nested
-// evaluations and the parent's observe hooks; then marks it ready, refusing
-// it where that leaves it with an error, and gives it its root context —
-// both of which do nothing to a registry the host has already readied.
-// Shared by run and check so the two stay configured identically — only
-// what they DO with the registry differs.
+// evaluations, what the caller reaches and the parent's observe hooks;
+// then marks it ready, refusing it where that leaves it with an error, and
+// gives it its root context — both of which do nothing to a registry the
+// host has already readied. Shared by run and check so the two stay
+// configured identically — only what they DO with the registry differs.
 func sandbox(h Host, parent, caller *core.Registry, pol policy.Policy) (*core.Registry, error) {
 	subReg, err := h.Sandbox(pol)
 	if err != nil {
@@ -400,6 +419,13 @@ func sandbox(h Host, parent, caller *core.Registry, pol policy.Policy) (*core.Re
 	// registries on different goroutines, and counting a branch's sandbox
 	// on the importer's count wrote one count from two goroutines.
 	subReg.NestUnder(caller)
+	// The host built the registry as it builds a program's, with file
+	// operations, streams, a clock and a transport of its own. The
+	// sandbox takes the caller's instead, its file access under pol: what
+	// a host or the program itself has put between the program and the
+	// system is between the sandbox and the system too. The caller, as
+	// above: an `await` branch writes to streams of its own.
+	loader.Lend(subReg, caller)
 	// A coverage run armed on the parent records the sub-engine's rows too.
 	subReg.InheritObserveHooks(parent)
 	subReg.MarkReady()

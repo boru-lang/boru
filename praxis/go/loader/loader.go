@@ -33,6 +33,13 @@
 // policy, or the program does there what its policy refuses it. [Host.Body]
 // is the one builder of such a registry, and a host gives it to those
 // modules as it gives it to the module words.
+//
+// A sandbox (praxis/go/modules/vm) is a registry a program's code runs on
+// too, under a policy narrower than the program's, and built by the host
+// as a program's is: with the host's own file operations, streams, clock
+// and transport. [Lend] puts in their place what the registry that runs
+// the sandbox reaches, so a sandbox reaches no more than the program that
+// runs it.
 package loader
 
 import (
@@ -138,66 +145,7 @@ func (h Host) Body(parent *core.Registry) (*core.Registry, error) {
 			return nil, err
 		}
 	}
-	// The slots the host names (Host.Inherited) ride into the module
-	// sub-registry by POINTER, so a module body resolves the same host
-	// backends as the top level (e.g. the boru:tui terminal backend). A
-	// slot the importer has not is removed: the host's registry may come
-	// with one of its own (a default registry reads the process's input),
-	// which the body would reach where its program cannot.
-	for _, capName := range h.slots() {
-		if v, capOK, capErr := parent.Capabilities.Get(capName); capErr == nil && capOK {
-			_ = modReg.Capabilities.Set(capName, v)
-			continue
-		}
-		_, _ = modReg.Capabilities.Delete(capName)
-	}
-	// Overlay the parent's host-registered formats and extension mappings
-	// onto the child's own defaults so a module body's reads resolve custom
-	// host formats — and host overrides of the built-ins — exactly as the
-	// parent does. Without this, IO.read on a host-registered extension works
-	// at top level but silently decodes as text during import. Overlaying
-	// (rather than replacing the map) preserves the child's defaults when the
-	// parent merely added entries.
-	//
-	// A parent with no formats, or no extensions, leaves the child none:
-	// a policy that uninstalls the scope "formats" empties the parent's
-	// slots (iomod.SetHostFormats), and the child's own defaults, which
-	// the host's registry was built with before it had a policy, would
-	// decode in a module body what the program may not.
-	if pf := iomod.HostFormats(parent); pf != nil {
-		cf := iomod.HostFormats(modReg)
-		if cf == nil {
-			cf = map[string]format.Format{}
-			iomod.SetHostFormats(modReg, cf)
-		}
-		for n, f := range pf {
-			cf[n] = f
-		}
-	} else {
-		_, _ = modReg.Capabilities.Delete(iomod.CapFormats)
-	}
-	if pe := iomod.HostExtensions(parent); pe != nil {
-		ce := iomod.HostExtensions(modReg)
-		if ce == nil {
-			ce = format.DefaultExtensions()
-			iomod.SetHostExtensions(modReg, ce)
-		}
-		for ext, n := range pe {
-			ce[ext] = n
-		}
-	} else {
-		_, _ = modReg.Capabilities.Delete(iomod.CapExtensions)
-	}
-	// The table store is the child's own — a table a body reads is stored
-	// under its file's name, and two modules' tables must not answer to
-	// one name — but only where the parent has a store: a policy that
-	// uninstalls the scope "sqlite" empties the parent's slot
-	// (praxis/sqlite/go's SetHostStore), and the store the host's
-	// registry was built with would answer a module body's queries where
-	// the program's are refused.
-	if _, stored, _ := parent.Capabilities.Get(praxis.CapSQLite); !stored {
-		_, _ = modReg.Capabilities.Delete(praxis.CapSQLite)
-	}
+	lend(modReg, parent, h.slots())
 	// The policy rides into the module body (NUR079). Without this the
 	// sub-registry has no CapPolicy, and HostPolicy(modReg) returns nil —
 	// which every gate that resolves the policy itself reads as
@@ -220,22 +168,125 @@ func (h Host) Body(parent *core.Registry) (*core.Registry, error) {
 	// policy first would wrap the parent's already-permissioned backend a
 	// second time. One wrap, one decision, one compile failure message.
 	praxis.SetHostPolicy(modReg, praxis.HostPolicy(parent))
-	// The body writes and reads where its importer does, and the hooks that
-	// observe the run ride with the streams: its rows report to the
-	// importer's coverage run, its warnings to the importer's hook, and its
-	// IDs come from the importer's stream. When the importer models its
-	// effects — a check pass, or a body a check pass runs — the body's
-	// output goes nowhere (pure's RunModuleBodyCover models the rest), so a
-	// body that prints at load draws nothing during check. Input stays
-	// real: the modelling covers writes.
-	modReg.Output = parent.Output
-	modReg.ErrOutput = parent.ErrOutput
-	modReg.Input = parent.Input
+	// The hooks that observe the run ride with the streams (lend): the
+	// body's rows report to the importer's coverage run, its warnings to
+	// the importer's hook, and its IDs come from the importer's stream.
+	// When the importer models its effects — a check pass, or a body a
+	// check pass runs — the body's output goes nowhere (pure's
+	// RunModuleBodyCover models the rest), so a body that prints at load
+	// draws nothing during check. Input stays real: the modelling covers
+	// writes.
 	modReg.InheritObserveHooks(parent)
 	if parent.Check.IsActive() || parent.Check.ModelsEffects() {
 		modReg.Output, modReg.ErrOutput = io.Discard, io.Discard
 	}
 	return modReg, nil
+}
+
+// lend gives child, a registry built for code of parent's program, the
+// host capabilities of parent that no policy wraps, in place of the ones
+// child was built with: the slots named, parent's formats and extensions,
+// a table store only where parent has one, and parent's streams. File
+// access and the policy are the caller's to give, since a module body and
+// a sandbox take them differently ([Host.Body], [Lend]).
+func lend(child, parent *core.Registry, slots []string) {
+	// The slots ride into the child by POINTER, so its code resolves the
+	// same host backends as the program (the one reader over the input,
+	// the boru:tui terminal backend). A slot parent has not is removed:
+	// the host's registry may come with one of its own (a default registry
+	// reads the process's input), which the code would reach where its
+	// program cannot.
+	for _, capName := range slots {
+		if v, capOK, capErr := parent.Capabilities.Get(capName); capErr == nil && capOK {
+			_ = child.Capabilities.Set(capName, v)
+			continue
+		}
+		_, _ = child.Capabilities.Delete(capName)
+	}
+	// Overlay the parent's host-registered formats and extension mappings
+	// onto the child's own defaults so the child's reads resolve custom
+	// host formats — and host overrides of the built-ins — exactly as the
+	// parent does. Without this, IO.read on a host-registered extension works
+	// at top level but silently decodes as text during import. Overlaying
+	// (rather than replacing the map) preserves the child's defaults when the
+	// parent merely added entries.
+	//
+	// A parent with no formats, or no extensions, leaves the child none:
+	// a policy that uninstalls the scope "formats" empties the parent's
+	// slots (iomod.SetHostFormats), and the child's own defaults, which
+	// the host's registry was built with before it had a policy, would
+	// decode in a module body what the program may not.
+	if pf := iomod.HostFormats(parent); pf != nil {
+		cf := iomod.HostFormats(child)
+		if cf == nil {
+			cf = map[string]format.Format{}
+			iomod.SetHostFormats(child, cf)
+		}
+		for n, f := range pf {
+			cf[n] = f
+		}
+	} else {
+		_, _ = child.Capabilities.Delete(iomod.CapFormats)
+	}
+	if pe := iomod.HostExtensions(parent); pe != nil {
+		ce := iomod.HostExtensions(child)
+		if ce == nil {
+			ce = format.DefaultExtensions()
+			iomod.SetHostExtensions(child, ce)
+		}
+		for ext, n := range pe {
+			ce[ext] = n
+		}
+	} else {
+		_, _ = child.Capabilities.Delete(iomod.CapExtensions)
+	}
+	// The table store is the child's own — a table a body reads is stored
+	// under its file's name, and two modules' tables must not answer to
+	// one name — but only where the parent has a store: a policy that
+	// uninstalls the scope "sqlite" empties the parent's slot
+	// (praxis/sqlite/go's SetHostStore), and the store the host's
+	// registry was built with would answer the child's queries where the
+	// program's are refused.
+	if _, stored, _ := parent.Capabilities.Get(praxis.CapSQLite); !stored {
+		_, _ = child.Capabilities.Delete(praxis.CapSQLite)
+	}
+	// The child writes and reads where the program does.
+	child.Output = parent.Output
+	child.ErrOutput = parent.ErrOutput
+	child.Input = parent.Input
+}
+
+// Lend gives sub, the registry a sandbox runs on, what caller, the
+// registry that runs the sandbox, reaches, in place of what sub was built
+// with. The host builds sub as it builds a program's registry, under the
+// policy the sandbox runs under: with the host's own file operations,
+// streams, clock and transport, which are not the ones the program was
+// given. A host that confines a program by what it gives it — file
+// operations of its own, a transport that pins or refuses, streams it
+// captures — and a program that confines itself (`__sys.fs` in memory, a
+// mount), confine what the program runs in a sandbox with them:
+//
+//   - caller's file access as it stands when the sandbox starts
+//     (praxis.EffectiveFileOps: the host's file operations, a mount, the
+//     program's in-memory or overlay file system, or the overlay a check
+//     models a module body's writes in), wrapped under sub's policy, so a
+//     file operation in the sandbox passes the sandbox's policy and then
+//     whatever caller's passes;
+//   - caller's clock and HTTP transport, and the one reader over its
+//     input, each by pointer, or none where caller has none;
+//   - caller's formats and extensions over sub's, and a table store of
+//     sub's own only where caller has one;
+//   - caller's streams.
+//
+// The environment, the script's arguments, the terminal probe and the
+// terminal and vault hosts are not lent: a sandbox has the ones sub was
+// built with, which for a registry built as a program's is none.
+//
+// sub's policy is the one its host installed (praxis.HostPolicy): Lend
+// must follow it, as every capability a policy wraps must.
+func Lend(sub, caller *core.Registry) {
+	praxis.SetHostFileOps(sub, praxis.EffectiveFileOps(caller))
+	lend(sub, caller, []string{praxis.CapClock, praxis.CapHTTPOps, iomod.CapStdinLines})
 }
 
 // files is the loader of the modules `import` reaches by a reference other
