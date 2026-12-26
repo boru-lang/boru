@@ -1,6 +1,6 @@
 # identifiers_test.boru — deterministic ids, collision handling, and the
 # normalization/id property tests.
-# Run from kg/:  ../cmd/go/bin/boru tests/identifiers_test.boru
+# Run from kg/:  ../cmd/go/bin/boru test tests/identifiers_test.boru
 
 import "boru:test"
 import "./identifiers.boru"

@@ -14,11 +14,17 @@
 # unfounded.
 #
 # So the freshness signal is a real content digest instead. The build
-# records one per input file plus a combined digest (digest.boru); this
+# records one per input plus a combined digest (digest.boru); this
 # recomputes them from the tree and reports the difference. The input
 # SET is recomputed too, not read back from the bundle, so a document
 # newly cited by the project file — or a module added to go.work —
 # registers as `added` rather than passing unnoticed.
+#
+# An input is a file the build reads whole, or a synthetic row for what
+# it derives: the tree's shape, and of each go.mod the module path and
+# the requires on sibling modules. The rest of a go.mod is not an input
+# — a third-party requirement at a new version leaves the graph current,
+# because a rebuild would write the same graph.
 #
 # Exits non-zero when the graph is stale, so CI and the pre-commit
 # checklist can gate on it.
@@ -40,9 +46,9 @@ def stored (KgUtil.get-or bundle "input_digest" {})
 def current
 (KgDigest.mk-input-digest
       (KgDigest.project-inputs project-file
-          (KgGoMod.input-paths work-file extra-modules)
+          (KgGoMod.input-paths work-file)
       )
-      [(KgGoMod.tree-manifest work-file extra-modules)]
+      (KgGoMod.synthetic-inputs work-file extra-modules)
   )
 
 def result (KgDigest.compare stored current)
@@ -59,7 +65,7 @@ def bullets fn [[title:String xs:List] [String] [
 
 if (KgUtil.get-or result "fresh" false)
 [print
-      `kg: graph.json is CURRENT — ${KgUtil.get-or current "file_count" 0} input file(s), ${KgUtil.get-or current "algorithm" ""}=${KgUtil.get-or current "combined" ""}`
+      `kg: graph.json is CURRENT — ${KgUtil.get-or current "file_count" 0} input(s), ${KgUtil.get-or current "algorithm" ""}=${KgUtil.get-or current "combined" ""}`
   ]
 [print
       `kg: graph.json is STALE — stored ${KgUtil.get-or result "combined_stored" ""}, tree ${KgUtil.get-or result "combined_current" ""}`

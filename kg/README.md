@@ -36,23 +36,33 @@ When a PR changes the *documentation* set, update
 an unchanged input produces a byte-identical bundle and a clean diff.
 
 **Check it without rebuilding: `make verify`.** The bundle records a
-content digest of every input file, so the verifier can tell you whether
-the committed graph still matches the working tree — and name the files
-that moved. It exits non-zero when stale, so it can gate a commit.
+content digest of every input — each file the build reads whole, and
+from each `go.mod` the facts the graph takes from it — so the verifier
+can tell you whether the committed graph still matches the working tree,
+and name the inputs that moved. It exits non-zero when stale, so it can
+gate a commit. (A dependency update that changes no module's path and no
+requirement on a sibling module is not a change to the graph, and does
+not make it stale: see *Freshness*.)
 
 ## Quick start
 
-Everything runs **from this directory** (boru imports resolve against the
-working directory):
+Everything runs **from this directory**: the paths the pipeline reads
+(`../go.work`, `project/…`, `fixtures/…`, `out/…`) resolve against the
+working directory, and so do a suite's imports under `boru test`:
 
 ```bash
 make -C ../cmd/go build     # once: build the boru binary
 cd kg
-make check                  # boru check every module and test
-make test                   # run the whole test suite
+make check                  # boru check every module and suite
+make test                   # boru test tests — all nine suites, one total
 make graph                  # rebuild out/graph.{json,sql,md}
 make verify                 # is the COMMITTED graph still true of the tree?
 ```
+
+`make graph` and `make test` each compute for over a minute — the graph
+is built by one program, and one suite builds it end to end — so both
+say on stderr every 20 seconds that they still run
+(`scripts/with-heartbeat.sh`; `HEARTBEAT=0` turns that off).
 
 **Just want to read it? Read [`out/graph.md`](out/graph.md)** — the same
 graph as a few hundred lines of outline, module dependency view first.
@@ -94,7 +104,7 @@ entities + assertions + sources        (schema.boru: typed Records; every
         │  assertions.boru  conflict detection -> disputed, never dropped
         ▼
 draft bundle                           digest.boru — input_digest over every
-        │  validate.boru    rules -> KgIssue records      file the build read
+        │  validate.boru    rules -> KgIssue records      input of the build
         │  report.boru      competency report, review queue, summary
         ▼
 boru-kg/1 bundle  ──►  storage.boru  ──►  out/graph.json   the machine contract
@@ -117,8 +127,8 @@ boru-kg/1 bundle  ──►  storage.boru  ──►  out/graph.json   the machi
 | `queries.boru` | The query API — lookups, evidence, bounded 1/2-hop traversal, code-unit/dependency queries, review views |
 | `storage.boru` | JSON bundle write/read, round-trip check, normalized SQL emission, the Markdown projection |
 | `report.boru` | Pipeline orchestration (`build-graph`), competency report, summary |
-| `gomod.boru` | The CODE bundle: reads `go.work` + every `go.mod`, walks packages, emits `depends_on` |
-| `digest.boru` | Content digests over the input files — the freshness signal `generated_at` cannot be |
+| `gomod.boru` | The CODE bundle: reads `go.work` + every `go.mod`, walks packages, emits `depends_on`; and names what of them the digest covers |
+| `digest.boru` | Content digests over the inputs (a file read whole; the facts taken from one that is not) — the freshness signal `generated_at` cannot be |
 | `main.boru` | Builds the project graph from the code bundle + `project/boru-project.jsonic` |
 | `verify.boru` | Checks the committed bundle's digest against the working tree; exits non-zero when stale |
 | `util.boru` | Shared helpers (`get-or`, `list-at`, `starts-with`, `as-map`) |
@@ -149,7 +159,9 @@ boru-kg/1 bundle  ──►  storage.boru  ──►  out/graph.json   the machi
 - **Schema proposal** — new vocabulary terms are **never added
   silently**; they ship as proposals with `status: "requires_approval"`.
 - **Input digest** `{algorithm file_count combined files[{path digest
-  chars}]}` — see *Freshness* below.
+  chars}]}` — one row per input: a file's path, or a label in angle
+  brackets (`<go.mod facts: lang/go>`) for a row of derived facts. See
+  *Freshness* below.
 
 Approved entity types: Person, Organization, Place, Event, Document,
 Product, Concept, Role, Identifier, **SoftwareModule**, Other. Approved
@@ -277,13 +289,33 @@ store — a Go-registration fit — so the query layer uses plain
 ## Testing
 
 ```bash
-cd kg && make test
+cd kg && make test          # ../cmd/go/bin/boru test tests
 ```
+
+The suites are written to run from `kg/` under **`boru test`**: a suite
+in `tests/` imports the pipeline as `./util.boru`, which `boru test`
+resolves against the working directory. A plain run (`boru
+tests/x_test.boru`) resolves a script's imports against the script's own
+directory and finds nothing there — which is how `make test`, once a
+loop of plain runs, came to fail at its first import. `make check`
+passes `--base .` for the same reason.
+
+Three things run them. `make test` here; the corpus's
+`TestRealProgramsRun` (`test/go/langspec`), which runs eight of the nine
+in every CI run; and CI's `kg` job (`scripts/ci-steps.sh kg-test`, which
+is `make check test`), which adds the ninth — `codegraph_test.boru`
+builds the real graph end to end, well over a minute that no langspec
+shard has room for. The commit gate runs `make check test` when the
+pipeline's own code changed.
 
 `tests/` covers: the `go.work`/`go.mod` line scanners against inline
 fixture text (block and single-line `require`, `// indirect`, a
 `replace (` block that must not be read as requires) plus the real
-workspace end to end; input digests and every staleness verdict
+workspace end to end; what a `go.mod` gives the digest, change by change
+(a third-party requirement moved or added, a `go` line, a `replace` —
+nothing, and nor do two sibling requirements changing places; a sibling
+requirement repinned, added or dropped, a module renamed — a different
+row); input digests and every staleness verdict
 (unchanged / edited / added / removed); the code-unit and dependency
 queries, including that direction is not symmetric; the Markdown
 projection; the `kg_module_without_code_evidence` rule on a synthetic
@@ -303,7 +335,9 @@ The parser tests deliberately use inline fixture text rather than the
 repository's own `go.mod` files, so a legitimate dependency change
 cannot turn a *parser* test red; the end-to-end assertions check only
 invariants that hold whatever the workspace contains (core depends on no
-sibling; the compiler lane's modules are no longer members).
+sibling; the compiler lane's modules are no longer members) and on one
+fact the repository states of itself: `parser/go` is a leaf over
+`core/go`, which is the module the direction tests are written on.
 
 ## SQLite
 
@@ -333,13 +367,39 @@ graph already contained `check/go` and `compiler/go`, modules that only
 came into existence on 2026-08-06.
 
 So the bundle carries `input_digest` instead: a real 64-bit FNV-1a
-digest of every file the build read — `go.work`, every member `go.mod`,
-the project candidate file, and each document it cites — plus one
-combined digest over the sorted `path|digest` lines, so it moves when
-any input's content changes *and* when an input is added or removed.
+digest of every input of the build, plus one combined digest over the
+sorted `path|digest` lines, so it moves when any input's content changes
+*and* when an input is added or removed.
+
+The one error this check must not make is CURRENT for a graph a rebuild
+would change, so everything the build reads is covered. An input is one
+of two things.
+
+- A file digested **whole**: `go.work`, the project candidate file, and
+  each document it cites. An edit anywhere in one asks for a rebuild —
+  wider than the graph needs, and on purpose for a document: the rebuild
+  is what reads its quotes again.
+- A row of **derived facts**, labelled in angle brackets, for what no
+  file digest sees, or for a file that changes far more often than what
+  the graph takes from it:
+  - `<go tree: modules + packages>` — the module and package list the
+    one-level walk finds, so a package added or removed is seen;
+  - `<go.mod facts: lang/go>`, one per module — the two things the graph
+    takes from that `go.mod`: its `module` path, and each **direct**
+    requirement on a **sibling** module, verbatim and sorted (those
+    lines are the evidence a `depends_on` edge quotes).
+
+Nothing else in a `go.mod` reaches the graph, so nothing else moves the
+digest: a third-party requirement at a new version or a new one
+altogether, an indirect requirement, the `go` and `toolchain` lines, a
+`replace`. A dependency update that touches only those leaves the graph
+CURRENT, and a rebuild after it writes the same bytes. Until 2026-12-26
+the digest covered each `go.mod` whole, and every such update had to
+carry a rebuilt graph whose one difference was the digest itself — a
+gate failing on a change that could not change what it guards.
 
 ```bash
-make -C kg verify     # exits 0 if current, 1 (naming the files) if stale
+make -C kg verify     # exits 0 if current, 1 (naming the inputs) if stale
 ```
 
 `verify.boru` recomputes the input **set** the same way `main.boru` does

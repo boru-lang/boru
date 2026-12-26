@@ -1,8 +1,10 @@
 # Makefile for utils/ — a coreutils subset written in boru.
 #
-# Everything runs FROM THIS DIRECTORY: boru resolves relative imports against
-# the process working directory, so `cd utils && make` is the contract. The
-# `boru` binary comes from cmd/go (make -C ../cmd/go build).
+# Everything runs FROM THIS DIRECTORY: `boru test` resolves a suite's
+# relative imports against the process working directory (a suite under
+# tests/ imports the program it tests as `./cat.boru`), so `cd utils &&
+# make` is the contract. The `boru` binary comes from cmd/go (make -C
+# ../cmd/go build).
 #
 # This directory is NOT in the repo's Go MODULES list, so nothing here is
 # reached by `make test` at the root. That is why cmd/go carries a Go test
@@ -30,10 +32,18 @@ build-boru:
 # The target stays useful all the same: it is the only check that reaches
 # tests/*.boru, which are never built, and it reports every program's
 # diagnostics in one pass instead of at each build.
+#
+# --base . : `boru check` resolves a file's relative imports against the
+# file's own directory, and a suite's `./cat.boru` is not under tests/.
+# Without the flag the import found nothing and said nothing, and each
+# suite was checked with the program it tests absent; with it the check
+# loads the program, as `boru test` does when the suite runs. (For a
+# program in this directory the flag changes nothing: its own directory
+# is this one.)
 check:
 	@for f in *.boru tests/*.boru; do \
 	  echo "check $$f"; \
-	  $(BORU) check $$f || exit 1; \
+	  $(BORU) check --base . $$f || exit 1; \
 	done
 
 # Canonical formatting, in place — available, but deliberately NOT part of

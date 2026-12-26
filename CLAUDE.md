@@ -73,7 +73,9 @@ the no-copy ratchet on them (`make vet-copies`: every module's copies of a
 tests (the changed packages of `lang/go` and `cmd/go`), the langspec gates
 over a smoke corpus plus every spec file the change touched, the purity
 gate (`make purity-gate`) when a pure module, its gate or the kernel
-changed, and the knowledge graph when docs or tooling changed
+changed, and the knowledge graph when docs, tooling or a `go.mod`
+changed — with the graph pipeline's own suite (`make -C kg check test`)
+when the pipeline's code did
 (`scripts/commit-gate.sh` is the definition). Before a push, `make
 ci-local` runs exactly the steps CI runs (`scripts/ci-steps.sh` is the
 one definition both share); CI runs the
@@ -106,8 +108,11 @@ and rebuild the committed bundle with `make -C kg graph` (see
 pipeline itself.
 
 > **The kg gate is active.** A change to an input the graph digests
-> (go.work, a go.mod, the Go package list, the project file or a document
-> it cites) needs `make -C kg graph` and the rebuilt `kg/out/graph.*`
-> committed; `make -C kg verify` checks it. (It was off from 2026-09-20 to
+> (go.work, the Go package list, the project file or a document it cites,
+> and of a go.mod its module path and its requirements on sibling
+> modules) needs `make -C kg graph` and the rebuilt `kg/out/graph.*`
+> committed; `make -C kg verify` checks it. The rest of a go.mod is not
+> an input — the graph takes nothing else from it — so a third-party
+> version bump leaves the graph current. (It was off from 2026-09-20 to
 > 2026-09-28 while the then-compiled pipeline failed; the compiler lane has
 > since been removed and the pipeline runs on the interpreter.)

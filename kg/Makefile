@@ -1,10 +1,19 @@
 # Makefile for the kg/ knowledge-graph pipeline.
 #
-# Everything runs FROM THIS DIRECTORY — boru imports and fixture paths
-# resolve against the working directory. The `boru` binary comes from
-# cmd/go (make -C ../cmd/go build).
+# Everything runs FROM THIS DIRECTORY: the paths the pipeline reads
+# (../go.work, project/…, fixtures/…, out/…) resolve against the working
+# directory, and so do the relative imports of a suite run by `boru
+# test`. The `boru` binary comes from cmd/go (make -C ../cmd/go build).
 
 BORU ?= ../cmd/go/bin/boru
+
+# `graph` and `test` each go over a minute without a line: the graph is
+# built by one program that prints when it is done, and one suite builds
+# the same graph end to end. They run through this, which says on stderr
+# every 20 s that the target still runs and for how long (AGENTS.md,
+# "Transient tasks report progress"). HEARTBEAT=<seconds> sets the
+# interval, 0 turns it off.
+BEAT ?= ../scripts/with-heartbeat.sh
 
 .PHONY: all build check fmt test graph verify
 
@@ -15,12 +24,14 @@ build:
 	$(MAKE) -C ../cmd/go build
 
 # Static type-check every pipeline module and every test.
-# --base . : a test under tests/ imports its siblings' PARENT
-# (`import "./util.boru"`), which `boru tests/x.boru` resolves against the
-# cwd and `boru check tests/x.boru` against the file's own directory —
-# where the import silently found nothing and every KgX word came back
-# undefined (28 phantom errors per test file). The flag anchors check where
-# run anchors.
+# --base . : a suite under tests/ imports the pipeline from its PARENT,
+# spelled `import "./util.boru"` — relative to the working directory,
+# which is where `boru test` resolves a suite's imports (the `test`
+# target below, and the corpus's TestRealProgramsRun). `boru check
+# tests/x.boru` alone resolves them against tests/, where the import
+# silently finds nothing and every KgX word comes back undefined (28
+# phantom errors per test file). The flag anchors the check where the
+# suite runs.
 check:
 	@for f in *.boru tests/*.boru; do \
 	  echo "check $$f"; \
@@ -45,23 +56,31 @@ fmt:
 	  $(BORU) fmt $$f || exit 1; \
 	done
 
-# Run the whole kg test suite (each file exits non-zero on failure).
+# Run the whole kg test suite: every tests/*_test.boru, each with its
+# report, then one total. Non-zero when a case failed or a suite did not
+# run to its end.
+#
+# `boru test`, not `boru tests/x_test.boru`. A plain run resolves a
+# script's relative imports against the SCRIPT'S directory, where these
+# suites' `./util.boru` is not; `boru test` resolves them against the
+# working directory. This target ran each file plainly until 2026-12-26
+# — written when a plain run still resolved against the working
+# directory — and from the day that changed it failed at the first
+# import of the first file.
 test:
-	@for f in tests/*_test.boru; do \
-	  echo "== $$f"; \
-	  $(BORU) $$f || exit 1; \
-	done
+	$(BEAT) "kg test" $(BORU) test tests
 
 # Rebuild the committed project knowledge graph
 # (out/graph.json + .sql + .md).
 graph:
-	$(BORU) main.boru
+	$(BEAT) "kg graph" $(BORU) main.boru
 
 # Is the COMMITTED graph still true of this working tree? Recomputes a
-# content digest of every input file (go.work, every go.mod, the project
-# candidate file, and each document it cites) and compares it with the
-# digest stored in out/graph.json. Exits non-zero when they differ, so
-# this can gate a commit.
+# content digest of every input — go.work, the project candidate file
+# and each document it cites, whole; of each go.mod the module path and
+# the requires on sibling modules; and the tree's module and package
+# list — and compares it with the digest stored in out/graph.json. Exits
+# non-zero when they differ, so this can gate a commit.
 #
 # This is the check the `generated_at` stamp cannot do: that stamp is
 # pinned to a constant so rebuilds stay byte-identical, which makes it

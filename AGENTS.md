@@ -30,12 +30,17 @@ linked source — it is authoritative, this page is just the index.
 > either way rebuild with `make -C kg graph`** so the committed graph
 > stays current (the build is deterministic — unchanged input, unchanged
 > bytes). `make -C kg verify` tells you whether it is current without
-> rebuilding, and names the files that moved: the `generated_at` stamp
+> rebuilding, and names the inputs that moved: the `generated_at` stamp
 > is pinned and is NOT a freshness signal, the input digest is.
 >
 > **The kg gate is active.** The `kg-verify` CI step and the commit-gate
 > lane both run it — a change to a digested input needs the rebuilt graph
-> committed. (Both were off from 2026-09-20 to 2026-09-28 while the
+> committed. What is digested is what the graph reads: a cited document
+> whole, but of a `go.mod` only its module path and its requirements on
+> sibling modules, so a third-party version bump is no change to the
+> graph ([kg/README.md](kg/README.md), *Freshness*). The pipeline's own
+> suite is the `kg-test` step (`make -C kg check test`). (The verify
+> step and lane were off from 2026-09-20 to 2026-09-28 while the
 > then-compiled pipeline failed; the compiler lane has since been removed
 > and the pipeline runs on the interpreter.)
 
@@ -153,7 +158,8 @@ the no-copy ratchet on them (`make vet-copies`, whose per-module ceilings
 only go down), the touched modules' unit tests (for `lang/go` and `cmd/go`
 the changed packages only — their full suites are CI's), the langspec gates
 over a smoke corpus plus every spec file the change touched, and the
-knowledge graph when docs or tooling changed; `scripts/commit-gate.sh` is
+knowledge graph when docs, tooling or a `go.mod` changed (with the
+graph pipeline's own suite when its code did); `scripts/commit-gate.sh` is
 the definition and prints each lane's time against the ceiling. Before a
 push, `make ci-local` runs exactly the steps CI runs, in CI's order
 (`scripts/ci-steps.sh` is the one definition both share); CI runs the same
@@ -268,6 +274,13 @@ gates print their per-gate lines this way) or write a progress line to
 stderr. This applies to new tools and to the tasks an agent runs by hand:
 a long command an agent backgrounds still owes the log it watches a
 heartbeat.
+
+A command that prints only at its end is run through
+`scripts/with-heartbeat.sh <label> <command…>`, which says on stderr
+every 20 seconds that it still runs and for how long, and passes the
+command's output and status through (`make -C kg graph` and `make -C kg
+test` do, each over a minute of one program computing). The commit gate
+keeps its own, through every lane.
 
 
 ## Working in the code — module deep guides

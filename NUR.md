@@ -269,6 +269,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR568](#nur568) | `print` shows a typed map that has entries as empty: `print {:Integer a:1}` writes `{}` (silent), where the value print writes `{:Integer a:1}`, `emit json` writes `{"a":1}`, `size` is 1, and `print [:Integer 1 2]` writes the typed list's members | building `host.ToJSON`, a differential against the kernel's JSON-like print (2026-12-26) |
 | [NUR569](#nur569) | The language's readers of JSON, jsonic and YAML round an integer past 2^53: `parse json '9007199254740993'` is `9007199254740992` (silent), the largest Integer reads back as a Float, and `parse json (emit json 9007199254740993)` is not the number written — where the Go bridge and `host.FromJSON` read the same text exactly | building `host.FromJSON`, a differential against the language's own reader (2026-12-26) |
 | [NUR570](#nur570) | `emit json` and `host.ToJSON` write one value two ways, and `emit json` writes what is not JSON: `nan` as `NaN` and `inf` as `+Inf` (which `parse json` refuses), a BigInteger as a string of its literal (`"0d1180591620717411303424"`), a function as a string of its text, a whole Float as `2` — where `host.ToJSON` refuses the first two and the function, writes the big number in digits and the Float `2.0` | building `host.ToJSON`, a differential against the language's own writer (2026-12-26) |
+| [NUR574](#nur574) | `boru test` reads a suite differently from a plain run of the same file: a relative import resolves against the working directory, where `boru FILE`, `run`, `check`, `debug` and a built binary resolve it against the file's own directory, and the suite is not put through the static check a plain run makes first — so `boru tests/x_test.boru` and `boru test tests/x_test.boru` can import two different files (silent), or one fail at its import where the other passes (loud) | bringing `make -C kg test` back for the dependency-update work: its suites ran under one command and not the other (2026-12-26) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8765,3 +8766,78 @@ is no number; and a ruling on the one form for the rest: a big number as
 a JSON number or as a string of its literal, a whole Float as `2` or
 `2.0`, a value that is not data as its text or as a refusal. One writer
 then serves both, in the kernel, which is the one module both link.
+
+## NUR574 — `boru test` reads a suite differently from a plain run of the same file {#nur574}
+
+**Status:** Pending · **Recorded:** 2026-12-26 · measured on the CLI (cmd/go, main 5c03757) · silent when the two anchors both hold a file of the name (the suite tests another module than the one it names); loud when one does not (the import fails)
+
+**Rule:** `import "./lib.boru"` names a file relative to the importer,
+and every command that reads a boru program resolves it the same way, or
+a program's meaning depends on which command opened it and from where
+(the rule NUR083 was resolved under: `run` and `debug` joined `check`
+and `build` on the file's own directory). And every run is
+checked first unless `--no-check` says otherwise (`cmd/go/internal/run`,
+"CHECK-BY-DEFAULT").
+
+**Divergence:** `boru test` does neither.
+
+| command | a relative import resolves against | checked before it runs |
+|---|---|---|
+| `boru FILE`, `boru run FILE` | the file's own directory | yes (`--no-check` turns it off) |
+| `boru debug FILE` | the file's own directory | yes (`--no-check`) |
+| `boru check FILE…` | each file's own directory (`--base DIR` overrides) | it is the check |
+| a binary from `boru build FILE` | the entry file's directory at build time | at build |
+| `boru -e '…'`, the REPL | the working directory — there is no file | `-e`: yes; the REPL: no |
+| **`boru test FILE…`** | **the working directory** | **no** |
+
+With `proj/lib.boru` exporting `Lib.answer` as 42 and `proj/sub/lib.boru`
+exporting it as 7:
+
+```
+proj/sub/x_test.boru imports "../lib.boru" and asserts 42
+  boru proj/sub/x_test.boru        1 passed, 0 failed
+  boru test proj/sub/x_test.boru   error: … import: open <cwd>/../lib.boru: no such file — 0 passed, exit 1
+
+proj/sub/y_test.boru imports "./lib.boru" and asserts 42, run from proj/
+  boru test sub/y_test.boru        1 passed, 0 failed       (./lib.boru is proj/lib.boru)
+  boru sub/y_test.boru             FAIL … expected 42, got 7 (./lib.boru is proj/sub/lib.boru)
+```
+
+and a suite holding `def never fn [[n:Integer] Integer [n add "text"]]`
+beside a passing case is refused by a plain run (`check failed: 1
+error(s)`) and reports `1 passed, 0 failed` under `boru test`.
+
+NUR083's table of commands listed `build`, `check`, `run` and `debug`;
+`test` was not on it, and kept the anchor the others left. What it has
+since grown is a convention: a suite under `tests/` imports its parent's
+modules as `./mod.boru` and is run from the parent.
+
+**Evidence:** `cmd/go/internal/test/test.go` — `Run` builds every suite
+from `run.OptionsFor`, which sets no `BaseDir`, and `runFile` runs the
+source with no pre-flight; `cmd/go/internal/run/run.go` — the plain
+run's `baseDir` and `check.PreflightPolicyAt`
+(`TestRunAnchorsRelativeImportsAtTheScript` pins the anchor). Standing
+on the working-directory rule today: `utils/tests/*_test.boru` and
+`kg/tests/*_test.boru` (each imports `./x.boru` from `tests/`), both
+Makefiles (`boru test`, and `boru check --base .` so the check reads
+what the run reads), and `test/go/langspec/real_program_run_test.go`
+(`BaseDir` set to the working directory). Two things it had already
+cost: `make -C kg test`, a loop of plain runs, failed at its first
+import from the day NUR083's fix landed until 2026-12-26; and
+`make -C utils check` checked every suite with the program it tests
+absent — the import found nothing under `tests/` and the check said
+nothing (both fixed where they stand, by `boru test` and by `--base .`).
+
+**Documentation status:** `CLI.md` states the split as it is (the
+`boru check` and `boru test` sections), from this record on. Before it,
+`CLI.md` said that `run` and `debug` used the working directory — untrue
+since NUR083's fix — and that each suite "is checked and run".
+
+**Proposed verdict:** resolve by fix for the anchor — `boru test`
+resolves a suite's relative imports against the suite's own directory,
+which finishes NUR083: `runFile` sets `BaseDir` per suite, the two
+in-repo suites spell their imports `../x.boru`, the corpus gate anchors
+each suite on its file, and `--base .` leaves both Makefiles. The check
+is a ruling: a suite may hold, on purpose, code the check faults, so
+either `boru test` checks first and takes `--no-check` as a plain run
+does, or running a suite unchecked is Allowed and said to be so.

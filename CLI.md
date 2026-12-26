@@ -330,10 +330,13 @@ and CI scripts key on.
 **Relative imports anchor per file.** Each target's `import
 "./lib.boru"` resolves against **that file's own directory** — a
 multi-file run has no single working directory that could be right for
-every target — which is the same anchor a binary built by `boru build`
-uses. `boru run` and `boru debug` still resolve a script's relative
-imports against the process working directory, so a program checked from
-elsewhere can still be refused when run from there.
+every target — which is the anchor a plain run (`boru FILE`, `boru run
+FILE`), `boru debug` and a binary built by `boru build` use too, so a
+program that checks from one directory runs from any. Two sources have
+no file to anchor on and use the process working directory: `-e` text
+and the REPL. One command reads a file and uses the working directory
+all the same: [`boru test`](#boru-test) (NUR574), which is what `--base`
+below is for.
 
 **One exception: imported module bodies do run** — with their effects
 modelled. The checker cannot type `Mod.value` without the module's real
@@ -394,9 +397,10 @@ Flags:
   migration surface — tighten these and the diagnostics disappear.
 * `--base DIR` — resolve a target's relative imports (`import "./util.boru"`)
   against `DIR` instead of the target's own directory. `boru check` anchors
-  on the file (what `boru build` needs) where `boru` anchors on the process
-  cwd, so a test file under `tests/` that imports its siblings' parent
-  checks with `--base .` exactly as it runs with `boru tests/x.boru`.
+  on the file, as a plain run does, where `boru test` anchors on the
+  process cwd (NUR574); so a suite under `tests/` that imports from its
+  parent directory as `./util.boru` checks with `--base .` exactly as it
+  runs with `boru test tests/x_test.boru`.
 * `--pedantic` — promote the advisory tiers: exit non-zero when any
   warning- or info-severity diagnostic is reported, not only on errors.
   Without it every non-error run exits 0, so a `warning` cannot fail a
@@ -498,10 +502,22 @@ boru test src/ lib/                  # walk several directories
 boru test --coverage sift_test.boru   # add coverage + an HTML report
 ```
 
-Each suite is checked and run. Discovery: no
+Each suite is run; it is not put through the static check first (that
+is `boru check`, and a plain `boru x_test.boru` — which does check before
+it runs — refuses a suite the check faults). Discovery: no
 arguments walks the current directory recursively for `*_test.boru`; a
 directory argument is walked the same way; an explicit file argument is run
 verbatim (even without the `_test.boru` suffix).
+
+**A suite's relative imports resolve against the working directory** —
+the directory `boru test` was started in — not against the suite's own
+directory, which is where every other command that reads a file resolves
+them (NUR574). A suite that sits beside the module it tests, run from
+that directory, reads the same either way. The layout that differs is a
+`tests/` folder: its suites import the parent's modules as
+`./mod.boru`, are run from the parent (`boru test tests`), and are
+checked with `boru check --base . tests/x_test.boru`. The repository's
+own suites, `utils/tests` and `kg/tests`, are laid out this way.
 
 Flags:
 
@@ -788,12 +804,14 @@ Flags: `--script F`, `--break SPEC` (repeatable), `--break-on-error`,
 `--post-mortem`, `--dap`, `--no-check` (also `BORU_NO_CHECK`),
 `--color auto|always|never`.
 
+The program's relative `import` paths resolve against its own directory,
+as they do in a plain run.
+
 Current limits (see the design note's roadmap): a concurrent fork's
 pauses are delivered best-effort (dropped whenever the session is
-busy) and are not labelled with the fork's identity; relative
-`import` paths resolve against the working directory (matching
-`boru run`); a marker pause inside an imported module names the module
-file but `list` has no module source to page there; and `step` may
+busy) and are not labelled with the fork's identity; a marker pause
+inside an imported module names the module file but `list` has no
+module source to page there; and `step` may
 surface engine-internal evaluations of multi-line fn literals as
 extra `(in body)` stops — scripted sessions should drive to a
 location with breakpoints or markers rather than counted steps.

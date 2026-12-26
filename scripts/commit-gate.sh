@@ -29,8 +29,15 @@
 #                       answer, a check false positive, a type-soundness
 #                       violation) asserts; the corpus-wide counts report
 #   docs, Makefile,     the knowledge graph against the tree
-#   scripts, kg, CI     (make -C kg verify, which needs the CLI built)
-#   touched
+#   scripts, kg, CI,    (make -C kg verify, which needs the CLI built)
+#   a go.mod touched
+#   kg's own code       the pipeline's suite (make -C kg check test):
+#   touched             a minute and a half, most of it the real graph
+#                       built end to end
+#
+# The gate says where it is as it runs: each lane's name as it starts, and
+# a line every 20 seconds (COMMIT_GATE_HEARTBEAT) through any stretch in
+# which a lane, or the two test runs, would otherwise say nothing.
 #
 # "Touched" is the working tree against HEAD (staged, unstaged and
 # untracked files); on a clean tree, HEAD against its merge base with
@@ -59,11 +66,37 @@ t0=$(date +%s)
 failed=0
 lanes=()
 
+# The gate's heartbeat (AGENTS.md, "Transient tasks report progress"): a
+# line on stderr every COMMIT_GATE_HEARTBEAT seconds (20) while something
+# runs that may say nothing for longer — a lane whose tool is quiet until
+# it ends, the two test runs that write to their logs. Without it a
+# healthy run and a hung one look the same for a minute and more. The
+# sleep keeps none of this script's output open: killed mid-sleep it would
+# otherwise hold a pipe the caller is reading to its end. And the loop
+# looks for this script ($$) before every line, so a gate killed outright
+# is not followed by "still running" for good.
+beat=""
+beat_start() { # beat_start <what is running>
+  local what=$1 s
+  s=$(date +%s)
+  ( while sleep "${COMMIT_GATE_HEARTBEAT:-20}" > /dev/null 2>&1 && kill -0 $$ 2> /dev/null; do
+      echo "    … $what: still running, $(( $(date +%s) - s ))s elapsed" >&2
+    done ) &
+  beat=$!
+}
+beat_stop() {
+  [ -z "$beat" ] || { kill "$beat" 2> /dev/null; wait "$beat" 2> /dev/null; }
+  beat=""
+}
+
 lane() { # lane <name> <command…> — runs it, records the time and the verdict
   local name=$1; shift
-  local s=$(date +%s)
+  local s=$(date +%s) rc=0
   echo "==> [commit-gate] $name"
-  if "$@"; then
+  beat_start "$name"
+  "$@" || rc=$?
+  beat_stop
+  if [ "$rc" = 0 ]; then
     lanes+=("$name: ok in $(( $(date +%s) - s ))s")
   else
     failed=1
@@ -102,7 +135,11 @@ for m in $engine_modules test/specfix; do
 done
 if echo "$changed" | grep -q '^test/go/langspec/\|^lang/spec/'; then smoke=1; fi
 docs=0
-if echo "$changed" | grep -q '\.md$\|^Makefile$\|^kg/\|^scripts/\|^\.github/\|^go\.work'; then docs=1; fi
+if echo "$changed" | grep -q '\.md$\|^Makefile$\|^kg/\|^scripts/\|^\.github/\|^go\.work\|go\.mod$'; then docs=1; fi
+# The pipeline's own code: its modules and tests, its fixtures, its Makefile.
+# The project file and the built graph are its data, and verify reads them.
+kg_code=0
+if echo "$changed" | grep -q '^kg/[^/]*\.boru$\|^kg/tests/\|^kg/fixtures/\|^kg/Makefile$'; then kg_code=1; fi
 
 # ---- fmt, vet, lint ---------------------------------------------------------
 if [ -n "$go_files" ]; then
@@ -138,7 +175,7 @@ if echo "$changed" | grep -q '^pure/\|^tools/puritygate/\|^core/go/\|^host/go/\|
 fi
 
 # ---- unit tests of what changed, and the smoke corpus, side by side ----------
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d); trap 'beat_stop; rm -rf "$tmp"' EXIT
 
 unit_tests() {
   local rc=0
@@ -168,14 +205,24 @@ smoke_run() {
   ( cd test/go && BORU_SPEC_FILES="$files" go test -timeout 10m ./langspec/ -skip "$smoke_skip" )
 }
 
+# Each writes to its log, shown when both are in: the two would interleave
+# otherwise. The heartbeat speaks for them meanwhile. The wait names the two
+# jobs — a bare `wait` would wait for the heartbeat too, which never ends.
+runs=()
 if [ -n "$touched_modules" ]; then
   ( unit_tests > "$tmp/unit.log" 2>&1; echo $? > "$tmp/unit.rc" ) &
+  runs+=($!)
 fi
 if [ "$smoke" = 1 ]; then
   ( smoke_run > "$tmp/smoke.log" 2>&1; echo $? > "$tmp/smoke.rc" ) &
+  runs+=($!)
 fi
 s=$(date +%s)
-wait
+if [ ${#runs[@]} -gt 0 ]; then
+  beat_start "unit tests and the langspec smoke"
+  wait "${runs[@]}"
+  beat_stop
+fi
 if [ -f "$tmp/unit.rc" ]; then
   cat "$tmp/unit.log"
   if [ "$(cat "$tmp/unit.rc")" = 0 ]; then lanes+=("unit tests: ok in $(( $(date +%s) - s ))s"); else failed=1; lanes+=("unit tests: FAILED in $(( $(date +%s) - s ))s"); fi
@@ -190,6 +237,29 @@ fi
 if [ "$docs" = 1 ]; then
   kg_verify() { make -s -C cmd/go build && make -s -C kg verify; }
   lane "kg verify" kg_verify
+fi
+if [ "$kg_code" = 1 ]; then
+  # The pipeline's own targets. Every suite's report goes to the log, shown
+  # only if the lane fails; what shows as it runs is each file checked and
+  # each suite started, counted against the two lists. One suite builds
+  # the real graph and is most of the lane's time: the lane's heartbeat
+  # speaks through it (and the target's own is off, HEARTBEAT=0, so the
+  # two do not both speak).
+  kg_test() {
+    local total rc line n=0
+    total=$(( $(ls kg/*.boru kg/tests/*.boru | wc -l) + $(ls kg/tests/*_test.boru | wc -l) ))
+    make -s -C cmd/go build || return 1
+    # A shell loop, not awk: an awk reading a pipe may take its input a
+    # block at a time (mawk does), and every line would show at the end.
+    HEARTBEAT=0 make -s -C kg check test 2>&1 | tee "$tmp/kg-test.log" | while IFS= read -r line; do
+      case "$line" in
+        "check "*|"# tests/"*) n=$((n + 1)); echo "    [$n/$total, $((n * 100 / total))%] $line" ;;
+      esac
+    done
+    rc=${PIPESTATUS[0]}
+    [ "$rc" = 0 ] || { tail -40 "$tmp/kg-test.log"; return 1; }
+  }
+  lane "kg check and tests" kg_test
 fi
 
 # ---- the verdict ---------------------------------------------------------------

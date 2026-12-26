@@ -27,8 +27,9 @@
 #
 # The two stamps below are pinned so a rebuild over unchanged input is
 # byte-identical. A pinned stamp cannot double as a freshness signal, so
-# the bundle also carries `input_digest`: a real content digest of every
-# file the build read (digest.boru), which `make -C kg verify` checks
+# the bundle also carries `input_digest`: a real content digest of what
+# the build read (digest.boru) — each file it reads whole, and of a
+# go.mod the two facts it takes — which `make -C kg verify` checks
 # against the working tree.
 
 import "boru:io"
@@ -62,15 +63,17 @@ def code-bundle (KgGoMod.candidate-bundle work-file extra-modules)
 def prose-bundle (IO.read (make Pathon project-file))
 def candidates [code-bundle prose-bundle]
 
-# Files the build reads, plus one synthetic row for the code tree's
-# SHAPE — the discovered package directories and the module list, which
-# no file digest can see (gomod.boru tree-manifest).
+# Files the build reads whole, plus the code bundle's synthetic rows
+# (gomod.boru synthetic-inputs): one for the code tree's SHAPE — the
+# discovered package directories and the module list, which no file
+# digest can see — and one per module for what its go.mod gives the
+# graph, the module path and the requires on sibling modules.
 def input-digest
 (KgDigest.mk-input-digest
       (KgDigest.project-inputs project-file
-          (KgGoMod.input-paths work-file extra-modules)
+          (KgGoMod.input-paths work-file)
       )
-      [(KgGoMod.tree-manifest work-file extra-modules)]
+      (KgGoMod.synthetic-inputs work-file extra-modules)
   )
 
 def bundle
@@ -92,7 +95,7 @@ print `kg: wrote out/graph.json, out/graph.sql and out/graph.md`
 print
 `kg: sources=${summary get "source_count"} entities=${summary get "entity_count"} assertions=${summary get "assertion_count"} disputed=${summary get "disputed_assertion_count"} unresolved=${summary get "unresolved_identity_count"} errors=${summary get "error_count"} warnings=${summary get "warning_count"}`
 print
-`kg: input digest ${input-digest get "algorithm"}=${input-digest get "combined"} over ${input-digest get "file_count"} file(s)`
+`kg: input digest ${input-digest get "algorithm"}=${input-digest get "combined"} over ${input-digest get "file_count"} input(s)`
 print
 `kg: review queue: ${(bundle get "human_review_queue") size} item(s)`
 
