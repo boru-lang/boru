@@ -12,6 +12,7 @@ use (
 	./cmd/go
 	./core/go
 	./examples/go
+	./host/go
 	./lang/go
 	./parser/go
 	./praxis/go

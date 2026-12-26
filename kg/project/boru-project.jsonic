@@ -564,6 +564,7 @@
     { key: "pure-go", type: "SoftwareModule", label: "pure/go module" }
     { key: "pure-format-go", type: "SoftwareModule", label: "pure/format/go module" }
     { key: "pure-query-go", type: "SoftwareModule", label: "pure/query/go module" }
+    { key: "host-go", type: "SoftwareModule", label: "host/go module" }
     { key: "praxis-go", type: "SoftwareModule", label: "praxis/go module" }
     { key: "praxis-sqlite-go", type: "SoftwareModule", label: "praxis/sqlite/go module" }
     { key: "praxis-sdk-go", type: "SoftwareModule", label: "praxis/sdk/go module" }
@@ -587,7 +588,7 @@
       attributes: { path: "praxis/go/modules/cli/cli.boru", language: "boru" } }
     { key: "readme", type: "Document", label: "README.md" }
     { key: "examples-guide", type: "Document", label: "examples/README.md"
-      attributes: { role: "Building a CLI on boru: a CLI on each tier, from the kernel and the parser alone to the whole language, what each links, and what a host decides for a program it did not write" } }
+      attributes: { role: "Building a CLI on boru: a CLI on each tier, from the kernel alone to the whole language, tiers 0 to 4 built on the host engine, what each links, and what a host decides for a program it did not write" } }
     { key: "agents-md", type: "Document", label: "AGENTS.md" }
     { key: "tutorial", type: "Document", label: "TUTORIAL.md" }
     { key: "howto", type: "Document", label: "HOWTO.md" }
@@ -601,12 +602,14 @@
     { key: "core-guide", type: "Document", label: "core/go/CLAUDE.md" }
     { key: "parser-guide", type: "Document", label: "parser/go/CLAUDE.md" }
     { key: "lang-guide", type: "Document", label: "lang/go/CLAUDE.md" }
+    { key: "host-guide", type: "Document", label: "host/go/CLAUDE.md" }
     { key: "core-readme", type: "Document", label: "core/go/README.md" }
     { key: "parser-readme", type: "Document", label: "parser/go/README.md" }
     { key: "basic-readme", type: "Document", label: "basic/go/README.md" }
     { key: "pure-readme", type: "Document", label: "pure/go/README.md" }
     { key: "pure-format-readme", type: "Document", label: "pure/format/go/README.md" }
     { key: "pure-query-readme", type: "Document", label: "pure/query/go/README.md" }
+    { key: "host-readme", type: "Document", label: "host/go/README.md" }
     { key: "praxis-readme", type: "Document", label: "praxis/go/README.md" }
     { key: "praxis-sqlite-readme", type: "Document", label: "praxis/sqlite/go/README.md" }
     { key: "praxis-sdk-readme", type: "Document", label: "praxis/sdk/go/README.md" }
@@ -867,6 +870,11 @@
       evidence: [{ source: "src:agents", locator: "Working in the code",
         quote: "Language layer — native words, modules, registry, help/describe, and the host's side of the capabilities | lang/go/CLAUDE.md" }]
       confidence: 0.95 }
+    { subject: "host-guide", predicate: "supports"
+      object: { kind: "entity", entity: "host-go" }
+      evidence: [{ source: "src:agents", locator: "Working in the code",
+        quote: "The embedding layer — the engine a Go program embeds boru with: the one recipe every registry is built by, the twin registry the static check runs on, and the one error type made at the boundary | host/go/CLAUDE.md" }]
+      confidence: 0.95 }
     { subject: "core-readme", predicate: "supports"
       object: { kind: "entity", entity: "core-go" }
       evidence: [{ source: "src:readme", locator: "Use boru from Go",
@@ -896,6 +904,11 @@
       object: { kind: "entity", entity: "pure-query-go" }
       evidence: [{ source: "src:readme", locator: "Use boru from Go",
         quote: "[`query`](pure/query/go/README.md) | the query languages behind `mini`" }]
+      confidence: 0.95 }
+    { subject: "host-readme", predicate: "supports"
+      object: { kind: "entity", entity: "host-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`host`](host/go/README.md) | the engine a Go program embeds boru with" }]
       confidence: 0.95 }
     { subject: "praxis-readme", predicate: "supports"
       object: { kind: "entity", entity: "praxis-go" }
@@ -1242,6 +1255,11 @@
       object: { kind: "entity", entity: "pure-query-go" }
       evidence: [{ source: "src:cli-base-layer", locator: "3.6 What moves where",
         quote: "Done for `pure-query`, part 2. The query languages are a module," }]
+      confidence: 0.95 }
+    { subject: "cli-base-layer", predicate: "supports"
+      object: { kind: "entity", entity: "host-go" }
+      evidence: [{ source: "src:cli-base-layer", locator: "4.6 As built",
+        quote: "Done for `host`. The engine is a module, `host/go`, whose package `host`" }]
       confidence: 0.95 }
     { subject: "cli-base-layer", predicate: "supports"
       object: { kind: "entity", entity: "praxis-go" }

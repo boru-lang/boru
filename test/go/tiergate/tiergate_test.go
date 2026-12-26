@@ -32,9 +32,9 @@
 // offers every one of pure's modules, and whether §3.8's bound holds
 // such a host is open.
 //
-// Four checks: the first on every platform, the second where the binary
-// is ELF, the third over praxis's leaves and the fourth over the whole of
-// praxis.
+// Four checks on what the tiers link: the first on every platform, the
+// second where the binary is ELF, the third over praxis's leaves and the
+// fourth over the whole of praxis.
 //
 //   - `go list -deps` with cgo on must not reach net or runtime/cgo from a
 //     static tier, read for this machine and for linux, darwin and windows
@@ -66,6 +66,16 @@
 //     it reads the imports of, since go test's cache sees the files a test
 //     reads and not what `go list` reads.
 //
+// A fifth check holds the engine those examples are built on, host/go, to
+// the kernel (§3.2, rule 3): its go.mod requires boru's own modules and,
+// of the rest, only what the kernel's modules require; and its package
+// links the kernel and nothing else of boru. Every CLI built on it
+// requires and links what it does.
+//
+// And a sixth holds the examples to the engine: tiers 0 to 4 are built on
+// host, and take from the kernel its values and types and nothing else —
+// no registry, no word struct, no step loop, no parser (§4.1).
+//
 // If it fails on a package you changed: the static tiers must not import
 // net, or a package that does. A word that needs the network belongs in
 // a set a host asks for (praxis, design/CLI-BASE-LAYER.0.md §3.6), and a
@@ -83,16 +93,25 @@ import (
 	"bufio"
 	"bytes"
 	"debug/elf"
+	"encoding/json"
+	"go/ast"
+	goparser "go/parser"
+	"go/token"
+	"go/types"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	basic "github.com/boru-lang/boru/basic/go"
 	content "github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
+	host "github.com/boru-lang/boru/host/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
 	logmod "github.com/boru-lang/boru/praxis/go/modules/log"
@@ -117,6 +136,7 @@ import (
 var (
 	_ = core.NewRegistry
 	_ = parser.Parse
+	_ = host.New
 	_ = basic.Register
 	_ = content.Install
 	_ = pure.Register
@@ -412,6 +432,236 @@ func readBoruSources(t *testing.T, pattern, platform string) {
 				}
 			}
 		}
+	}
+}
+
+// boruPrefix is the import-path prefix of the repository's modules, and
+// hostModule the engine a Go program embeds boru with: the tier examples
+// are built on it, as a builder's CLI is.
+const (
+	boruPrefix = "github.com/boru-lang/boru/"
+	hostModule = boruPrefix + "host/go"
+)
+
+// kernelModules are the kernel's modules, as directories of the
+// repository: the interpreter, the parser and the static check.
+var kernelModules = []string{"core/go", "parser/go", "check/go"}
+
+// requirements reads the go.mod in dir, a module's directory in the
+// repository, and returns the path of every module it requires, directly
+// or indirectly. It reads the file itself too, so that go test's cache,
+// which tracks the files a test reads, sees a change to it.
+func requirements(t *testing.T, dir string) []string {
+	t.Helper()
+	path := filepath.Join("..", "..", "..", filepath.FromSlash(dir), "go.mod")
+	if _, err := os.ReadFile(path); err != nil {
+		t.Fatalf("read %s's go.mod: %v", dir, err)
+	}
+	var mod struct{ Require []struct{ Path string } }
+	if err := json.Unmarshal(goTool(t, "", "mod", "edit", "-json", path), &mod); err != nil {
+		t.Fatalf("go mod edit -json %s: %v", path, err)
+	}
+	var paths []string
+	for _, r := range mod.Require {
+		paths = append(paths, r.Path)
+	}
+	return paths
+}
+
+// TestHostCarriesTheKernelAlone holds host/go to the kernel
+// (design/CLI-BASE-LAYER.0.md §3.2, rule 3). Its go.mod requires boru's
+// own modules and, of the rest, only what the kernel's modules require: a
+// builder who takes the engine takes no library the kernel does not have.
+// And its package links the kernel's modules and their libraries and
+// nothing else: basic and pure, which its go.mod names, are its tests'
+// alone, so a host chooses every word, format and effect itself (§3.7).
+func TestHostCarriesTheKernelAlone(t *testing.T) {
+	// What the package may link: itself, the kernel's modules, and what
+	// those require.
+	kernel := map[string]bool{hostModule: true}
+	for _, dir := range kernelModules {
+		kernel[boruPrefix+dir] = true
+		for _, req := range requirements(t, dir) {
+			kernel[req] = true
+		}
+	}
+
+	required := requirements(t, "host/go")
+	if len(required) == 0 {
+		t.Fatal("host/go's go.mod requires nothing; the gate would pass by reading nothing")
+	}
+	for _, req := range required {
+		if !strings.HasPrefix(req, boruPrefix) && !kernel[req] {
+			t.Errorf("host/go's go.mod requires %s, which the kernel (%s) does not: the engine carries no third-party module beyond the kernel's", req, strings.Join(kernelModules, ", "))
+		}
+	}
+
+	for _, platform := range platforms {
+		name, tag := platform, strings.ReplaceAll(platform, "/", "_")
+		if platform == "" {
+			name, tag = "this machine", "host"
+		}
+		t.Run(tag, func(t *testing.T) {
+			graph, root := packageGraph(t, hostModule, platform)
+			out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}\t{{if .Module}}{{.Module.Path}}{{end}}", hostModule)
+			linked := map[string]bool{}
+			for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+				pkg, module, _ := strings.Cut(line, "\t")
+				if module == "" {
+					continue // the standard library's
+				}
+				linked[module] = true
+				if !kernel[module] {
+					t.Errorf("host/go links %s, of %s, for %s: %s", pkg, module, name, strings.Join(importChain(graph, root, pkg), " → "))
+				}
+			}
+			// The gate is seen to look: the engine is built on each of the
+			// kernel's modules, and a list that named none of them would
+			// pass whatever the engine linked.
+			for _, dir := range kernelModules {
+				if !linked[boruPrefix+dir] {
+					t.Errorf("host/go does not link %s for %s; the gate no longer sees what the engine links", dir, name)
+				}
+			}
+		})
+	}
+}
+
+// kernelTypeName matches the name of a type the kernel declares: TString,
+// TMap.
+var kernelTypeName = regexp.MustCompile(`^T[A-Z][A-Za-z0-9]*$`)
+
+// kernelValueNames reads the kernel's source for the names an example
+// built on the engine may take from it: the type Value; a type (a
+// package-level variable named as kernelTypeName has it); and a function
+// that makes a value — one of its results is a Value or a []Value — or
+// reads one — its first parameter is a Value — and takes neither a
+// registry nor an engine. What else the kernel exports is the engine's to
+// use: the registry, a word's struct, the tape, the step loop.
+func kernelValueNames(t *testing.T) map[string]bool {
+	t.Helper()
+	dir := filepath.Join("..", "..", "..", "core", "go")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	names := map[string]bool{"Value": true}
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := goparser.ParseFile(fset, filepath.Join(dir, name), nil, goparser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, decl := range file.Decls {
+			switch d := decl.(type) {
+			case *ast.GenDecl:
+				if d.Tok != token.VAR {
+					continue
+				}
+				for _, spec := range d.Specs {
+					for _, id := range spec.(*ast.ValueSpec).Names {
+						if kernelTypeName.MatchString(id.Name) {
+							names[id.Name] = true
+						}
+					}
+				}
+			case *ast.FuncDecl:
+				if d.Recv == nil && d.Name.IsExported() && isOverValues(d.Type) {
+					names[d.Name.Name] = true
+				}
+			}
+		}
+	}
+	return names
+}
+
+// isOverValues reports whether a function of the kernel makes a value or
+// reads one, and takes neither a registry nor an engine.
+func isOverValues(fn *ast.FuncType) bool {
+	params, results := fieldTypes(fn.Params), fieldTypes(fn.Results)
+	if slices.Contains(params, "*Registry") || slices.Contains(params, "*Engine") {
+		return false
+	}
+	makes := slices.Contains(results, "Value") || slices.Contains(results, "[]Value")
+	reads := len(params) > 0 && params[0] == "Value"
+	return makes || reads
+}
+
+// fieldTypes gives the type of each field of a parameter or result list,
+// as it is written.
+func fieldTypes(list *ast.FieldList) []string {
+	var out []string
+	if list == nil {
+		return out
+	}
+	for _, field := range list.List {
+		out = append(out, types.ExprString(field.Type))
+	}
+	return out
+}
+
+// TestTierExamplesAreBuiltOnHost holds the examples of tiers 0 to 4 to the
+// engine (design/CLI-BASE-LAYER.0.md §4.1): each imports host, does not
+// import the parser, and names nothing of the kernel but values and types
+// (kernelValueNames). They are the code of the guide a builder copies
+// from, and the ritual they once spelled out — a registry built by hand, a
+// word as a struct of a struct, the parse and the step loop — is the
+// engine's now. Tier 5 is lang.New, which has its own.
+func TestTierExamplesAreBuiltOnHost(t *testing.T) {
+	const parserModule = boruPrefix + "parser/go"
+	const coreModule = boruPrefix + "core/go"
+	allowed := kernelValueNames(t)
+	// The reading of the kernel is itself held: were it to allow the
+	// ritual, or to lose the values, this gate would hold nothing.
+	for _, name := range []string{"Value", "TString", "TMap", "NewString", "AsString", "NewList", "FromNative", "ToNative"} {
+		if !allowed[name] {
+			t.Errorf("the kernel's values and types do not include core.%s", name)
+		}
+	}
+	for _, name := range []string{"NewRegistry", "NewTop", "NewTape", "NativeFunc", "FuncSig", "Registry", "InstallDef", "DiagText", "TCOState"} {
+		if allowed[name] {
+			t.Errorf("the kernel's values and types include core.%s", name)
+		}
+	}
+	for _, name := range []string{"tier0", "tier1", "tier2", "tier3", "tier4"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join("..", "..", "..", "examples", "go", name, "main.go")
+			file, err := goparser.ParseFile(token.NewFileSet(), path, nil, goparser.SkipObjectResolution)
+			if err != nil {
+				t.Fatalf("parse %s: %v", path, err)
+			}
+			kernel, onHost := "", false
+			for _, imp := range file.Imports {
+				switch target, _ := strconv.Unquote(imp.Path.Value); target {
+				case hostModule:
+					onHost = true
+				case parserModule:
+					t.Errorf("%s imports the parser; the engine parses a program (host.Engine.Eval)", name)
+				case coreModule:
+					kernel = "core"
+					if imp.Name != nil {
+						kernel = imp.Name.Name
+					}
+				}
+			}
+			if !onHost {
+				t.Errorf("%s does not import %s; the examples of tiers 0 to 4 are built on the engine", name, hostModule)
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == kernel && !allowed[sel.Sel.Name] {
+					t.Errorf("%s names core.%s; an example built on the engine takes the kernel's values and types and nothing else", name, sel.Sel.Name)
+				}
+				return true
+			})
+		})
 	}
 }
 

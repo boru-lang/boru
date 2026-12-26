@@ -1,0 +1,4 @@
+# A module in a file. `import "./testdata/shout.boru"` reads it, as the
+# policy lets a program read a file, runs it, and binds what it exports
+# as `shout`.
+export "shout" {loud: (fn [[s:String] [String] [`${s}!`]])}

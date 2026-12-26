@@ -58,6 +58,7 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
+	_ "github.com/boru-lang/boru/host/go"
 	_ "github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -88,13 +89,17 @@ import (
 // policy, and codes the policy's refusals (policy's `Denied` names its
 // code; praxis/go/policy_error.go attaches it, and lang registers it);
 // `praxis/sdk/go` carries the API words, whose table forms refuse with
-// `create_error`, `load_error` and `update_error`.
+// `create_error`, `load_error` and `update_error`; `host/go` carries the
+// engine a Go program embeds boru with, whose one code of its own is
+// `host_error` — what the host's side got wrong, or reported without a
+// code — and which no layer above it registers, so the blank import of
+// host/go is what puts it in this build's enumeration.
 //
 // This list is COUPLED TO THE MODULE LAYOUT. Extracting a module without
 // adding it here does not fail at the extraction — it fails later as
 // "registered but attached by no site", which is how the parser cut was
 // caught (float_overflow, minted in parse.go, fell out of every root).
-var codeSourceRoots = []string{"core/go", "check/go", "parser/go", "basic/go", "pure/go", "pure/format/go", "pure/query/go", "praxis/go", "praxis/sdk/go", "lang/go"}
+var codeSourceRoots = []string{"core/go", "check/go", "parser/go", "basic/go", "pure/go", "pure/format/go", "pure/query/go", "host/go", "praxis/go", "praxis/sdk/go", "lang/go"}
 
 // codeMintPatterns match every shape that ATTACHES an error code to an
 // error or a diagnostic. Capture group 1 is the code.

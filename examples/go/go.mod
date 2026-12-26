@@ -5,6 +5,7 @@ go 1.27.0
 require (
 	github.com/boru-lang/boru/basic/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
+	github.com/boru-lang/boru/host/go v0.0.0
 	github.com/boru-lang/boru/lang/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/boru-lang/boru/praxis/go v0.0.0
@@ -66,6 +67,8 @@ replace github.com/boru-lang/boru/basic/go => ../../basic/go
 replace github.com/boru-lang/boru/check/go => ../../check/go
 
 replace github.com/boru-lang/boru/core/go => ../../core/go
+
+replace github.com/boru-lang/boru/host/go => ../../host/go
 
 replace github.com/boru-lang/boru/lang/go => ../../lang/go
 

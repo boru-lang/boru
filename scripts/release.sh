@@ -3,8 +3,8 @@
 # release.sh — publish the boru modules so `go install …@latest` works.
 #
 # Releases core/go, parser/go, check/go, basic/go, pure/go, pure/format/go,
-# pure/query/go, praxis/go, praxis/sqlite/go, praxis/sdk/go, lang/go and cmd/go in
-# DEPENDENCY ORDER (the kernel pieces first — design/legacy/ENG-FOUR-PIECE.0.ignore;
+# pure/query/go, host/go, praxis/go, praxis/sqlite/go, praxis/sdk/go, lang/go
+# and cmd/go in DEPENDENCY ORDER (the kernel pieces first — design/legacy/ENG-FOUR-PIECE.0.ignore;
 # the compiler lane's modules left with design/COMPILER-LANE-REMOVAL.0.md).
 # For each module it:
 #   1. auto-bumps the PATCH from the module's latest `<module>/vX.Y.Z` tag
@@ -82,13 +82,15 @@ COREV=$(next_patch core/go); PARSERV=$(next_patch parser/go)
 CHECKV=$(next_patch check/go)
 BASICV=$(next_patch basic/go); PUREV=$(next_patch pure/go)
 FORMATV=$(next_patch pure/format/go); QUERYV=$(next_patch pure/query/go)
+HOSTV=$(next_patch host/go)
 PRAXISV=$(next_patch praxis/go); SQLITEV=$(next_patch praxis/sqlite/go)
 SDKV=$(next_patch praxis/sdk/go)
 LANGV=$(next_patch lang/go); CMDV=$(next_patch cmd/go)
 echo "==> Releasing  core/go v$COREV  ·  parser/go v$PARSERV  ·  check/go v$CHECKV"
 echo "==>            basic/go v$BASICV  ·  pure/go v$PUREV  ·  pure/format/go v$FORMATV"
-echo "==>            pure/query/go v$QUERYV  ·  praxis/go v$PRAXISV  ·  praxis/sqlite/go v$SQLITEV"
-echo "==>            praxis/sdk/go v$SDKV  ·  lang/go v$LANGV  ·  cmd/go v$CMDV"
+echo "==>            pure/query/go v$QUERYV  ·  host/go v$HOSTV  ·  praxis/go v$PRAXISV"
+echo "==>            praxis/sqlite/go v$SQLITEV  ·  praxis/sdk/go v$SDKV  ·  lang/go v$LANGV"
+echo "==>            cmd/go v$CMDV"
 
 # sibling_version maps a module path to the version just computed for it.
 # Every pin below goes through this, so adding a module means adding ONE
@@ -102,6 +104,7 @@ sibling_version() {
     pure/go)     echo "$PUREV" ;;
     pure/format/go) echo "$FORMATV" ;;
     pure/query/go) echo "$QUERYV" ;;
+    host/go)     echo "$HOSTV" ;;
     praxis/go)   echo "$PRAXISV" ;;
     praxis/sqlite/go) echo "$SQLITEV" ;;
     praxis/sdk/go) echo "$SDKV" ;;
@@ -173,13 +176,14 @@ fi
 # NOTE: `go mod tidy` runs with GOWORK=off, where a DEPENDENCY module's own
 # replace directives are ignored — so every sibling a module requires must
 # already be pinned to a published version, which is why the kernel pieces
-# release before basic, pure, pure/format, pure/query, praxis and lang.
+# release before basic, pure, pure/format, pure/query, host, praxis and lang.
 check_pin()    { pin_siblings check/go; }
 parser_pin()   { pin_siblings parser/go; }
 basic_pin()    { pin_siblings basic/go; }
 pure_pin()     { pin_siblings pure/go; }
 format_pin()   { pin_siblings pure/format/go; }
 query_pin()    { pin_siblings pure/query/go; }
+host_pin()     { pin_siblings host/go; }
 praxis_pin()   { pin_siblings praxis/go; }
 sqlite_pin()   { pin_siblings praxis/sqlite/go; }
 sdk_pin()      { pin_siblings praxis/sdk/go; }
@@ -251,6 +255,16 @@ run "git add pure/query/go/go.mod pure/query/go/go.sum"
 run "git commit -m 'pure/query/go: v$QUERYV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, pure/go v$PUREV)'"
 run "git tag pure/query/go/v$QUERYV"
 run "git push origin pure/query/go/v$QUERYV"
+
+# ---- host/go (requires core/go, parser/go and check/go; basic/go and
+# pure/go for its tests) ----
+echo "==> host/go v$HOSTV"
+edit_module "cd host/go: drop core+check+parser+basic+pure replaces, pin core@v$COREV check@v$CHECKV parser@v$PARSERV basic@v$BASICV pure@v$PUREV, go mod tidy" host_pin
+[ "$DRY_RUN" = 1 ] || assert_publishable host/go
+run "git add host/go/go.mod host/go/go.sum"
+run "git commit -m 'host/go: v$HOSTV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV, pure/go v$PUREV)'"
+run "git tag host/go/v$HOSTV"
+run "git push origin host/go/v$HOSTV"
 
 # ---- praxis/go (requires core/go and parser/go) ----
 echo "==> praxis/go v$PRAXISV"

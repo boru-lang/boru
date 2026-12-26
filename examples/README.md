@@ -4,9 +4,14 @@ boru is a set of Go libraries, and a command-line tool built on them takes
 as much of the language as it needs: from a few commands of its own up to
 the whole language, with files, processes and the network. The libraries
 are cut into six tiers, and [`go/`](go/) holds a small CLI on each, `tier0`
-to `tier5`. Each is one `main.go` of 118 to 190 lines with its tests
+to `tier5`. Each is one `main.go` of 87 to 170 lines with its tests
 (`main_test.go`, at 100% coverage), and each differs from the tier below it
 only by what its tier adds. This guide walks through them.
+
+Tiers 0 to 4 are built on [`host`](../host/go/README.md), the library a Go
+program embeds boru with: an engine made from options, the host's own
+words declared in a line each, and every failure one error type. Tier 5 is
+[`lang`](../lang/go/README.md), which builds the whole language itself.
 
 Each example runs its arguments, joined with spaces, as one program, and
 prints each value the program leaves, one to a line. A failed program
@@ -23,13 +28,12 @@ The transcripts below are the examples installed that way and run.
 
 ## First: tiers 0 to 3 have no `print`
 
-A registry a host builds is quiet: its output and error streams discard
-what they are given, and it has no input, until the host sets them
-(`r.Output`, `r.ErrOutput`, `r.Input`). And no set of tiers 0 to 3 has a
-`print` word. `print` writes to a stream, so it is not pure
-([ADR-017](../ADR.md#adr-017)); it is a set of its own in `praxis`. A
-program on these tiers answers with the values it leaves, and the CLI
-prints them as it chooses:
+An engine is quiet: what a program writes is discarded, and it has no
+input, until the host passes it streams (`host.Options.Out`, `Err` and
+`In`). And no set of tiers 0 to 3 has a `print` word. `print` writes to a
+stream, so it is not pure ([ADR-017](../ADR.md#adr-017)); it is a set of
+its own in `praxis`. A program on these tiers answers with the values it
+leaves, and the CLI prints them as it chooses:
 
 ```
 $ tier2 'print 1'
@@ -37,18 +41,19 @@ error: [boru/undefined_word]: undefined word: print
   --> 1:1
   1 | print 1
       ^^^^^ undefined word: print
+  = note: the static check refused the program; nothing was run
 ```
 
-A CLI that wants its programs to print installs that one set and gives the
-registry a stream:
+A CLI that wants its programs to print installs that one set and passes
+the engine a stream:
 
 ```go
 import "github.com/boru-lang/boru/praxis/go/output"
 
-var sets = []func(*core.Registry) error{basic.Register, pure.Register, pure.InstallMacro, output.InstallPrint, hostWords}
-
-// … and once the registry is built:
-r.Output = os.Stdout
+eng, err := host.New(host.Options{
+	Install: []host.Set{basic.Register, pure.Register, pure.InstallMacro, output.InstallPrint},
+	Out:     os.Stdout,
+})
 ```
 
 The `output` package imports only the kernel, so the binary stays what it
@@ -62,12 +67,12 @@ with the rest of its effects.
 
 | tier | a program gets | the host installs | example | the boru modules it links |
 |---|---|---|---|---|
-| 0 commands | literals, lists, maps, groups, and the host's own words | `core`, `parser` | [`tier0`](go/tier0/main.go) | core, parser |
+| 0 commands | literals, lists, maps, groups, and the host's own words | nothing: `host` alone | [`tier0`](go/tier0/main.go) | host, core, parser, check |
 | 1 scripting | definitions, functions, generics, `if` `case` `for` `while` `do`, the stack words | `basic` | [`tier1`](go/tier1/main.go) | + basic |
-| 2 computation | arithmetic, comparison, logic, strings, lists, maps, access, types and conversion, sorting, the macro words, and the pure modules | `pure` | [`tier2`](go/tier2/main.go) | + pure, check |
+| 2 computation | arithmetic, comparison, logic, strings, lists, maps, access, types and conversion, sorting, the macro words, and the pure modules | `pure` | [`tier2`](go/tier2/main.go) | + pure |
 | 3 data | the formats and the query languages | `pure/format`, `pure/query` | [`tier3`](go/tier3/main.go) | + pure/format, pure/query |
 | 4 system | output, files, the environment, the clock, processes, the network, logging; SQLite; the API words — under a policy | `praxis`, `praxis/sqlite`, `praxis/sdk` | [`tier4`](go/tier4/main.go), with `print` and `boru:io` | + praxis |
-| 5 everything | the whole language | `lang` | [`tier5`](go/tier5/main.go) | + lang, praxis/sqlite, praxis/sdk |
+| 5 everything | the whole language | `lang` | [`tier5`](go/tier5/main.go) | all of them but host: + lang, praxis/sqlite, praxis/sdk |
 
 The tiers are presets over sets, not a ladder a host must climb
 ([design/CLI-BASE-LAYER.0.md](../design/CLI-BASE-LAYER.0.md) §3.4). Each
@@ -81,64 +86,63 @@ opens a file or a socket is not in the binary, and a program reaches
 outside the run only through the words the host writes. The tier gate
 (`test/go/tiergate`, which `make purity-gate` and CI run) builds the
 examples of tiers 0 to 3 with cgo on, and fails if one reaches Go's `net`
-package or cgo, or is not statically linked.
+package or cgo, or is not statically linked. It holds `host` to the kernel
+as well: the engine links the interpreter, the parser and the static
+check, and nothing else of boru.
 
 The binaries, built with `CGO_ENABLED=0 go build -trimpath -ldflags='-s -w'`
-by Go 1.27.5 for linux/amd64, come to about 6.1 MB (tier 0), 6.7 MB (1),
-9.5 MB (2), 14.2 MB (3), 17.4 MB (4) and 29.0 MB (5).
+by Go 1.27.5 for linux/amd64, come to about 6.4 MB (tier 0), 7.0 MB (1),
+9.6 MB (2), 14.3 MB (3), 17.5 MB (4) and 29.0 MB (5).
 
 ## Tier 0: commands
 
-[`tier0/main.go`](go/tier0/main.go) is the whole skeleton. A registry is
-built, given its sets, bounded and made ready:
+[`tier0/main.go`](go/tier0/main.go) is the whole skeleton. An engine is
+built from its options, and the host's own words are declared on it:
 
 ```go
-func registry() (*core.Registry, error) {
-	r, err := core.NewRegistry()
-	for _, install := range sets {
-		if err == nil {
-			err = install(r)
-		}
-	}
+func engine() (*host.Engine, error) {
+	eng, err := host.New(host.Options{
+		Install: sets,
+		Limits:  host.Limits{Steps: maxSteps},
+		Check:   true,
+	})
 	if err != nil {
 		return nil, err
 	}
-	r.SetRunStepLimit(maxSteps)
-	r.MarkReady()
-	r.InitRootContext()
-	return r, r.Err()
+	return eng, eng.Command("greet", host.Args(core.TString).Returns(core.TString), greet)
 }
 ```
 
-`core.NewRegistry` makes a registry with no words. `MarkReady` runs the
-steps that finish what the sets installed, and `InitRootContext` gives the
-registry its root context. A registration that fails is kept, and `r.Err`
-reports it.
+`host.New` with no options is the bottom of the stack: the kernel's values
+and no word at all, output discarded, no input, no module, no limit and no
+capability. A host adds what it means to offer. `Install` lists the sets
+of words a program has, and at tier 0 `sets` is empty; `Limits` bounds
+each run; `Check` has each program checked before it runs.
 
-A program is parsed and run on it, and each value it leaves is printed:
+A program is run on the engine, and each value it leaves is printed:
 
 ```go
-func eval(r *core.Registry, src string, stdout io.Writer) error {
-	program, err := parser.Parse(src)
-	if err != nil {
-		return err
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "usage: tier0 program...")
+		return 2
 	}
-	e := core.NewTop(r)
-	e.SetSource(src) // so an error's report quotes the line it points at
-	out, err := e.Run(program)
-	if err != nil {
-		return err
+	eng, err := engine()
+	var out []core.Value
+	if err == nil {
+		out, err = eng.Eval(ctx, strings.Join(args, " "))
 	}
 	for _, v := range out {
 		fmt.Fprintln(stdout, v.String())
 	}
-	return nil
+	return host.Report(stderr, err)
 }
 ```
 
-`v.String()` writes a value as the REPL echoes it: a string quoted, and
-every character a terminal would act on escaped. At tier 0 a program is
-literals, lists, maps and groups, and the host's own words:
+`eng.Eval` parses the program, checks it, runs it, and returns the values
+it leaves. `v.String()` writes a value as the REPL echoes it: a string
+quoted, and every character a terminal would act on escaped. At tier 0 a
+program is literals, lists, maps and groups, and the host's own words:
 
 ```
 $ tier0 'greet "world"'
@@ -147,54 +151,90 @@ $ tier0 '[1 "two" {three: 3}]'
 [1 'two' {three:3}]
 ```
 
-A boru error's text is its whole report: its code, its position and the
-line it points at.
+`host.Report` writes an error to the stream it is given, on a line that
+starts `error:`, and answers the process's exit status: 0 for no error and
+1 for a failure. It writes the error through `host.ErrorText`, which
+escapes every character a terminal would act on and keeps newlines and
+tabs, so an error that quotes a program's text prints safely.
+
+The context is the run's: when it ends, the run ends, and the program
+fails as cancelled. `main` passes `context.Background()`, which nothing
+ends, so an interrupt ends the process as the operating system ends any.
+[Programs you did not write](#programs-you-did-not-write) gives a run a
+deadline, and tier 4 an interrupt of its own.
+
+### One error type
+
+Every error `Eval` returns is a `*core.BoruError`: the parser's, the
+static check's, a limit's, a word's. Its text is its whole report: its
+code, its position and the line it points at.
 
 ```
 $ tier0 'greet 42'
-error: [boru/signature_error]: cannot call `greet` — no signature matches the arguments
+error: [boru/no_signature]: cannot call `greet` — no signature matches the arguments; got (Integer); nearest [String]; assuming best-fit candidate for analysis
   --> 1:1
   1 | greet 42
-      ^^^^^ cannot call `greet` — no signature matches the arguments
-  = note: the argument was 42 (an Integer)
-  = note: candidate `greet (String)` — argument 1: expected String, got 42 (an Integer)
-  = help: forward args for greet may have run into the next word; …
+      ^^^^^ cannot call `greet` — no signature matches the arguments; got (Integer); nearest [String]; assuming best-fit candidate for analysis
+  = note: the static check refused the program; nothing was run
 ```
 
-(The help line is cut here.) The examples write an error as
-`core.DiagText(err.Error())`. `DiagText` escapes every character a
-terminal would act on and keeps newlines and tabs, so an error that quotes
-a program's text, or the plain Go error of a host word, prints safely.
+A CLI that does something of its own with a failure reads the error's
+fields (`errors.As` into a `*core.BoruError`: `Code`, `Detail`, `Row`,
+`Col`), and `errors.Is(err, host.ErrRefused)` tells a program the check
+refused from one that failed while it ran.
 
-### Host words
+### The static check
 
-A host word is a `core.NativeFunc`: a name and one or more signatures, each
-with the types it takes and answers and the Go function that runs it.
+With `Check: true`, a program the check refuses is not run at all: no word
+of it is called, the first included. That is what the `boru` command does
+by default, and it is why a typing mistake on a script's last line does
+not leave the script half done.
+
+`Eval` returns the check's first error. `eng.Diagnostics()` is everything
+the last check found, warnings included, for a CLI that prints them all:
 
 ```go
-var greet = core.NativeFunc{
-	Name: "greet",
-	Signatures: []core.Signature{{
-		Args:       []*core.Type{core.TString},
-		Returns:    []*core.Type{core.TString},
-		BarrierPos: core.BarrierAllForward,
-		Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
-			name, err := core.AsString(args[0])
-			return []core.Value{core.NewString("hello, " + name)}, err
-		}),
-	}},
+for _, d := range eng.Diagnostics() {
+	fmt.Fprintf(stderr, "%d:%d %s %s: %s\n", d.Row, d.Col, d.Severity, d.Code, core.DiagText(d.Detail))
 }
 ```
 
-`r.RegisterNativeFunc(greet)` installs it; tier 5 uses `b.Register`. A
-word with several signatures is called by the one its arguments match, and
-`greet 42` matched none.
+`eng.Check(ctx, src)` runs the check alone and runs nothing, for a CLI
+with a `check` command of its own.
 
-A call binds its arguments in signature order. It fills positions from the
-tokens written after the word, in written order, up to the signature's
-barrier, then fills every remaining position from the value stack, top of
-the stack first. `core.BarrierAllForward` puts the barrier after the last
-argument, so each argument may be written after the word, and one that is
+The check has a registry of its own, built as the program's is, so what
+it costs is a second registry and a pass over the program: on the machine
+that built the binaries above, 0.2 ms of a run at tier 1 and 0.5 to
+0.6 ms at tiers 2 to 4. A CLI whose every part of a millisecond matters
+leaves `Check` out, and its programs fail where they fail.
+
+### Host words
+
+`eng.Command` declares a word in one line: its name, the shape of its
+call, and the Go function that runs it.
+
+```go
+eng.Command("greet", host.Args(core.TString).Returns(core.TString), greet)
+
+func greet(c *host.Call) error {
+	name, err := core.AsString(c.Arg(0))
+	c.Return(core.NewString("hello, " + name))
+	return err
+}
+```
+
+`host.Args` lists the types of the word's arguments in the order they are
+written, and `Returns` the types of what it gives back. The handler reads
+an argument with `c.Arg(i)` and gives values back with `c.Return`. An
+error it returns fails the call, at the word's position in the source: a
+`*core.BoruError` as it is, and any other error as a `host_error` that
+`errors.Unwrap` reaches. A handler that panics fails its call the same
+way, and the process goes on.
+
+A call binds its arguments in the order of the word's `Args`. It fills
+positions from the tokens written after the word, in written order, then
+fills every remaining position from the value stack, top of the stack
+first. So each argument may be written after the word, and one that is
 not comes from the stack:
 
 ```
@@ -204,10 +244,11 @@ $ tier0 '"world" greet'
 'hello, world'
 ```
 
-With two arguments, the rule decides which one is `args[0]`. A word `pair`
-with two String arguments, which reports what it was given, sees:
+With two arguments, the rule decides which one is `c.Arg(0)`. A word `pair`
+declared `host.Args(core.TString, core.TString)`, which reports what it
+was given, sees:
 
-| program | `args[0]` | `args[1]` |
+| program | `c.Arg(0)` | `c.Arg(1)` |
 |---|---|---|
 | `pair "a" "b"` | `a` | `b` |
 | `"a" "b" pair` | `b` | `a` |
@@ -215,16 +256,23 @@ with two String arguments, which reports what it was given, sees:
 
 boru's style writes a word in forward form, `f a b`
 ([STYLE-GUIDE.md](../STYLE-GUIDE.md) §S2), so a host word's arguments are
-ordered for that form: `args` in written order. The two-argument operators
-are written infix instead — `10 sub 3` — which is why `sub` computes
-`args[1] - args[0]`. A barrier of 0 takes every argument from the stack.
+ordered for that form: `Args` in written order. The two-argument operators
+are written infix instead — `10 sub 3` — which is why `sub` computes its
+second argument less its first.
+
+A `Spec` has two more methods. `Optional(i)` lets the argument at one
+position be left out — an options map written last (`greet "ada" {loud:
+true}`), a query written first — and `c.Has(i)` tells the handler which
+form it was called in. `Quote(i)` has a position read as written rather
+than evaluated: declared `core.TAtom`, it takes a bare word as a name, as
+in `load book`.
 
 ## Tier 1: scripting
 
 [`tier1`](go/tier1/main.go) adds one set, the base language:
 
 ```go
-var sets = []func(*core.Registry) error{basic.Register, hostWords}
+var sets = []host.Set{basic.Register}
 ```
 
 A program can define words and functions of its own, branch and loop:
@@ -242,6 +290,7 @@ error: [boru/undefined_word]: undefined word: add
   --> 1:3
   1 | 1 add 2
         ^^^ undefined word: add
+  = note: the static check refused the program; nothing was run
 ```
 
 ## Tier 2: computation
@@ -250,24 +299,36 @@ error: [boru/undefined_word]: undefined word: add
 lets a program import modules:
 
 ```go
-var sets = []func(*core.Registry) error{basic.Register, pure.Register, pure.InstallMacro, hostWords}
+var sets = []host.Set{basic.Register, pure.Register, pure.InstallMacro}
 
 var modules = puremods.All()
 
-// in registry():
-r.Modules.Resolver = pure.NativeResolver(modules...)
-r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return registry() }
+// in engine():
+eng, err := host.New(host.Options{
+	Install: sets,
+	Modules: pure.NativeResolver(modules...),
+	Limits:  host.Limits{Steps: maxSteps},
+	Check:   true,
+})
 ```
 
-- `Resolver` answers `import "boru:…"` from the modules the host offers:
+- `Modules` answers `import "boru:…"` from the modules the host offers:
   here the pure ones, `boru:array-util`, `boru:bin-util`, `boru:fmt`,
   `boru:fn-util`, `boru:logic-util`, `boru:math-util`, `boru:matrix-util`,
   `boru:report`, `boru:scry`, `boru:string-util` and `boru:type-util`. A
   module the host does not offer is not there:
-  `import "boru:io"` is `import: unknown native module: boru:io`.
-- `NewBody` builds the registry on which the body of a module the program
-  defines runs (`import module [export "M" {x: 1}]  M.x add 1` is `2`).
-  Built by the same function, the body has the program's words.
+
+  ```
+  $ tier2 'import "boru:io"'
+  error: [boru/runtime_error]: import: unknown native module: boru:io
+    --> 1:1
+    1 | import "boru:io"
+        ^^^^^^ import: unknown native module: boru:io
+  ```
+- The body of a module the program defines
+  (`import module [export "M" {x: 1}]  M.x add 1` is `2`) runs on a
+  registry the engine builds as it built the program's, so the body has
+  the program's words, the host's own included.
 
 ```
 $ tier2 'def fact fn [[n:Integer] [Integer] [if (n lte 1) [1] [n mul (fact (n sub 1))]]]  fact 20'
@@ -299,24 +360,20 @@ var modules = slices.Concat(puremods.All(),
   Unicode normalisation; of two modules with one name, the later is the
   one offered.
 
-The host word `input` answers the registry's input, read to its end:
+The host word `input` answers the program's input, read to its end:
 
 ```go
-var input = core.NativeFunc{
-	Name: "input",
-	Signatures: []core.Signature{{
-		Returns:    []*core.Type{core.TString},
-		BarrierPos: core.BarrierAllForward,
-		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
-			text, err := io.ReadAll(r.Input)
-			return []core.Value{core.NewString(string(text))}, err
-		}),
-	}},
+eng.Command("input", host.Args().Returns(core.TString), input)
+
+func input(c *host.Call) error {
+	text, err := io.ReadAll(c.In())
+	c.Return(core.NewString(string(text)))
+	return err
 }
 ```
 
-The CLI sets `r.Input` to its standard input, and `NewBody` passes
-`parent.Input` on, so a module's body reads the importer's:
+The CLI passes its standard input as `Options.In`, and `c.In()` is that
+stream; inside a module's body it is the importer's:
 
 ```
 $ echo '{"name":"boru","tags":["cli","lib"]}' |
@@ -337,52 +394,77 @@ offer the same way ([praxis/go/README.md](../praxis/go/README.md)).
 example.
 
 ```go
-var sets = []func(*core.Registry) error{basic.Register, pure.Register, pure.InstallMacro, content.Install, output.InstallPrint, hostWords}
+var sets = []host.Set{basic.Register, pure.Register, pure.InstallMacro, content.Install, output.InstallPrint, loads}
 ```
 
 `content.Install` is basic's predefined types: the time family, e-mail
 addresses and URLs. They import Go's `net` packages to check what they
 hold (they open no connection), which is why the static tiers leave them
-out.
-
-The registry offers modules through the policy, and loads module bodies:
+out. `loads` is a set of the CLI's own, the loader of the modules a file
+holds:
 
 ```go
-r.Modules.Resolver = praxis.PolicyResolver(pure.NativeResolver(modules...))
-loader.Install(r, loader.Host{NewRegistry: registry, Inherited: inherited})
+func loads(r *host.Registry) error {
+	loader.Install(r, loader.Host{NewRegistry: host.BodyBuilder(r), Inherited: inherited})
+	return nil
+}
+```
+
+A module's body runs on a registry `host.BodyBuilder` builds as the engine
+builds one, and the loader gives it the importer's policy, file access,
+formats and streams, and the slots `Inherited` names — here the one
+reader over the standard input, and the environment.
+
+The engine offers modules through the policy, and takes what a program
+may reach as a grant:
+
+```go
+p, err := policy.LoadInline(profile)
+if err != nil {
+	return nil, err
+}
+eng, err := host.New(host.Options{
+	Install: sets,
+	Grant:   []host.Set{grant(p)},
+	Modules: praxis.PolicyResolver(pure.NativeResolver(modules...)),
+	In:      stdin,
+	Out:     stdout,
+	Err:     stderr,
+	Limits:  host.Limits{Steps: maxSteps},
+	Check:   true,
+})
 ```
 
 - `praxis.PolicyResolver` offers a module only as the policy allows.
-- `loader.Install` sets `NewBody` and the loader of the modules a file
-  holds. A module's body runs on a registry `registry` builds, with the
-  importer's policy, file access, formats and streams, and the slots
-  `Inherited` names — here the one reader over the standard input, and the
-  environment.
+- A grant is installed before the sets, on the program's registry and not
+  on a module body's: a body has what its importer's loader hands down,
+  and nothing a grant would give it afresh.
+- The policy is loaded once, outside the grant. The engine builds more
+  than one registry — the static check has its own — and loading a
+  profile is the slowest step of this CLI's start, about 2 ms.
 
-`grant` gives a registry what a program may reach:
+`grant` is the set that gives a registry what a program may reach:
 
 ```go
-func grant(r *core.Registry, stdin io.Reader, stdout, stderr io.Writer) error {
-	p, err := policy.LoadInline(profile)
-	if err != nil {
-		return err
+func grant(p policy.Policy) host.Set {
+	return func(r *host.Registry) error {
+		praxis.SetHostPolicy(r, p) // first: what is installed after it is wrapped in it
+		praxis.SetHostFileOps(r, capabilities.NewDefault())
+		praxis.SetHostEnvOps(r, capabilities.OSEnvOps{})
+		iomod.SetHostFormats(r, format.DefaultFormats())
+		iomod.SetHostExtensions(r, format.DefaultExtensions())
+		iomod.InstallStdinLines(r)
+		return nil
 	}
-	praxis.SetHostPolicy(r, p) // first: what is installed after it is wrapped in it
-	praxis.SetHostFileOps(r, capabilities.NewDefault())
-	praxis.SetHostEnvOps(r, capabilities.OSEnvOps{})
-	iomod.SetHostFormats(r, format.DefaultFormats())
-	iomod.SetHostExtensions(r, format.DefaultExtensions())
-	r.Input, r.Output, r.ErrOutput = stdin, stdout, stderr
-	iomod.InstallStdinLines(r)
-	return nil
 }
 ```
 
 The file operations are the operating system's file system, and the
 environment is the process's, both under the policy; the formats are the
 ones `IO.read` decodes a file by; `InstallStdinLines` makes the one
-buffered reader over the standard input that `IO.read` and `IO.read-line`
-share. The policy is a profile of the CLI's own:
+buffered reader over the program's input — the engine has set the
+registry's streams by then — that `IO.read` and `IO.read-line` share. The
+policy is a profile of the CLI's own:
 
 ```
 {
@@ -411,9 +493,39 @@ $ tier4 'print "a\tb"'
 a	b
 ```
 
+A module in a file is read as the policy lets a program read a file, and
+its body runs under the policy of the program that imports it. The engine
+gives every registry it builds its parser, which the loader reads the file
+with, so a file past `Limits.SourceBytes` is refused as a program is:
+
+```
+$ tier4 'import "./testdata/shout.boru"  shout.loud (greet "world")'
+'hello, world!'
+$ tier4 'import "./testdata/scribble.boru"'
+error: [boru/permission_denied]: import: ./testdata/scribble.boru: write: permission denied: fileops.write (policy "tier4": global.disk.write (rule #3), args=map[bytes:2 path:testdata/new.txt])
+  --> ./testdata/scribble.boru:4:27
+  2 | # of the program that imports it, which refuses the write.
+  3 | import "boru:io"
+  4 | export "scribble" {done: (IO.write (make Pathon "testdata/new.txt") "hi")}
+                                ^^ import: ./testdata/scribble.boru: write: permission denied: fileops.write (policy "tier4": global.disk.write (rule #3), args=map[bytes:2 path:testdata/new.txt])
+  5 | 
+```
+
+A program the check refuses has printed nothing, because none of it ran:
+
+```
+$ tier4 'print "before"  nosuch 1'
+error: [boru/undefined_word]: undefined word: nosuch
+  --> 1:17
+  1 | print "before"  nosuch 1
+                      ^^^^^^ undefined word: nosuch
+  = note: the static check refused the program; nothing was run
+```
+
 ## Tier 5: everything
 
-[`tier5`](go/tier5/main.go) is one call:
+[`tier5`](go/tier5/main.go) is not built on `host`. It is one call of
+`lang`, which builds the whole language itself:
 
 ```go
 b, err = lang.New(lang.Options{
@@ -434,7 +546,8 @@ process's file access and streams, and the environment only when it is
 given one (`Env`), which the policy then filters. With no policy, a
 program's file, network and database words run with the access the process
 has. `SetOutput` is the one stream a `lang.Boru` sets itself; the others
-are set on its registry. The profile is tier 4's:
+are set on its registry. A host word here is a `core.NativeFunc`, a name
+and its signatures, which `b.Register` installs. The profile is tier 4's:
 
 ```
 $ tier5 'import "boru:rand"  def r (Rand.with-seed 42)  r.int 0 100'
@@ -450,7 +563,7 @@ error: [boru/capability_not_installed]: capability "network" is not installed (p
 `string` as its raw text, and the printed text of any other value.
 `b.RunInterpValues(src)` answers the values themselves, which the example
 prints with `v.String()`, but takes no context. A CLI that wants both runs
-on the registry as tier 0 does:
+the program on the registry itself:
 
 ```go
 r := b.NativeRegistry()
@@ -474,17 +587,21 @@ they leave to the CLI.
 program by pasting text into it — `"greet \"" + name + "\""` — lets the
 text end the string and write code of its own. Give the program the text
 as a value instead: a host word that answers it (tier 3's `input`), or a
-name bound to it once the registry is ready:
+name bound to it:
 
 ```go
-r.MarkReady()
-r.InitRootContext()
-core.InstallDef(r, "name", core.NewString(text)) // the program says: greet name
+err := eng.Bind("name", core.NewString(text)) // the program says: greet name
 ```
 
 At tier 5, `b.DefineValue("name", core.NewString(text))` does the same.
 Bound this way, text such as `x'] [drop] ['y` is one string, whatever it
-holds.
+holds. For the rare source a CLI has to assemble from text all the same,
+`host.Quote(text)` writes the text as a string literal that reads back as
+exactly that text.
+
+**Check before running.** With `Check: true` a program the check refuses
+does nothing at all, where without it the program runs up to the word
+that fails, and has done what its earlier words do.
 
 **Choose a policy at tier 4 and above, and extend a built-in profile.** A
 profile that `extends` a built-in one inherits its rules. A profile written
@@ -493,8 +610,9 @@ from nothing does not, and a scope a policy leaves out allows everything
 the refusals the CLI relies on, as the examples' tests test a write (tier 4)
 and the network (tier 5).
 
-**Bound the steps.** `r.SetRunStepLimit(n)` — at tier 5,
-`lang.Options.Run.Steps` — ends a run that takes more than `n` steps:
+**Bound the steps.** `host.Limits.Steps` — at tier 5,
+`lang.Options.Run.Steps` — ends a run that takes more than that many
+steps, counted across every nested run and every module body it loads:
 
 ```
 $ tier2 'while [true] []'
@@ -506,25 +624,54 @@ error: [boru/evaluation_limit]: evaluation exceeded the run's step limit of 1000
 The hint names the `boru` command's own flag; a CLI of your own raises the
 limit its own way. The kernel takes a few million steps a second, but a
 step is one word's call, whatever the word does, so the limit bounds how
-long a program goes on, not the work of each word in it. Nesting has
-bounds of its own, with defaults: `SetRunDepthLimit` (the runs in progress
-at once) and `SetEvalStackLimit` (the nested evaluations' estimated
-stack).
+long a program goes on, not the work of each word in it.
+`host.Limits.Depth` bounds how deep a program's runs may nest, and
+`host.Limits.SourceBytes` how long a source may be before it is parsed.
 
-**Bound the time.** Run under a context — `e.RunContext(ctx, program)`,
-or `b.RunContext(ctx, src)` — and cancel it, or give it a deadline. The run
-looks at the context every 1,024 steps, wherever they are taken, and ends
-with a `cancelled` error, for which `errors.Is(err, context.Canceled)`, or
-`context.DeadlineExceeded`, holds. A word's own Go code between two steps
-runs to its end first, so a host word that waits should wait on the run's
-context as well:
+**Bound the time.** The context passed to `Eval` — at tier 5,
+`b.RunContext(ctx, src)` — is the run's: cancel it, or give it a deadline.
+The run looks at the context every 1,024 steps, wherever they are taken,
+and ends with a `cancelled` error, for which
+`errors.Is(err, context.Canceled)`, or `context.DeadlineExceeded`, holds.
+A deadline is one line, and costs a run nothing:
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+defer cancel()
+```
+
+Tier 4's `main` has an interrupt end the run and not the process, so that
+the program fails as any other does and `run` returns:
+
+```go
+ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+defer stop()
+exit(run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+```
+
+```
+$ tier4 'while [true] []'
+^C
+error: [boru/cancelled]: the run was cancelled
+  --> source position unknown
+  = the host ended the run through its context (Engine.RunContext); the program did not fail
+```
+
+Tiers 0 to 3 leave the interrupt to the operating system, which ends the
+process: watching for the signal costs a process about 0.3 ms of its
+start, and a CLI with nothing to put right when it is interrupted has no
+use for it.
+
+A word's own Go code between two steps runs to its end first, so a host
+word that waits should wait on the run's context as well:
 
 ```go
 select {
 case v := <-results:
-	return []core.Value{v}, nil
-case <-r.RunContext().Done():
-	return nil, r.RunContext().Err()
+	c.Return(v)
+	return nil
+case <-c.Context().Done():
+	return c.Context().Err()
 }
 ```
 
@@ -540,14 +687,18 @@ running past it ends that process alone.
 is, control characters and all (`print "a\u001bb"` writes the escape
 character itself): a program's output is the program's. So does a CLI
 that prints the strings `b.Run` answers. The examples echo values with
-`v.String()` and write errors through `core.DiagText`, and neither lets a
+`v.String()` and write errors through `host.Report`, and neither lets a
 character through that a terminal acts on. A CLI that runs programs it did
-not write on someone's terminal can leave `print` out, or give `r.Output` a
-writer that escapes.
+not write on someone's terminal can leave `print` out, or pass a writer
+that escapes as `Options.Out`.
 
 **Do not run a file the working directory offers.** A CLI that reads a
 start-up file must not evaluate one it finds in the working directory
 without its user's consent: a directory someone else made can hold one.
+
+**One engine per goroutine.** An engine is not safe for concurrent use,
+and two engines share nothing a program can write. A CLI that runs
+programs on several goroutines gives each an engine of its own.
 
 ## Platforms
 
@@ -579,6 +730,9 @@ in the clone.
 
 ## Where next
 
+- [`host`](../host/go/README.md) and its package documentation
+  ([`doc.go`](../host/go/doc.go)): the engine's options, the shapes a host
+  word's call can take, the static check, and what a host should know.
 - Each module's README — its sets and packages, and what a host should
   know — linked from the [top-level README](../README.md#use-boru-from-go).
 - [`lang/go`](../lang/go/README.md), where every set and module is wired
