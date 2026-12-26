@@ -53,7 +53,7 @@ jobs:
   no-binaries:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # need history for the merge-base diff
       - name: No committed binaries or oversized files
@@ -65,7 +65,7 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           tools: lint
@@ -86,7 +86,7 @@ jobs:
   kg:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           build-cli: 'true'
@@ -99,7 +99,7 @@ jobs:
   vet-copies:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh vet-copies
 
@@ -109,7 +109,7 @@ jobs:
   purity-gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh purity-gate
 
@@ -121,10 +121,10 @@ jobs:
     env:
       COVER: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh test-modules-core
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cover-test-core
           path: coverage/ci/*.xout
@@ -140,12 +140,12 @@ jobs:
     env:
       COVER: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           cache-name: test-lang-${{ matrix.part }}
       - run: scripts/ci-steps.sh test-module lang/go ${{ matrix.part }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cover-test-lang-${{ matrix.part }}
           path: coverage/ci/*.xout
@@ -157,11 +157,11 @@ jobs:
     env:
       COVER: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh test-module cmd/go
       - run: scripts/ci-steps.sh test-module test/go
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cover-test-cmd
           path: coverage/ci/*.xout
@@ -185,7 +185,7 @@ jobs:
       BORU_GATE_SUMMARY: ${{ github.workspace }}/gate-status-${{ matrix.shard }}.md
       COVER: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           cache-name: test-langspec
@@ -194,14 +194,14 @@ jobs:
           n=$(make -s langspec-shard-count)
           [ "$n" = "9" ] || { echo "shards.tsv defines $n shards; update the matrix in ci.yml"; exit 1; }
       - run: scripts/ci-steps.sh test-langspec ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: gate-status-${{ matrix.shard }}
           path: gate-status-${{ matrix.shard }}.md
           if-no-files-found: ignore
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cover-test-langspec-${{ matrix.shard }}
           path: coverage/ci/*.xout
@@ -216,8 +216,8 @@ jobs:
     needs: test-langspec
     if: always()
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: gate-status-*
           merge-multiple: true
@@ -235,9 +235,9 @@ jobs:
     needs: [test-core, test-lang, test-cmd, test-langspec, tiers]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: cover-*
           merge-multiple: true
@@ -249,7 +249,7 @@ jobs:
   parity:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           node: 'true'
@@ -262,7 +262,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # elan's own release archive, at a version, kept only if it is the
       # file scripts/pinned-checksums.txt lists for this URL
       # (scripts/fetch-pinned.sh). Raising the version is changing it here
@@ -288,7 +288,7 @@ jobs:
   modcache:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh test-modcache-core
 
@@ -296,7 +296,7 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           tools: vuln
@@ -316,7 +316,7 @@ jobs:
   race:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh race-gates
 
@@ -327,7 +327,7 @@ jobs:
   test-32bit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh test-32bit
 
@@ -346,12 +346,12 @@ jobs:
     env:
       COVER: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           cache-name: tiers-${{ matrix.group }}
       - run: scripts/ci-steps.sh tiers ${{ matrix.group }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.group == 'native'
         with:
           name: cover-test-tiers
@@ -370,7 +370,7 @@ jobs:
   lint-current:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           tools: lint
