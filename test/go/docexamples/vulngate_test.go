@@ -26,9 +26,10 @@ import (
 // ignores its arguments and replays what the environment names: a stream
 // for the ordinary scan, another for the js/wasm scan the gate adds for the
 // playground, a pause before answering, or a failure. Asked to, it notes
-// the directory it was run in.
+// the directory it was run in — the directory itself, behind any link the
+// script came to it through (pwd -P).
 const standInScanner = `#!/bin/sh
-[ -z "$VULN_TEST_WHERE" ] || pwd >> "$VULN_TEST_WHERE"
+[ -z "$VULN_TEST_WHERE" ] || pwd -P >> "$VULN_TEST_WHERE"
 [ -z "$VULN_TEST_PAUSE" ] || sleep "$VULN_TEST_PAUSE"
 if [ -n "$VULN_TEST_FAIL" ]; then
   echo "$VULN_TEST_FAIL" >&2
@@ -101,8 +102,10 @@ func scannerOnPath(t *testing.T) string {
 
 // anotherTree is a tree that is not this repository: a Makefile naming two
 // modules, and their directories. It returns the tree and, in the order the
-// Makefile names them, the directories as a shell reports them — with
-// their links resolved (a temporary directory is behind one on macOS).
+// Makefile names them, the directories themselves: with their links
+// resolved, as the stand-in scanner notes where it ran. A temporary
+// directory is behind a link on macOS (/var is /private/var), and a
+// script that is handed the tree by its linked name works under that name.
 func anotherTree(t *testing.T) (tree string, moduleDirs []string) {
 	t.Helper()
 	tree = t.TempDir()
