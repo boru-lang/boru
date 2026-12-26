@@ -22,7 +22,7 @@ require (
 	github.com/tabnas/xml/go v0.7.20
 	github.com/tabnas/yaml/go v0.5.35
 	github.com/tabnas/zon/go v0.5.20
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 )
 
 require (

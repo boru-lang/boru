@@ -12,9 +12,9 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/tabnas/jsonic/go v0.7.12
 	github.com/tabnas/multisource/go v0.7.0
-	golang.org/x/sys v0.50.0
-	golang.org/x/term v0.48.0
-	golang.org/x/text v0.44.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
 )
 
 require (
