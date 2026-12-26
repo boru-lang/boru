@@ -25,18 +25,34 @@
 #   tidy         tidies every module, in the same order, and checks.
 #
 #   UPDATES_ROOT=<dir>   the tree to work on (default: this repository)
+#   HEARTBEAT=<seconds>  how often tidy and tidy-check say they still run
+#                        (20); 0 for a caller that says so itself
 #
 # Needs go and jq, and for tidy and tidy-check the modules' dependencies:
 # the module cache, or the network. test/go/docexamples/updates_test.go
 # runs every command over a small workspace of its own.
 set -uo pipefail
+
+# tidy and tidy-check are a second with the module cache warm. With it
+# cold, or the proxy slow, they fetch for as long as that takes and a tidy
+# module has nothing to print. So they name each module as they reach it,
+# with how far down the list that is, and run under the heartbeat, which
+# speaks while one module takes long (AGENTS.md, "Transient tasks report
+# progress"). Before the `cd`: $0 may be a relative path.
+case "${1:-}" in
+  tidy|tidy-check)
+    if [ $# = 1 ] && [ -z "${UPDATES_UNDER_HEARTBEAT:-}" ]; then
+      UPDATES_UNDER_HEARTBEAT=1 exec bash "$(dirname "$0")/with-heartbeat.sh" "updates $1" bash "$0" "$1"
+    fi ;;
+esac
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "${UPDATES_ROOT:-$(dirname "$0")/..}" || exit 1
 
 config=.github/dependabot.yml
 begin='# BEGIN modules'
 end='# END modules'
 
-usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0" >&2; exit 2; }
+usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$self" >&2; exit 2; }
 [ $# = 1 ] || usage
 
 for tool in go jq; do
@@ -119,10 +135,16 @@ bot_sync() {
   bot_check
 }
 
+# reached <n> <total> <what> — how far down the list, on stderr.
+reached() { echo "    [$1/$2, $(( $1 * 100 / $2 ))%] $3" >&2; }
+
 tidy_check() {
-  local mods m out untidy=""
+  local mods m out untidy="" n=0 total
   mods=$(modules) || return 1
+  total=$(printf '%s\n' "$mods" | grep -c .)
   for m in $mods; do
+    n=$((n + 1))
+    reached "$n" "$total" "tidy? $m"
     if out=$(cd "$m" && GOWORK=off go mod tidy -diff 2>&1); then continue; fi
     untidy="$untidy $m"
     echo "==> updates: $m is not tidy"
@@ -133,17 +155,19 @@ tidy_check() {
     echo "    run: make tidy"
     return 1
   fi
-  echo "==> updates: $(printf '%s\n' "$mods" | grep -c .) modules, every go.mod and go.sum tidy"
+  echo "==> updates: $total modules, every go.mod and go.sum tidy"
 }
 
 # One round, in that order: a module is tidied after everything it
 # requires, so nothing it settled is unsettled later. The check that
 # follows says whether it was enough.
 tidy() {
-  local mods m
+  local mods m n=0 total
   mods=$(modules) || return 1
+  total=$(printf '%s\n' "$mods" | grep -c .)
   for m in $mods; do
-    echo "==> updates: go mod tidy ($m)" >&2
+    n=$((n + 1))
+    reached "$n" "$total" "go mod tidy: $m"
     ( cd "$m" && GOWORK=off go mod tidy ) || return 1
   done
   tidy_check

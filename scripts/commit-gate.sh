@@ -260,7 +260,8 @@ fi
 
 # ---- dependency updates -----------------------------------------------------
 if [ "$updates" = 1 ]; then
-  updates_check() { scripts/updates.sh bot-check && scripts/updates.sh tidy-check; }
+  # The lane's heartbeat speaks for the tidy check; its own is off.
+  updates_check() { scripts/updates.sh bot-check && HEARTBEAT=0 scripts/updates.sh tidy-check; }
   lane "updates: the bot's module list, tidy go.mod and go.sum" updates_check
 fi
 

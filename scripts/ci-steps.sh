@@ -202,7 +202,10 @@ case "$step" in
   # The line a workflow step's output takes: `ref=<name>` when the remote
   # has the branch or tag. With none asked for, the last release — and
   # `ref=` with a notice while there is none. A name that was asked for
-  # and is not there is a mistake, and fails. The name is asked for whole
+  # and is not there is a mistake, and fails. So does a remote that could
+  # not be asked: "no such ref" is git's exit 2 and nothing else — a
+  # network or an access failure read as "no release yet" would pass,
+  # every day, having scanned nothing. The name is asked for whole
   # (refs/heads/<name>, refs/tags/<name>): a bare name would also match a
   # branch that merely ends in it. RELEASE_REMOTE is the remote to ask
   # (default origin; a test names a repository of its own).
@@ -211,17 +214,25 @@ case "$step" in
     case "$ref" in
       -*|*[!A-Za-z0-9._/-]*) echo "ci-steps: '$ref' is not a branch or tag name" >&2; exit 2 ;;
     esac
-    if git ls-remote --exit-code -- "${RELEASE_REMOTE:-origin}" "refs/heads/$ref" "refs/tags/$ref" > /dev/null 2>&1; then
-      echo "==> [ci] scanning '$ref'" >&2
-      echo "ref=$ref"
-    elif [ -n "${1:-}" ]; then
-      echo "ci-steps: the remote has no branch or tag '$ref'" >&2
-      exit 1
-    else
-      echo "==> [ci] the remote has no '$ref' branch: nothing is released yet, and there is nothing to scan" >&2
-      [ -z "${GITHUB_ACTIONS:-}" ] || echo "::notice title=Release watch::no '$ref' branch — nothing is released yet, nothing to scan" >&2
-      echo "ref="
-    fi ;;
+    asked=0
+    said=$(git ls-remote --exit-code -- "${RELEASE_REMOTE:-origin}" "refs/heads/$ref" "refs/tags/$ref" 2>&1 > /dev/null) || asked=$?
+    case "$asked" in
+      0)
+        echo "==> [ci] scanning '$ref'" >&2
+        echo "ref=$ref" ;;
+      2)
+        if [ -n "${1:-}" ]; then
+          echo "ci-steps: the remote has no branch or tag '$ref'" >&2
+          exit 1
+        fi
+        echo "==> [ci] the remote has no '$ref' branch: nothing is released yet, and there is nothing to scan" >&2
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::notice title=Release watch::no '$ref' branch — nothing is released yet, nothing to scan" >&2
+        echo "ref=" ;;
+      *)
+        echo "ci-steps: the remote could not be asked for '$ref' (git ls-remote: exit $asked): nothing was scanned" >&2
+        [ -z "$said" ] || printf '%s\n' "$said" | sed 's/^/    /' >&2
+        exit 1 ;;
+    esac ;;
   # A dependency update stays mergeable: the update bot's configuration
   # names every module of the workspace, and every go.mod and go.sum is
   # tidy (scripts/updates.sh says why each matters).

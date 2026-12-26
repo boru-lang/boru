@@ -284,6 +284,9 @@ func TestUpdatesTidyCheck(t *testing.T) {
 		t.Fatalf("a tidy workspace: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
 	wantLines(t, "the report", run.stdout, "==> updates: 3 modules, every go.mod and go.sum tidy")
+	// Each module is named as the check reaches it, with how far down the
+	// list that is: a tidy module prints nothing else.
+	wantLines(t, "the progress", run.stderr, "    [1/3, 33%] tidy? mid", "    [2/3, 66%] tidy? zlib", "    [3/3, 100%] tidy? app")
 
 	leaveAppBehind(t, root)
 	run = updates(t, root, "tidy-check")
@@ -319,16 +322,18 @@ func TestUpdatesTidy(t *testing.T) {
 	if strings.Contains(string(mod), "example.test/mid v0.0.0") || !strings.Contains(string(mod), "example.test/zlib v0.0.0") {
 		t.Errorf("app/go.mod after tidy:\n%s", quoted(string(mod)))
 	}
-	// In the order of the list: the progress names each module as it goes.
+	// In the order of the list: the progress names each module as it goes,
+	// and the check that follows names each again.
 	var order []string
 	for _, line := range strings.Split(run.stderr, "\n") {
-		if strings.HasPrefix(line, "==> updates: go mod tidy (") {
-			order = append(order, strings.TrimSuffix(strings.TrimPrefix(line, "==> updates: go mod tidy ("), ")"))
+		if _, module, ok := strings.Cut(line, "] go mod tidy: "); ok {
+			order = append(order, module)
 		}
 	}
 	if strings.Join(order, " ") != "mid zlib app" {
 		t.Errorf("tidied in the order %v, want mid zlib app\n%s", order, quoted(run.stderr))
 	}
+	wantLines(t, "the progress", run.stderr, "    [1/3, 33%] go mod tidy: mid", "    [3/3, 100%] go mod tidy: app", "    [3/3, 100%] tidy? app")
 	// It ends on the check's verdict, not on its own word.
 	wantLines(t, "the report", run.stdout, "==> updates: 3 modules, every go.mod and go.sum tidy")
 	if run := updates(t, root, "tidy-check"); run.exit != 0 {
@@ -345,8 +350,8 @@ func TestUpdatesTidyStopsAtAModuleItCannotTidy(t *testing.T) {
 		"mid/mid.go": "package mid\n\nimport _ \"example.test/nowhere\"\n",
 	})
 	run := updates(t, root, "tidy")
-	if run.exit != 1 || !strings.Contains(run.stderr, "==> updates: go mod tidy (mid)") ||
-		strings.Contains(run.stderr, "go mod tidy (zlib)") || strings.Contains(run.stderr, "go mod tidy (app)") {
+	if run.exit != 1 || !strings.Contains(run.stderr, "    [1/3, 33%] go mod tidy: mid") ||
+		strings.Contains(run.stderr, "go mod tidy: zlib") || strings.Contains(run.stderr, "go mod tidy: app") {
 		t.Errorf("exit %d, want 1 and the run stopped at mid\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
 	if strings.Contains(run.stdout, "every go.mod and go.sum tidy") {
@@ -358,6 +363,44 @@ func TestUpdatesTidyStopsAtAModuleItCannotTidy(t *testing.T) {
 		t.Errorf("tidy-check: exit %d, want 1\n%s", run.exit, quoted(run.stdout))
 	}
 	wantLines(t, "the report", run.stdout, "==> updates: mid is not tidy", "==> updates: not tidy: mid")
+}
+
+// slowGo is the go command, slow at its first tidy: the pause stands for a
+// module cache that has to be filled first.
+const slowGo = `#!/bin/sh
+if [ "$1 $2" = "mod tidy" ] && [ ! -e "$SLOW_ONCE" ]; then
+  : > "$SLOW_ONCE"
+  sleep 2.5
+fi
+exec "$REAL_GO" "$@"
+`
+
+// While a module takes long, the check says that it still runs: with a
+// cold module cache it fetches for as long as that takes, and a check that
+// is silent for a minute looks the same as one that hangs.
+func TestUpdatesTidySaysItStillRuns(t *testing.T) {
+	realGo, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go is not on PATH")
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(slowGo), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"tidy-check", "tidy"} {
+		env := []string{
+			"UPDATES_ROOT=" + updatesWorkspace(t),
+			"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+			"REAL_GO=" + realGo, "SLOW_ONCE=" + filepath.Join(t.TempDir(), "slept"), "HEARTBEAT=1",
+		}
+		run := runRepoScript(t, "updates.sh", env, command)
+		if run.exit != 0 || !strings.Contains(run.stderr, "==> updates "+command+": still running, ") {
+			t.Errorf("%s with a module that takes 2.5 s, a heartbeat every second: exit %d and no line that it still runs\n%s",
+				command, run.exit, quoted(run.stderr))
+		}
+		// The script's own output is as without the heartbeat.
+		wantLines(t, "the report", run.stdout, "==> updates: 3 modules, every go.mod and go.sum tidy")
+	}
 }
 
 func TestUpdatesUsage(t *testing.T) {

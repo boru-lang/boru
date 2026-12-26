@@ -6,7 +6,7 @@
 // The watch passes while there is no release. So a step that could not
 // find a release that IS there would pass too, every day, having scanned
 // nothing — which is why the finding is tested against a remote that has
-// one.
+// one, and against a remote that cannot be asked at all.
 package docexamples
 
 import (
@@ -73,6 +73,23 @@ func TestReleaseWatchFindsTheRelease(t *testing.T) {
 			if run.exit != tc.exit || run.stdout != tc.stdout || !strings.Contains(run.stderr, tc.stderr) {
 				t.Errorf("exit %d, stdout %q, want exit %d, stdout %q and stderr with %q\nstderr:\n%s",
 					run.exit, run.stdout, tc.exit, tc.stdout, tc.stderr, quoted(run.stderr))
+			}
+		})
+	}
+	// A remote that cannot be asked — the network, a withdrawn permission —
+	// has not said "no release": the step fails, with what git said, and
+	// writes no `ref=` line for the workflow to read as "nothing to scan".
+	for _, asked := range [][]string{nil, {"main"}} {
+		t.Run("a remote that cannot be asked", func(t *testing.T) {
+			env := []string{"RELEASE_REMOTE=" + filepath.Join(t.TempDir(), "no-such-remote.git")}
+			run := runRepoScript(t, "ci-steps.sh", env, append([]string{"release-ref"}, asked...)...)
+			if run.exit != 1 || run.stdout != "" ||
+				!strings.Contains(run.stderr, "the remote could not be asked for") ||
+				!strings.Contains(run.stderr, "nothing was scanned") ||
+				!strings.Contains(run.stderr, "    fatal: ") ||
+				strings.Contains(run.stderr, "nothing is released yet") || strings.Contains(run.stderr, "has no branch or tag") {
+				t.Errorf("asked %v: exit %d, stdout %q, want exit 1, no output, and git's own words\nstderr:\n%s",
+					asked, run.exit, run.stdout, quoted(run.stderr))
 			}
 		})
 	}

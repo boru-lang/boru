@@ -5073,7 +5073,9 @@ bot's source:
 updates-check`). It is what says that an update left a module behind,
 and `make tidy` on the update's branch is the fix. All twenty-two
 modules are tidy today; the check takes a second with the module cache
-warm, and took eight with it empty.
+warm, and took eight with it empty. For the day it takes longer it names
+each module as it reaches it, with how far down the list that is, and
+runs under the heartbeat.
 
 *The bot's first pull requests, ahead of time.* What it does was done
 here by hand — per directory in the configured order, `go get` for each
@@ -5107,7 +5109,9 @@ today's gate (`VULN_ROOT`). Its own workflow, because a daily job that
 failed while the last release was vulnerable would hold back the very
 release that fixes it. Its own advice in its health issue, because the
 remedy is a release that carries the fix, not a change to the old one.
-Until there is a release it reports that there is nothing to scan.
+Until there is a release it reports that there is nothing to scan. Only
+the remote's own answer counts as that: a remote that could not be asked
+fails the run, with what git said.
 
 *The commit gate ran less than it said.* Found with a shell linter over
 this slice's scripts. The gate asked "did the change touch this" with
