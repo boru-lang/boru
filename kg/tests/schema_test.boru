@@ -1,5 +1,5 @@
 # schema_test.boru — constructors and vocabulary checks.
-# Run from kg/:  ../cmd/go/bin/boru tests/schema_test.boru
+# Run from kg/:  ../cmd/go/bin/boru test tests/schema_test.boru
 
 import "boru:test"
 import "./schema.boru"

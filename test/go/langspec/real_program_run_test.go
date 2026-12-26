@@ -35,9 +35,12 @@ import (
 var realProgramSuites = []string{"utils/tests", "kg/tests"}
 
 // realProgramSlow names the suites too slow for the shard
-// (kg/tests/codegraph_test.boru walks the repository's Go tree: about 2m15s
-// against the shard's three-minute ceiling). They are skipped here; `boru
-// test` runs them on demand.
+// (kg/tests/codegraph_test.boru builds the whole project graph: well over a
+// minute on its own against the shard's three-minute ceiling). They are
+// skipped here; CI's `kg` job runs them (scripts/ci-steps.sh kg-test, which
+// is `make -C kg check test`). "On demand" was the earlier answer, and on
+// demand turned out to mean never: the suite was six cases stale when the
+// job was added.
 var realProgramSlow = map[string]bool{
 	"kg/tests/codegraph_test.boru": true,
 }

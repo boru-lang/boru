@@ -4993,6 +4993,49 @@ standard library is listed and does not fail, because its fix is the Go
 release a binary is built with; on the newest patch release that list
 is empty, and one that stays says the line has gone out of support.
 
+*As built, in two slices.* The vulnerability step has been blocking
+since the toolchain change. What was left is the update PRs and the
+schedule, and one thing in their way.
+
+**Slice 1 (done): the knowledge graph no longer fails on an update that
+cannot change it.** `kg-verify` compared a digest of every `go.mod`,
+whole, so any dependency update — a bot's included — failed the check
+until someone rebuilt a graph whose one difference was the digest
+itself. The graph takes two things from a `go.mod`: the module path, and
+the direct requirements on sibling modules (the lines its `depends_on`
+edges quote). The digest now covers exactly those, one row per module
+(`<go.mod facts: lang/go>`; `kg/README.md`, *Freshness*). Measured:
+`x/sys` moved to a newer version in `lang/go` leaves the graph CURRENT
+and a rebuild byte-identical; a sibling requirement repinned, or a
+module renamed, reports STALE and names the row; a `go` line or a
+comment changes nothing.
+
+The pipeline's own targets came back with it. `make -C kg test` had
+failed at its first import since a plain run began to resolve a
+script's imports against the script's own directory, and the one suite
+the corpus does not run — the graph built end to end, too slow for a
+shard — was six cases stale, still asking about a module that is gone.
+The target runs through `boru test`, that suite is written on
+`parser/go`, and both are a CI job (`kg`, `scripts/ci-steps.sh
+kg-test`).
+
+Found on the way, and where each stands:
+
+- `boru test` is the one command that reads a file and resolves its
+  relative imports against the working directory, and it runs a suite
+  without the static check a plain run makes first. Recorded as NUR574
+  and not changed here: both in-repo suites and the corpus gate stand
+  on that anchor today.
+- `make -C utils check` checked each suite with the program it tests
+  absent: the import found nothing under `tests/` and the check said
+  nothing. Fixed (`--base .`); every suite still passes.
+- `CLI.md` said that `run` and `debug` resolved imports against the
+  working directory, and that `boru test` checks a suite. Corrected.
+
+**Slice 2:** the bot's configuration, a check that every module is tidy
+(a bot's PR changes one module's `go.mod`, and the modules that require
+it must follow), and the scheduled vulnerability run.
+
 ---
 
 ## 10. The release
@@ -5104,7 +5147,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `tabnas` | tabnas upgrade under the parser, and the format kinds with it (done) | corpus and coverage gate green; throughput not worse |
 | `daily-build` | What failed the daily build from 2026-12-10 to 2026-12-25 (fixed). Five tests read Unix into Windows. Two failed every run they were in: a directory compared as the text `/work`, which the host writes `\work` there, and one send expected to wait, which Windows takes whole. Three failed now and then, in four of those runs: a timing of a thousand calls, shorter than the ticks a Windows program's clock moves by; a suite that opened its files under `/tmp` and did not make it, which on Windows is a `\tmp` that some other suite had to have made first; and a server's answer, lost when the server closed over input it had not read, which the system answers with a reset. The survival lane's children hold a ceiling of their own on memory, and the lane run again from those days' seeds found NUR571 and the cost of a signal inside a group (§6.2); the fuzz script echoes its progress, and the real-programs gate names the cases that failed. A macOS job that GitHub gave no runner ends `cancelled` after fifteen minutes with nothing run, in nine of the twenty-one runs from 2026-12-05: such a run's failed jobs are run again by hand (AGENTS.md) | the daily build's run on `main` concludes success |
-| `updates` | Update automation; scheduled vulnerability run | first grouped PR opened by the bot |
+| `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability run | first grouped PR opened by the bot |
 | `release-tools` | Release machinery (§10) | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |
 | `sdkgen` | sdkgen onto the tags and `host` | its generated CLI builds with no pseudo-version |

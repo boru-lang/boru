@@ -29,8 +29,11 @@
 #                       answer, a check false positive, a type-soundness
 #                       violation) asserts; the corpus-wide counts report
 #   docs, Makefile,     the knowledge graph against the tree
-#   scripts, kg, CI     (make -C kg verify, which needs the CLI built)
-#   touched
+#   scripts, kg, CI,    (make -C kg verify, which needs the CLI built)
+#   a go.mod touched
+#   kg's own code       the pipeline's suite (make -C kg check test):
+#   touched             two minutes, most of them the real graph built
+#                       end to end
 #
 # "Touched" is the working tree against HEAD (staged, unstaged and
 # untracked files); on a clean tree, HEAD against its merge base with
@@ -102,7 +105,11 @@ for m in $engine_modules test/specfix; do
 done
 if echo "$changed" | grep -q '^test/go/langspec/\|^lang/spec/'; then smoke=1; fi
 docs=0
-if echo "$changed" | grep -q '\.md$\|^Makefile$\|^kg/\|^scripts/\|^\.github/\|^go\.work'; then docs=1; fi
+if echo "$changed" | grep -q '\.md$\|^Makefile$\|^kg/\|^scripts/\|^\.github/\|^go\.work\|go\.mod$'; then docs=1; fi
+# The pipeline's own code: its modules and tests, its fixtures, its Makefile.
+# The project file and the built graph are its data, and verify reads them.
+kg_code=0
+if echo "$changed" | grep -q '^kg/[^/]*\.boru$\|^kg/tests/\|^kg/fixtures/\|^kg/Makefile$'; then kg_code=1; fi
 
 # ---- fmt, vet, lint ---------------------------------------------------------
 if [ -n "$go_files" ]; then
@@ -190,6 +197,10 @@ fi
 if [ "$docs" = 1 ]; then
   kg_verify() { make -s -C cmd/go build && make -s -C kg verify; }
   lane "kg verify" kg_verify
+fi
+if [ "$kg_code" = 1 ]; then
+  kg_test() { make -s -C cmd/go build && make -s -C kg check test > "$tmp/kg-test.log" 2>&1 || { tail -40 "$tmp/kg-test.log"; return 1; }; }
+  lane "kg check and tests" kg_test
 fi
 
 # ---- the verdict ---------------------------------------------------------------

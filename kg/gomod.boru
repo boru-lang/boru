@@ -32,6 +32,13 @@
 # against, and conflating the two makes every module look like it
 # depends on everything.
 #
+# So two things, and only two, travel from a go.mod into the graph: the
+# module path, and the direct requires on SIBLING modules. The input
+# digest covers exactly those (module-facts-text below), not the file:
+# a requirement on somebody else's module moving from one version to the
+# next cannot change the graph, and a digest of the whole file would
+# call the graph stale every time one did.
+#
 # Paths are relative to kg/ (the working directory for the pipeline), so
 # the repository root is "..".
 
@@ -202,6 +209,31 @@ def sibling-deps fn text:String List [
         ]
     ]
     (parse-requires text)
+]
+
+# What the graph takes from one go.mod, as deterministic text for the
+# input digest: the module directive, then each direct require on a
+# sibling module, as the line the evidence quotes, sorted.
+#
+# This is the whole of what member-entity and member-assertions read
+# (read-member: module_path and deps), so the text changes exactly when
+# a rebuild would emit something different: a renamed module, a sibling
+# require added, dropped or repinned. Sorted, because the graph's edges
+# are: two requires changing places in the file rebuild to the same
+# bytes. Every other line of the file is left out on purpose — the `go`
+# directive, the requires on other people's modules, every `// indirect`
+# line, the replace block. None of them reaches the graph, and hashing
+# them would report staleness that isn't there: an update that only
+# moves a third-party version leaves `make -C kg graph` with nothing to
+# change.
+def module-facts-text fn text:String String [
+  StringUtil.concat
+    (flatten
+        [[`module ${parse-module-path text}`]
+            (sort (each [dot line] (sibling-deps text)))
+        ]
+    )
+    {sep:"\n"}
 ]
 
 # ---- package discovery --------------------------------------------------
@@ -490,17 +522,35 @@ def tree-manifest fn [[work-path:String extra-modules:List] [Map] [
     }
 ]]
 
-# The files this bundle reads, for the input digest (digest.boru).
-def input-paths fn [[work-path:String extra-modules:List] [List] [
-  def members (parse-work-uses (read-text work-path)) sort
-    (flatten
-        [[work-path]
-            (each [var [[m] `../${m}/go.mod`]]
-                (flatten [members extra-modules])
-            )
-        ]
-    )
+# One module's go.mod facts as a synthetic digest row (see digest.boru).
+# The label names the module, so a stale verdict says whose facts moved.
+def module-facts fn member:String Map [
+  KgUtil.as-map
+    {path:`<go.mod facts: ${member}>`
+      text:(module-facts-text (read-text `../${member}/go.mod`))
+    }
+]
+
+# Every DERIVED input of this bundle, for the input digest: the tree's
+# shape, and each module's go.mod facts — workspace members and the
+# modules outside the workspace alike, since read-member reads both.
+# main.boru and verify.boru both call this, so the verifier checks the
+# rows the builder recorded and no others. The rows come in no
+# particular order: mk-input-digest sorts them by label.
+def synthetic-inputs fn [[work-path:String extra-modules:List] [List] [
+  def members (parse-work-uses (read-text work-path)) flatten
+    [[(tree-manifest work-path extra-modules)]
+        (each [var [[m] module-facts m]]
+            (flatten [members extra-modules])
+        )
+    ]
 ]]
+
+# The files this bundle is digested by WHOLE (digest.boru): go.work
+# alone. It is short and edited by hand, and a change anywhere in it
+# asks for a rebuild. A go.mod is not in this list — the digest takes
+# its facts, not its bytes (synthetic-inputs above).
+def input-paths fn work-path:String List [[work-path]]
 
 export "KgGoMod" {
   boru-prefix:boru-prefix
@@ -516,6 +566,7 @@ export "KgGoMod" {
   require-entry:require-entry/v
   parse-requires:parse-requires/v
   sibling-deps:sibling-deps/v
+  module-facts-text:module-facts-text/v
   subdirs:subdirs/v
   has-go-files:has-go-files/v
   packages-of:packages-of/v
@@ -530,5 +581,7 @@ export "KgGoMod" {
   candidate-bundle:candidate-bundle/v
   tree-manifest-text:tree-manifest-text/v
   tree-manifest:tree-manifest/v
+  module-facts:module-facts/v
+  synthetic-inputs:synthetic-inputs/v
   input-paths:input-paths/v
 }

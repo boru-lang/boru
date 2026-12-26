@@ -75,6 +75,22 @@ jobs:
       - run: scripts/ci-steps.sh lint-assertions
       - run: scripts/ci-steps.sh lint
 
+  # The knowledge-graph pipeline's own targets (make -C kg check test):
+  # every pipeline file and suite type-checks, then the nine suites run.
+  # The corpus runs eight of them too (TestRealProgramsRun); the ninth
+  # builds the real graph end to end from this tree, which is most of
+  # this job's two minutes and too slow for a langspec shard — so it runs
+  # here, and so does the Makefile's own `test` target, which nothing
+  # else would notice breaking. It needs the CLI, as kg-verify does.
+  kg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          build-cli: 'true'
+      - run: scripts/ci-steps.sh kg-test
+
   # The no-copy ratchet (design/VALUE-NO-COPY.0.md, phase 0): every
   # module's copies of a core.Value, single and bulk, held to the ceilings
   # in tools/vetcopies/ceilings.tsv. The vet lanes above run without

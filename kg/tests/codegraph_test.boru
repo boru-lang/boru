@@ -1,7 +1,7 @@
 # codegraph_test.boru — the code half of the graph, end to end: the
 # code-unit queries, the Markdown projection, and the validation rule
 # that keeps the code and prose bundles from silently splitting apart.
-# Run from kg/:  ../cmd/go/bin/boru tests/codegraph_test.boru
+# Run from kg/:  ../cmd/go/bin/boru test tests/codegraph_test.boru
 
 import "boru:io"
 import "boru:test"
@@ -31,7 +31,6 @@ def graph
 # -- code-unit lookups ----------------------------------------------------
 
 def core (KgQuery.code-unit-by-path graph "core/go")
-def eng (KgQuery.code-unit-by-path graph "eng/go")
 def parser (KgQuery.code-unit-by-path graph "parser/go")
 def old-parser (KgQuery.code-unit-by-path graph "eng/go/parser")
 
@@ -39,7 +38,7 @@ def old-parser (KgQuery.code-unit-by-path graph "eng/go/parser")
 "the graph knows its modules" Test.test end
 [(((KgQuery.packages graph) size) gt 0) true Assert.equal]
 "the graph knows its packages" Test.test end
-[((core is None) or (eng is None)) false Assert.equal]
+[((core is None) or (parser is None)) false Assert.equal]
 "a module is findable by repository path" Test.test end
 [((KgQuery.code-unit-by-path graph "does/not/exist") is None) true
       Assert.equal
@@ -76,7 +75,9 @@ Test.test end
 # -- direction ------------------------------------------------------------
 #
 # The whole point of replacing related_to with depends_on: these two
-# answers must differ, and each must be the right way round.
+# answers must differ, and each must be the right way round. parser/go
+# is the module that shows it: a leaf over the kernel, it requires
+# core/go and no other sibling (parser/go/CLAUDE.md).
 
 def names fn ids:List List [
   sort
@@ -99,38 +100,45 @@ def names fn ids:List List [
 end
 [(((KgQuery.dependents-of graph core.id) size) gt 0) true Assert.equal]
 "but things depend ON core/go" Test.test end
-[(names (KgQuery.dependencies-of graph eng.id))
-      ["check/go" "compiler/go" "core/go" "parser/go" "test/specfix"]
+[(names (KgQuery.dependencies-of graph parser.id)) ["core/go"]
       Assert.equal
   ]
-"eng/go depends on the five modules below it" Test.test end
+"parser/go depends on core/go alone" Test.test end
+[((filter [eq "parser/go"]
+              (names (KgQuery.dependents-of graph core.id))
+          )
+          size
+      )
+      1 Assert.equal
+  ]
+"…and core/go is required by parser/go" Test.test end
 [((filter [eq "core/go"]
-              (names (KgQuery.dependents-of graph eng.id))
+              (names (KgQuery.dependents-of graph parser.id))
           )
           size
       )
       0 Assert.equal
   ]
-"core/go does not depend on eng/go — the direction is not symmetric"
+"core/go does not depend on parser/go — the direction is not symmetric"
 Test.test end
 
 # -- evidence is the require line -----------------------------------------
 
-def eng-deps
+def parser-deps
 (filter
       [var
-          [[a] (a.subject_id eq eng.id) and
+          [[a] (a.subject_id eq parser.id) and
               (a.predicate eq "depends_on")
           ]
       ]
       (KgUtil.list-at graph "assertions")
   )
 
-[((eng-deps size) gt 0) true Assert.equal]
-"eng/go's depends_on edges are in the bundle" Test.test end
-[(StringUtil.contains "github.com/boru-lang/boru/"
+[(parser-deps size) 1 Assert.equal]
+"parser/go's depends_on edge is in the bundle" Test.test end
+[(StringUtil.contains "github.com/boru-lang/boru/core/go "
           (KgUtil.get-or
-              ((KgUtil.list-at (eng-deps get 0) "evidence") get 0)
+              ((KgUtil.list-at (parser-deps get 0) "evidence") get 0)
               "quote" ""
           )
       )
@@ -151,7 +159,8 @@ Test.test end
 [(StringUtil.contains "lang/go/modules" md) true Assert.equal]
 "the projection names the packages" Test.test end
 [(StringUtil.contains
-          "depends on: check/go, compiler/go, core/go" md
+          "- **parser/go** — `github.com/boru-lang/boru/parser/go`\n  - depends on: core/go\n"
+          md
       )
       true Assert.equal
   ]

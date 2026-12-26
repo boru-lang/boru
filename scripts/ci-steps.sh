@@ -12,6 +12,10 @@
 # Usage: scripts/ci-steps.sh <step> [arg…]
 #   build-cli            build cmd/go/bin/boru
 #   kg-verify            the committed knowledge graph matches the tree
+#   kg-test              the knowledge-graph pipeline's own targets (make
+#                        -C kg check test): every pipeline file and suite
+#                        type-checks, and the nine suites pass — the real
+#                        graph built end to end is most of its two minutes
 #   vet | lint-assertions | lint
 #   lint-hosts           the host-specific filesystem and terminal code
 #                        (lang/go/native, praxis/go/capabilities, and
@@ -86,6 +90,15 @@ case "$step" in
   # RE-ACTIVATED 2026-09-28 after the failures that had taken it off on
   # 2026-09-20 were fixed; the pipeline runs on the interpreter.
   kg-verify)        run make -C kg verify ;;
+  # The pipeline's own targets, as its Makefile has them. The corpus runs
+  # eight of the nine suites too (test/go/langspec, TestRealProgramsRun);
+  # the ninth — codegraph_test, the real graph built end to end — is too
+  # slow for a shard, ran nowhere, and was six cases stale by 2026-12-26;
+  # and `make -C kg test` itself had failed at its first import since the
+  # day a plain run began to resolve a script's imports against the
+  # script's own directory. A target nothing runs rots, so this is a step,
+  # and a job (ci.yml: kg).
+  kg-test)          run make -C kg check test ;;
   vet)              run make vet ;;
   lint-assertions)  run make -C lang/go lint-assertions ;;
   lint)             run make lint ;;
@@ -196,7 +209,7 @@ case "$step" in
     done
     exit $rc ;;
   all)
-    for s in build-cli kg-verify vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit tiers wasm vuln spec; do
+    for s in build-cli kg-verify kg-test vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit tiers wasm vuln spec; do
       "$0" "$s"
     done
     echo "==> [ci] every CI step ran" ;;

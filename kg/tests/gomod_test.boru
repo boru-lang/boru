@@ -5,7 +5,7 @@
 # turn a parser test red. The end-to-end section then checks the real
 # tree, but only for invariants that must hold whatever the workspace
 # contains (core depends on nothing; every module reaches the repo).
-# Run from kg/:  ../cmd/go/bin/boru tests/gomod_test.boru
+# Run from kg/:  ../cmd/go/bin/boru test tests/gomod_test.boru
 
 import "boru:test"
 import "boru:string-util"
@@ -173,6 +173,93 @@ def mod-siblings
       0 Assert.equal
   ]
 "an indirect sibling require is NOT a depends_on edge" Test.test end
+
+# -- what the digest takes from a go.mod ----------------------------------
+#
+# The graph reads two things from a go.mod: the module path and the
+# direct requires on sibling modules. module-facts-text is those lines,
+# and it is the go.mod's whole part in the input digest — so each test
+# below is a verdict of `make -C kg verify`: equal facts are CURRENT,
+# different facts are STALE.
+
+def facts (KgGoMod.module-facts-text mod-siblings)
+def facts-after fn [[old:String new:String] [String] [
+  KgGoMod.module-facts-text (StringUtil.replace old new mod-siblings)
+]]
+
+[facts
+      "module github.com/boru-lang/boru/eng/go\ngithub.com/boru-lang/boru/core/go v0.0.0"
+      Assert.equal
+  ]
+"the facts are the module directive and each direct sibling require"
+Test.test end
+
+# What an update of somebody else's module changes, and all it changes.
+[(facts-after "apd/v3 v3.2.3" "apd/v3 v3.9.9") facts Assert.equal]
+"a third-party requirement at a new version leaves the facts alone"
+Test.test end
+[(facts-after "\tgithub.com/cockroachdb/apd/v3 v3.2.3\n"
+          "\tgithub.com/cockroachdb/apd/v3 v3.2.3\n\tgolang.org/x/text v0.44.0\n\tgolang.org/x/sys v0.50.0 // indirect\n"
+      )
+      facts Assert.equal
+  ]
+"a third-party requirement added, direct or indirect, leaves them alone"
+Test.test end
+[(facts-after "\n\nrequire (" "\n\ngo 1.27.0\n\ntoolchain go1.27.5\n\nrequire (")
+      facts Assert.equal
+  ]
+"the go and toolchain directives are not among the facts" Test.test end
+[(KgGoMod.module-facts-text
+          `${mod-siblings}\nreplace github.com/boru-lang/boru/core/go => ../../core/go\n`
+      )
+      facts Assert.equal
+  ]
+"a replace line is not among the facts" Test.test end
+[(facts-after "basic/go v0.0.0 // indirect" "basic/go v0.0.1 // indirect") facts
+      Assert.equal
+  ]
+"an INDIRECT sibling at a new version leaves them alone — it is no edge"
+Test.test end
+
+# What does change the graph, and so the facts.
+[((facts-after "core/go v0.0.0" "core/go v0.0.1") eq facts) false Assert.equal]
+"a direct sibling at a new version changes the facts — the line is quoted"
+Test.test end
+[((facts-after "module github.com/boru-lang/boru/eng/go"
+              "module github.com/boru-lang/boru/engine/go"
+          )
+          eq facts
+      )
+      false Assert.equal
+  ]
+"a renamed module changes the facts" Test.test end
+[((facts-after "basic/go v0.0.0 // indirect" "basic/go v0.0.0") eq facts) false
+      Assert.equal
+  ]
+"a sibling that becomes a direct require changes the facts" Test.test end
+[((facts-after "\tgithub.com/boru-lang/boru/core/go v0.0.0\n" "") eq facts) false
+      Assert.equal
+  ]
+"a sibling require dropped changes the facts" Test.test end
+
+def two-siblings
+"module github.com/x/y\n\nrequire (\n\tgithub.com/boru-lang/boru/core/go v0.0.0\n\tgithub.com/boru-lang/boru/parser/go v0.0.0\n)\n"
+def two-swapped
+"module github.com/x/y\n\nrequire (\n\tgithub.com/boru-lang/boru/parser/go v0.0.0\n\tgithub.com/boru-lang/boru/core/go v0.0.0\n)\n"
+
+[(KgGoMod.module-facts-text two-swapped)
+      "module github.com/x/y\ngithub.com/boru-lang/boru/core/go v0.0.0\ngithub.com/boru-lang/boru/parser/go v0.0.0"
+      Assert.equal
+  ]
+"sibling requires are listed sorted, one to a line" Test.test end
+[(KgGoMod.module-facts-text two-swapped)
+      (KgGoMod.module-facts-text two-siblings) Assert.equal
+  ]
+"…so two requires changing places are the same facts — and the same graph"
+Test.test end
+[(KgGoMod.module-facts-text "go 1.27.0\n") "module " Assert.equal]
+"a go.mod with neither a module nor a sibling require still has facts"
+Test.test end
 
 # -- the bundle over the real workspace ----------------------------------
 
@@ -344,13 +431,54 @@ def manifest (KgGoMod.tree-manifest-text "../go.work" [])
   ]
 "tree-manifest wraps the text as a synthetic digest row" Test.test end
 
-# -- the digest input list -----------------------------------------------
+# -- the digest inputs ----------------------------------------------------
+#
+# go.work is read whole. A go.mod is not a file input at all: its row is
+# synthetic, and holds its facts.
 
-def paths (KgGoMod.input-paths "../go.work" ["extra/mod"])
-[((filter [eq "../go.work"] paths) size) 1 Assert.equal]
-"go.work itself is an input to the digest" Test.test end
-[((filter [eq "../extra/mod/go.mod"] paths) size) 1 Assert.equal]
-"an out-of-workspace module's go.mod is an input too" Test.test end
+def extras ["editors/tree-sitter/bindings/go"]
+[(KgGoMod.input-paths "../go.work") ["../go.work"] Assert.equal]
+"go.work is the one file the code bundle is digested by whole"
+Test.test end
+
+def synth (KgGoMod.synthetic-inputs "../go.work" extras)
+def row-of fn label:String Any [
+  def hits (filter [var [[r] (r get "path") eq label]] synth)
+  if ((hits size) eq 0) [none] [hits get 0]
+]
+def members (KgGoMod.parse-work-uses (KgGoMod.read-text "../go.work"))
+
+[(synth size) (((members size) add (extras size)) add 1) Assert.equal]
+"the synthetic rows are the tree and one row per module" Test.test end
+[((row-of "<go tree: modules + packages>") get "text")
+      (KgGoMod.tree-manifest-text "../go.work" extras) Assert.equal
+  ]
+"the tree's row is among them, over the same module list" Test.test end
+[((row-of "<go.mod facts: core/go>") get "text")
+      "module github.com/boru-lang/boru/core/go" Assert.equal
+  ]
+"core/go's facts are its module path alone — it requires no sibling"
+Test.test end
+[(StringUtil.contains "\ngithub.com/boru-lang/boru/core/go "
+          ((row-of "<go.mod facts: parser/go>") get "text")
+      )
+      true Assert.equal
+  ]
+"parser/go's facts carry its require on core/go" Test.test end
+[(StringUtil.contains "apd"
+          ((row-of "<go.mod facts: parser/go>") get "text")
+      )
+      false Assert.equal
+  ]
+"…and none of its third-party requires" Test.test end
+[((row-of "<go.mod facts: editors/tree-sitter/bindings/go>") is None)
+      false Assert.equal
+  ]
+"a module outside the workspace has a facts row too" Test.test end
+[((row-of "<go.mod facts: core/go>") get "text")
+      ((KgGoMod.module-facts "core/go") get "text") Assert.equal
+  ]
+"module-facts is the row synthetic-inputs lists" Test.test end
 
 print (Test.report)
 if ((Test.fail-count) gt 0) [raise test_failed "gomod_test failures"]

@@ -1,4 +1,4 @@
-# digest.boru — content digests over the pipeline's INPUT FILES.
+# digest.boru — content digests over the pipeline's INPUTS.
 #
 # Why this is separate from KgSource.content_hash: a source's
 # content_hash is a stable VERSION LABEL, deliberately NOT a content
@@ -8,11 +8,20 @@
 # any cited document was edited — unreadable diffs, and no stable
 # identifier to link against.
 #
-# The freshness signal lives here instead. file-digests walks the actual
-# input files; the result rides in the finished bundle as `input_digest`,
-# so a reader can verify a committed graph against the working tree in
-# one pass (kg/verify.boru, `make -C kg verify`) without destabilizing a
-# single identifier.
+# The freshness signal lives here instead. file-digests walks the files
+# the build reads whole, synthetic-rows takes what it derives; the
+# result rides in the finished bundle as `input_digest`, so a reader can
+# verify a committed graph against the working tree in one pass
+# (kg/verify.boru, `make -C kg verify`) without destabilizing a single
+# identifier.
+#
+# What is an input. The one error this check must not make is CURRENT
+# for a graph a rebuild would change, so everything the build reads is
+# covered. A file is normally digested whole: an edit anywhere in a
+# cited document asks for a rebuild, and the rebuild is what reads its
+# quotes again. A go.mod is digested by the facts the build takes from
+# it (gomod.boru module-facts), because the rest of that file moves
+# every time a dependency does, and none of it can reach the graph.
 #
 # The bundle's generated_at stamp cannot do this job: it is pinned to a
 # constant (main.boru's run-stamp) so a rebuild over unchanged input is
@@ -88,6 +97,12 @@ def combine fn entries:List String [
 # while every tracked file stays byte-identical. Digesting only files
 # would report CURRENT for a graph a rebuild would change, which is the
 # one direction of error a freshness check must not make.
+#
+# A row can also stand for a file. Of a go.mod the code bundle reads the
+# module path and the requires on sibling modules, and nothing else, so
+# those lines are its row (gomod.boru module-facts). Digesting the file
+# would err the other way — STALE for a graph a rebuild would leave
+# byte-identical, each time a third-party requirement moved.
 def synthetic-rows fn items:List List [
   each
     [var
@@ -114,12 +129,12 @@ def mk-input-digest fn [[paths:List synthetic:List] [Map] [
 
 # ---- the canonical input surface ---------------------------------------
 
-# Every file the build reads, expressed relative to kg/ (the working
-# directory for the whole pipeline):
+# Every file the build reads whole, expressed relative to kg/ (the
+# working directory for the whole pipeline):
 #   - the project candidate file itself
 #   - every document its `sources` cite, via ../<locator>
-#   - the Go workspace files the code bundle reads (gomod.boru supplies
-#     these; passing them in keeps this module free of a gomod import)
+#   - the Go workspace file the code bundle reads (gomod.boru supplies
+#     it; passing it in keeps this module free of a gomod import)
 #
 # main.boru and verify.boru both call this, so the verifier can never
 # drift from the builder by checking a different set of files.
