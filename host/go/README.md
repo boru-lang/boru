@@ -180,7 +180,11 @@ os.Exit(loop.Run(ctx))
 
 It links nothing beyond this module and the kernel, and has no line
 editing or history of its own: it reads through an `Editor`, an interface
-of one method, and a terminal layer gives it one. The module
+of one method, and a terminal layer gives it one. `repl.Lines(in, out)`
+is the editor the loop makes when it is given none — a line of the reader
+at each call, the prompt written first — for a host whose own editor
+wraps it: to end the lines at a word of its own, say, or to read a
+terminal when there is one and a pipe when there is not. The module
 [`host/term`](../term/go/README.md) is that layer — a line that can be
 changed before it is entered, a history kept in a file, completion on
 Tab, colour, and Ctrl-C for the line that is running — and a module of

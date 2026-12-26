@@ -3836,8 +3836,9 @@ type as the kernel's.
 **Printing.** `host.Print` writes each value's text (`Value.String`) on
 a line of its own — a string quoted, and every character a terminal
 would act on escaped — built whole and written once. The tier examples
-print with it. `boru`'s own REPL, which joins a line's values with
-spaces, takes it with `boru-on-host`.
+print with it. `boru`'s own REPL shows a line's values through the loop
+(§5.1): on one line with a space between, each as `host.Print` writes
+it.
 
 **The flags.** `host.Flags` reads `--arg name=text`, which binds a
 String; `--json name=<json>`, the value the JSON is; `--file name=path`,
@@ -3896,8 +3897,8 @@ the type `Integer gt 10`; both are the kernel's to put right.
 **Left to later items.** `Session` and a line's transaction are
 `session`'s. `lang.Boru` on the engine, tier 5 with it, and the options
 the `boru` command needs that the engine had not were the first slice of
-`boru-on-host`, whose record follows; `boru`'s REPL printing through
-`host.Print` is its second. sdkgen's generated `main` and `words` are
+`boru-on-host`, whose record follows; `boru`'s REPL on the session and
+the loop was its second, and is done (§5.1). sdkgen's generated `main` and `words` are
 rewritten on the engine in `sdkgen`, after the release (ruling 14), and
 the release check that builds the examples from the published modules
 is `release-tools`'.
@@ -3991,7 +3992,8 @@ three such measurements the check was 1.1 to 1.4 ms and the whole
 difference 1.5 to 1.9.
 
 *Left to the second slice and after.* `boru`'s REPL on `host.Session`
-and the loop, printing through `host.Print`. A sandbox a program makes
+and the loop was the second slice's, and is done (§5.1). A sandbox a
+program makes
 with `boru:vm` is still built by the language and not by the engine: it
 has the language's words and none of a host's own. The SDK words'
 manager is on the program's registry alone, so in a module's body an
@@ -4045,7 +4047,8 @@ Two kernel changes make it possible, both wanted for their own sake:
 - **Cancellation** (§6.3).
 
 boru's own REPL then becomes a client of these layers with the full
-registry, and the HOWTO is corrected.
+registry, and the HOWTO is corrected. (Both are done: §5.1, "`boru`'s
+own REPL".)
 
 ### 5.1 As built
 
@@ -4172,9 +4175,9 @@ Four things were found by using it, and are fixed here.
   measured first: of the 1,342 errors the spec corpus's refusal rows
   raise through the whole language, 1,213 carry a position, a word and
   a text, and the word is at the position in every one. The kernel's
-  pairing is unchanged, so `boru`'s own REPL has the fault until it is
-  on these layers; a frame that carried its function's source would
-  end it for every host.
+  pairing is unchanged; `boru`'s own REPL is on these layers now, and
+  draws on the declaring line with them. A frame that carried its
+  function's source would end it for every host.
 
 *A host word that evaluates on its own engine.* The package comment
 said a handler does not call back into the engine that is running it,
@@ -4363,6 +4366,108 @@ prompt does nothing. Ctrl-C with a list of candidates or a search open
 leaves that first. Home and End work on terminals that send the short
 sequences, and Ctrl-A and Ctrl-E on all. At a continuation prompt a
 line that begins with a slash is completed as a command.
+
+**`boru`'s own REPL (the second slice of `boru-on-host`).** The REPL of
+the `boru` command (`cmd/go/internal/repl`) is a client of the three
+layers, and holds only what is the command's own. Its engine is built by
+`host.New` from the language's pieces — `lang.Sets()`, `lang.Grant` of
+the policy it was started with, `lang.Modules` — and a grant of its own
+after the language's: the process's environment and terminal probe,
+which, given after the policy, are under it. It has one session, whose
+line is a transaction; the loop of `host/go/repl`, with its
+meta-commands as the loop's commands and a report of its own; and, at a
+terminal, the editor of `host/term`. The package's own loop, its count
+of open brackets, its history and its use of `chzyer/readline` are
+gone: the command links the library through `host/term` and no longer
+names it.
+
+*What the command keeps.* The banner, the prompts (`>> ` and `.. `),
+the meta-commands and what they print, and three rules the loop has
+not, in an editor of the command's own between the loop and the
+reader: the words `exit` and `quit` leave; an empty line says nothing,
+paused or not; and while the service is paused a line is refused and an
+open program dropped. A report is headed `parse error:` when the text
+it is drawn on does not parse and `error:` otherwise, and is written
+where results are. A line's values are shown as the loop shows them, on
+one line with a space between, which is how the REPL showed them: the
+plan had it print through `host.Print`, a value to a line, and what
+that was for — a string shown with the characters a terminal would act
+on escaped (NUR531) — is the value's own print in both. The static
+check is off, as it was: a line is run, not checked first.
+
+*What the loop gained.* `repl.Lines(in, out)` — the reader the loop
+made for itself when it was given no editor — is exported. The
+command's editor wraps it for a pipe and the terminal's editor at a
+terminal, and the engine is given the same buffered reader, so that a
+line that reads the input and the loop that reads the lines take turns
+at one stream.
+
+*What changed for the person at the prompt.* Each was decided here, and
+each has a test.
+
+- A line that fails leaves nothing behind: a definition it made before
+  it failed is taken back, where it stayed.
+- A line has the process's environment, under the policy; `IO.env`
+  answered `None` for every name. A line that reads the input reads the
+  session's — the lines after it — where the old loop had taken the
+  input for itself.
+- `boru repl`, `boru` with no source and `boru serve repl` take the
+  permission flags, and `BORU_POLICY_FILE` and `BORU_POLICY` when none
+  is given: the lines run under the policy a script's run is under. A
+  policy that cannot be loaded ends the command with status 1 before
+  the banner. The three give the session the command's error stream,
+  for what a line writes there and for the kernel's warnings.
+- Ctrl-C ends the line that is running, and the session goes on. At
+  the prompt it gives up the line being typed, where it ended the
+  session; Ctrl-D, `exit`, `quit` and a new `/quit` leave. Stopping the
+  service ends a line that is running, which is reported as cancelled.
+- An error in a function's body is drawn on the line that declared the
+  function, not on the line that called it (above, the declaring
+  source).
+- Tab completes a meta-command and a name. A line that names no
+  meta-command is answered by the loop (`no command /x: /help lists
+  them`). A read that fails is reported, and ends the session.
+- The history file is its owner's alone to read, and is written at a
+  terminal only: the old loop wrote a pipe's lines to it, in a file
+  made with the library's mode. A history file that cannot be opened
+  costs a line of notice and not the session.
+- A module that does not parse, imported at the prompt, is headed
+  `parse error:` as a line that does not parse is; it was headed
+  `error:`.
+
+*How it is tested.* The item's acceptance is that the existing REPL
+tests pass against the new loop. Of the package's 79 tests, 74 are
+kept. Three of them assert something else, each with its reason beside
+it: Ctrl-C at the main prompt, the failed line's definition, and the
+text for a meta-command that is not one. Five went with what they
+tested — the helper that counted brackets, the two of an adapter for
+the library's reader, the failure of the library's constructor, and a
+seam for the default registry — and what they stood for is tested in
+the layers, or by a test that took their place. Twenty-two are new,
+and four more in the packages of the other two commands: the input
+shared with a line, the environment, the policy on each of the three
+commands by flag and by the environment, the error stream, what is
+recorded and what is completed, a failed read, a line ended by the
+service's stop, and two that drive the REPL at a pseudo-terminal —
+the editing keys, Tab, the second prompt, a report in colour, the
+interrupt a terminal sends for Ctrl-C, which the test sends itself, on
+a line that would not end, Ctrl-C at the prompt, Ctrl-D, and the
+history file's content and mode. The package's suite covers every
+statement of it. Seventy-five alterations of what the slice wrote —
+the options the engine is given, the order of the two grants, the
+editor's rules, the records, the commands, the reports, the flags of
+the three commands — each failed a test; six did after a test was
+added or the code removed, two of them being code with no effect (a
+summary line the meta-commands' own `/help` never shows, and a guard
+for an error with no text). Old and new were run side by side on the
+same input from a pipe, and differ only as listed above.
+
+*Known limits.* The REPL's reports go where its results go, from a
+pipe too; the loop takes an error stream of its own for them
+(`Options.Err`), which the command does not give. `boru` with no source
+reads `-r` and the permission flags, and the run's other options —
+`-s`, `-options`, `-color`, `-check` — do nothing for the REPL, as
+before. The terminal's limits are the module's, above.
 
 ---
 
@@ -4991,7 +5096,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `host-json` | JSON in and out (done, §4.6: `host.FromJSON` and `host.JSONValues`, a reader of the package's own that is strict and places its refusals; `host.ToJSON`, which refuses what JSON cannot say; `host.Print`, which the tier examples now print with; and `host.Flags`, for `--arg`, `--json`, `--file` and `--json-file`, which opens no file itself) | exact integers and key order on a round trip; the targets of §7 |
 | `session` | `Session` and `host/repl`. In slices: a rollback that keeps the registry's type table (done, §5.1); the session and the loop (done, §5.1: `host.Session`, whose line is a transaction on the program's registry and the static check's; the package `host/go/repl`, the loop over a reader and a writer; and `tier2 --repl`, the example) | a failed line leaves no definition behind; scripted-session tests |
 | `term` | `host/term/go` on `chzyer/readline` (done, §5.1: the module, whose editor the loop reads with at a terminal, with the history file, completion, colour and Ctrl-C; the loop's `Recorder` and `Completer`; a seventh check of the tier gate; and `examples/go/terminal`, since the editor's library links `net` and tier 2 does not) | multi-line entry, history, completion, Ctrl-C returns to the prompt |
-| `boru-on-host` | `lang.Boru` and boru's own REPL on `host`; HOWTO corrected. In slices: the language on the engine (done, §4.6: five options the engine had not; `lang.Sets`, `lang.Grant` and `lang.Modules`, from which `lang.New` and a host build the same registries; a module body built by its importer's engine; tier 5 on the engine, checked, with the tier gate holding all six examples); boru's REPL on `host.Session` and the loop | the existing REPL tests pass against the new loop |
+| `boru-on-host` | `lang.Boru` and boru's own REPL on `host`; HOWTO corrected. In slices: the language on the engine (done, §4.6: five options the engine had not; `lang.Sets`, `lang.Grant` and `lang.Modules`, from which `lang.New` and a host build the same registries; a module body built by its importer's engine; tier 5 on the engine, checked, with the tier gate holding all six examples); boru's REPL on `host.Session`, the loop and the terminal module (done, §5.1: the lines under the permission flags and the environment's policy on `boru repl`, `boru` with no source and `boru serve repl`; a line a transaction, with the process's environment and the session's input; Ctrl-C for the line that is running; the history its owner's alone; `repl.Lines` exported; the HOWTO's `:check`, `:trace on` and bare `trace` corrected) | the existing REPL tests pass against the new loop (74 of 79 kept, three asserting something else for a stated reason, five gone with the helpers they tested, 22 added) |
 
 **Dependencies and release**
 

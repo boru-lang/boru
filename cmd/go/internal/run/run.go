@@ -101,6 +101,11 @@ func isBoolFlag(fs *flag.FlagSet, tok string) bool {
 	return ok && bf.IsBoolFlag()
 }
 
+// replStart is a package-level var for testability
+// (design/TEST-SEAMS.10.md): the REPL the command drops into when it is
+// given no source.
+var replStart = repl.Start
+
 // Execute is the legacy CLI body. It owns the flag set for the
 // no-subcommand invocation form (boru [-e expr] [script.boru]). When
 // no source is provided it starts the REPL, preserving the original
@@ -182,6 +187,14 @@ func Execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 
+	// The policy is the one the flags name, or the environment: for a run,
+	// and for the REPL the command drops into when it is given no source.
+	pol, err := pf.Resolve()
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %s\n", err)
+		return 1
+	}
+
 	if hasSource {
 		// CHECK-BY-DEFAULT (completion plan Phase 5.2): every run
 		// pre-flights unless --no-check / BORU_NO_CHECK. The default gate is
@@ -192,14 +205,9 @@ func Execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// Sequenced after the guard-narrowing legalization per the plan's
 		// FP-honesty rule; `boru check --soft` remains the advisory surface.
 		color := lang.ResolveColor(nil, stderr, *colorMode)
-		// The policy resolves BEFORE the pre-flight: the check executes an
-		// imported module's body, and it must run under the profile the run
-		// does (NUR079).
-		pol, err := pf.Resolve()
-		if err != nil {
-			fmt.Fprintf(stderr, "error: %s\n", err)
-			return 1
-		}
+		// The policy is resolved BEFORE the pre-flight: the check executes
+		// an imported module's body, and it must run under the profile the
+		// run does (NUR079).
 		if !*noCheck && os.Getenv("BORU_NO_CHECK") == "" {
 			if err := check.PreflightPolicyAt(stderr, source, reg, *seed, *checkFirst, color, baseDir, pol); err != nil {
 				fmt.Fprintf(stderr, "%s\n", err)
@@ -234,9 +242,9 @@ func Execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	// No source provided: drop into the REPL.
+	// No source provided: drop into the REPL, under the same policy.
 	fmt.Fprintf(stdout, "boru %s\n", Version)
-	repl.Start(stdin, stdout, reg)
+	replStart(stdin, stdout, repl.Options{RegistryPath: reg, Policy: pol, Err: stderr})
 	return 0
 }
 

@@ -64,7 +64,7 @@ func waitOutput(t *testing.T, out *syncBuffer, want string) {
 }
 
 func TestNewServerDefaults(t *testing.T) {
-	s := NewServer(strings.NewReader(""), io.Discard, "")
+	s := NewServer(strings.NewReader(""), io.Discard, Options{})
 	if s.Name() != "repl" {
 		t.Errorf("Name() = %q, want repl", s.Name())
 	}
@@ -80,7 +80,7 @@ func TestNewServerDefaults(t *testing.T) {
 }
 
 func TestServerMetadataIncludesRegistry(t *testing.T) {
-	s := NewServer(strings.NewReader(""), io.Discard, "/some/registry")
+	s := NewServer(strings.NewReader(""), io.Discard, Options{RegistryPath: "/some/registry"})
 	md := s.Metadata()
 	if md["registry"] != "/some/registry" {
 		t.Errorf("Metadata registry = %q, want /some/registry", md["registry"])
@@ -89,7 +89,7 @@ func TestServerMetadataIncludesRegistry(t *testing.T) {
 
 func TestServerStartEvaluatesUntilEOF(t *testing.T) {
 	out := &syncBuffer{}
-	s := NewServer(strings.NewReader("1 add 2\n"), out, "")
+	s := NewServer(strings.NewReader("1 add 2\n"), out, Options{})
 	if err := s.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %s", err)
 	}
@@ -105,7 +105,7 @@ func TestServerStopUnblocksStart(t *testing.T) {
 	inR, inW := io.Pipe()
 	defer inW.Close()
 	out := &syncBuffer{}
-	s := NewServer(inR, out, "")
+	s := NewServer(inR, out, Options{})
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- s.Start(context.Background()) }()
@@ -126,12 +126,54 @@ func TestServerStopUnblocksStart(t *testing.T) {
 	if s.Status() != service.StateStopped {
 		t.Errorf("Status() = %s, want stopped", s.Status())
 	}
+	// The read that was waiting for a line fails when the input is closed
+	// under it. That is how the session is stopped, and nothing is said
+	// of it.
+	if got := out.String(); got != "" {
+		t.Errorf("a stopped session wrote %q, want nothing", got)
+	}
+}
+
+// Stop ends the line that is running, however long it would run: the
+// service's context is each line's. The line is reported as cancelled,
+// and the lines after it are not read. (Before the REPL moved to the host
+// layers a line ran to its end, and a line with no end kept the service
+// from stopping.)
+func TestServerStopEndsARunningLine(t *testing.T) {
+	inR, inW := io.Pipe()
+	defer inW.Close()
+	out := &syncBuffer{}
+	s := NewServer(inR, out, Options{})
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- s.Start(context.Background()) }()
+	waitReplState(t, s, service.StateRunning)
+
+	// The line says that it runs, and then runs without end.
+	go func() { _, _ = io.WriteString(inW, "print 'running' while [true] []\n7\n") }()
+	waitOutput(t, out, "running")
+	if err := s.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %s", err)
+	}
+
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Errorf("Start after Stop = %s, want nil", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Start did not return after Stop: the running line was not ended")
+	}
+	got := out.String()
+	if !strings.HasPrefix(got, "running\n  error: [boru/cancelled]") || strings.Contains(got, "7\n") {
+		t.Errorf("output %q, want the running line reported as cancelled and the next line not run", got)
+	}
 }
 
 func TestServerCancelUnblocksStart(t *testing.T) {
 	inR, inW := io.Pipe()
 	defer inW.Close()
-	s := NewServer(inR, &syncBuffer{}, "")
+	s := NewServer(inR, &syncBuffer{}, Options{})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	errCh := make(chan error, 1)
@@ -153,7 +195,7 @@ func TestServerCancelUnblocksStart(t *testing.T) {
 func TestServerPauseDiscardsInputAndResumeRestoresEval(t *testing.T) {
 	inR, inW := io.Pipe()
 	out := &syncBuffer{}
-	s := NewServer(inR, out, "")
+	s := NewServer(inR, out, Options{})
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- s.Start(context.Background()) }()
@@ -202,7 +244,7 @@ func TestServerExitWordWorksWhilePaused(t *testing.T) {
 	inR, inW := io.Pipe()
 	defer inW.Close()
 	out := &syncBuffer{}
-	s := NewServer(inR, out, "")
+	s := NewServer(inR, out, Options{})
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- s.Start(context.Background()) }()

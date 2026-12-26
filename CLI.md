@@ -159,6 +159,11 @@ boru -e '...' -r ./registry  # with a custom registry
 Output: the final stack contents, space-separated, on stdout.
 Errors go to stderr; exit code 1 on failure.
 
+With no script and no `-e` the command starts the
+[REPL](#boru-repl), under the policy its
+[permission flags](#per-command-policy-flags) name — the same policy a
+script given to it would run under.
+
 **Program arguments (`IO.args`).** Anything after the script path — or,
 in `-e` mode, after the expression — is the program's own argument
 vector, readable with `IO.args` (`import "boru:io"`). `-e` **ends option
@@ -1473,7 +1478,9 @@ boru policy explain sandbox fileops.write path=/etc/passwd
 
 ### Per-command policy flags
 
-Every command that builds a `lang.Boru` accepts these flags:
+Every command that runs a program accepts these flags — a script's run
+(`boru`, `boru do`, `boru test`, `boru build`, `boru exec`) and the REPL
+(`boru repl`, plain `boru` with no source, `boru serve repl`):
 
 | Flag | Effect |
 |---|---|
@@ -1606,7 +1613,33 @@ arguments — kept as an explicit subcommand for composition.
 ```bash
 boru repl
 boru repl -r ./registry
+boru repl --perms sandbox        # the lines run under a policy
 ```
+
+* `-r PATH` — the directory the SDK words read their models from.
+* `--perms`, `--allow`, `--deny` and the rest of the
+  [permission flags](#per-command-policy-flags) — the policy the lines
+  run under, as for a script; with none, `BORU_POLICY_FILE` and
+  `BORU_POLICY` name it. A policy that cannot be loaded ends the command
+  with status 1 before a line is read.
+
+A line is a program. Definitions and imports carry from one line to the
+next, and what a line leaves on the stack is printed, on one line. A line
+that fails is reported and leaves nothing behind: a definition it made
+before it failed is taken back with the rest. A line has what a script
+has — the process's environment (`IO.env`), the terminal probe
+(`IO.is-tty`) — and the session's own input: a line that reads standard
+input (`IO.read-line IO.stdin`) reads the lines that follow it.
+
+At a terminal the line is edited before it is entered. The arrow keys
+move in the line and through the history, which is kept in
+`~/.boru_history`, a file only its owner reads; Tab completes a
+meta-command and a name; Ctrl-C ends the line that is running, and at the
+prompt gives up the line being typed; Ctrl-D, `exit`, `quit` or `/quit`
+leave. If the history file cannot be opened the session says so and keeps
+its history for as long as it lasts. When the input is not a terminal — a
+pipe, a file — the lines are read as they come: no prompt is written, and
+nothing is kept in the history file.
 
 A line that ends inside a structure it opens — a list, a map, a group, a
 backtick template, a block comment — is not refused: the prompt changes
@@ -1717,6 +1750,10 @@ a comment (`//`, `/*`), which is program text:
 | `/help` | Print the language overview and the meta-command list |
 | `/describe [name]` | Same as the `describe` word — the categorised guide, or one word / category / module |
 | `/stack [n]` | Print the current stack (optionally just the top `n` entries) |
+| `/quit` | Leave the REPL, as the words `exit` and `quit` do |
+
+A line that names no meta-command is answered `no command /name: /help
+lists them`.
 
 Help in the REPL mirrors the CLI, with one substitution: where
 [`boru help`](#boru-help) lists the tool's subcommands, the REPL's `/help`
@@ -1740,7 +1777,8 @@ contains punctuation must be quoted: a module reference carries `:`
 `/describe` meta-command takes its argument raw, so no quoting is needed
 there.
 
-Plain boru expressions work as usual; exit with Ctrl-D (EOF):
+Plain boru expressions work as usual; exit with Ctrl-D (EOF), `exit`,
+`quit` or `/quit`:
 
 ```
 >> add 1 2

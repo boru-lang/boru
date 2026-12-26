@@ -46,11 +46,24 @@ type lines struct {
 	out io.Writer
 }
 
-// newLines reads lines from in. A reader that is a *bufio.Reader already
-// is read as it is, whatever its size, so a host whose programs read the
-// input the lines come from gives the loop and the engine one such reader,
-// and neither takes what the other is to have.
-func newLines(in io.Reader, out io.Writer) *lines {
+// Lines is the editor a loop reads with when it is given none: the lines
+// of in as they come, each prompt written to out before its line is read.
+// It is for a host with a rule of its own for a line — one that ends the
+// lines at a word, or drops what arrives while it is busy — which puts an
+// editor of its own in front of this one, and gives the loop that.
+//
+// A reader that is a *bufio.Reader already is read as it is, whatever its
+// size, so a host whose programs read the input the lines come from gives
+// the loop and the engine one such reader, and neither takes what the
+// other is to have. With no reader there are no lines, and with no writer
+// the prompts are dropped.
+func Lines(in io.Reader, out io.Writer) Editor {
+	if in == nil {
+		in = strings.NewReader("")
+	}
+	if out == nil {
+		out = io.Discard
+	}
 	buffered, is := in.(*bufio.Reader)
 	if !is {
 		buffered = bufio.NewReader(in)

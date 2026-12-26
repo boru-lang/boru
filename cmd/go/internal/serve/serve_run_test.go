@@ -245,6 +245,60 @@ func TestFactoriesRejectBadFlags(t *testing.T) {
 	}
 }
 
+// The REPL a serve segment starts runs its lines under the policy the
+// segment names, or the environment's, as a script `boru` runs does; what
+// a line writes that is not output goes to the command's error stream;
+// and a flag the segment does not have is reported there.
+func TestReplFactoryPolicyAndErrorStream(t *testing.T) {
+	t.Setenv("BORU_SERVE_TEST_NAME", "seen")
+	lines := "import \"boru:io\"\nIO.env \"BORU_SERVE_TEST_NAME\"\nIO.write IO.stderr \"to the error stream\\n\"\n"
+	served := func(segment ...string) (string, string) {
+		t.Helper()
+		var out, errs bytes.Buffer
+		svcs, err := buildServices([][]string{segment}, strings.NewReader(lines), &out, &errs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svcs[0].Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		return out.String(), errs.String()
+	}
+
+	out, errs := served("repl")
+	if !strings.HasPrefix(out, "'seen'\n") || errs != "to the error stream\n" {
+		t.Errorf("with no policy: output %q, error stream %q; want the name's value, and the text on the error stream", out, errs)
+	}
+	if out, _ := served("repl", "--perms", "sandbox"); !strings.HasPrefix(out, "None\n") {
+		t.Errorf("under --perms sandbox: output %q, want no environment", out)
+	}
+	t.Setenv("BORU_POLICY", "sandbox")
+	if out, _ := served("repl"); !strings.HasPrefix(out, "None\n") {
+		t.Errorf("under BORU_POLICY=sandbox: output %q, want no environment", out)
+	}
+
+	svcs, err := buildServices([][]string{{"repl", "-r", "./mods"}}, bytes.NewReader(nil), io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := svcs[0].(service.WithMetadata).Metadata()["registry"]; got != "./mods" {
+		t.Errorf("the segment's -r gave the REPL the model directory %q, want ./mods", got)
+	}
+
+	var errOut bytes.Buffer
+	if _, err := buildServices([][]string{{"repl", "--nope"}}, bytes.NewReader(nil), io.Discard, &errOut); err == nil ||
+		!strings.Contains(errOut.String(), "flag provided but not defined: -nope") {
+		t.Errorf("a flag the segment does not have: error %v, error stream %q", err, errOut.String())
+	}
+}
+
+func TestReplFactoryBadPolicy(t *testing.T) {
+	_, err := buildServices([][]string{{"repl", "--perms", "no-such-profile"}}, bytes.NewReader(nil), io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "no-such-profile") {
+		t.Errorf("error %v, want the policy's refusal", err)
+	}
+}
+
 func TestExecFactoryBadPolicy(t *testing.T) {
 	_, err := buildServices([][]string{{"exec", "--perms", "no-such-profile"}}, bytes.NewReader(nil), io.Discard, io.Discard)
 	if err == nil {

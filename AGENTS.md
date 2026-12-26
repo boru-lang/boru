@@ -114,7 +114,7 @@ prompt, plus REPL meta-commands:
   so quote it: `describe "boru:type-util"`, `describe "boru:type-util:tpartial"`.
 - Meta-commands (lines starting with `/`): `/describe [name]` (takes its
   argument raw — no quoting), `/help` (overview + the meta-command list),
-  `/stack [n]`.
+  `/stack [n]`, `/quit`.
 
 Full REPL reference: [CLI.md → REPL meta-commands](CLI.md#repl-meta-commands).
 

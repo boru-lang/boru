@@ -14,7 +14,7 @@ import (
 func TestReplExitEndsTheSession(t *testing.T) {
 	in := strings.NewReader("import \"boru:io\"\nIO.exit 3\n1 add 2\n")
 	out := &bytes.Buffer{}
-	Start(in, out, "")
+	Start(in, out, Options{})
 	if !strings.Contains(out.String(), "exit 3") {
 		t.Errorf("the exit was not reported: %q", out.String())
 	}
@@ -28,7 +28,7 @@ func TestReplExitEndsTheSession(t *testing.T) {
 func TestReplExitRangeRefusedKeepsSession(t *testing.T) {
 	in := strings.NewReader("import \"boru:io\"\nIO.exit 200\n1 add 2\n")
 	out := &bytes.Buffer{}
-	Start(in, out, "")
+	Start(in, out, Options{})
 	if !strings.Contains(out.String(), "0..125") {
 		t.Errorf("the range refusal was not reported: %q", out.String())
 	}
@@ -40,19 +40,22 @@ func TestReplExitRangeRefusedKeepsSession(t *testing.T) {
 // A raise inside the group a word waits for ends the line with the
 // callee's frame torn down: the next line reads the session's own binding,
 // not the one the callee's body made before it raised (NUR554 — the next
-// line read 9). And the unwind takes only the callee's: a def the line made
-// itself before the raise stands.
+// line read 9). And the line is a transaction of its session
+// (host.Session): a def the line made itself before the raise goes with
+// it, so the next line reads what the name held before the line. (Before
+// the REPL moved to the host layers a failed line's own definitions
+// stayed, and the second case read 5.)
 func TestReplGroupRaiseLeavesNoCalleeBindings(t *testing.T) {
 	for _, tc := range []struct {
 		name, line, want string
 	}{
 		{"the callee's def goes", "size (g)", "0"},
-		{"the line's own def stays", "def t 5 size (g)", "5"},
+		{"the line's own def goes with the line", "def t 5 size (g)", "0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := strings.NewReader("def t 0 def g fn [[] [Integer] [def t 9 raise 'x']]\n" + tc.line + "\nt\n")
 			out := &bytes.Buffer{}
-			Start(in, out, "")
+			Start(in, out, Options{})
 			got := out.String()
 			if !strings.Contains(got, "user_error") {
 				t.Fatalf("the raise was not reported: %q", got)

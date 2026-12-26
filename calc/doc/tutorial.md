@@ -308,11 +308,12 @@ func REPL(c *Calc, in io.Reader, out io.Writer) {
 }
 ```
 
-[repl.go](../repl.go) wires this to readline-style history and
-meta-commands. The pattern is identical to the [reference REPL
-in cmd/go/internal/repl/repl.go](../../cmd/go/internal/repl/repl.go) —
-that one drives `lang` instead of pure `eng`, but the shape of
-"parse, run, print" is the same.
+[repl.go](../go/repl.go) wires this to its meta-commands. boru's own REPL
+([cmd/go/internal/repl/repl.go](../../cmd/go/internal/repl/repl.go)) has
+the same shape — read, run, print — and does not write it out: it is a
+session of the `host` engine, the loop of `host/go/repl` and the line
+editor of `host/term`, which a CLI of your own can be built on too
+([examples/README.md](../../examples/README.md)).
 
 ## You now have a host
 

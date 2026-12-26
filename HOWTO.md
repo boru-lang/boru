@@ -751,8 +751,9 @@ To both type-check and then run:
 boru -check script.boru
 ```
 
-Inside the REPL, the same checker is available; see the `:check`
-meta-command (`:help` for the full list).
+The REPL runs each line as it is entered, without the pre-flight check:
+a line that fails is reported, and leaves nothing behind (`/help` lists
+the REPL's meta-commands).
 
 
 ## Use modules and imports
@@ -1151,13 +1152,14 @@ Model Context Protocol for MCP-aware agents.
 
 ## Trace and debug
 
-`trace` evaluates a list and records each step:
+`Debug.trace`, of the module `boru:debug`, evaluates a list and prints
+each step:
 
 ```
-trace [1 add 2 mul 3]
+import "boru:debug"
+Debug.trace [1 add 2 mul 3]
 ```
 
-In the REPL, `:trace on` toggles tracing for every expression.
 `depth` reports the current stack size:
 
 ```

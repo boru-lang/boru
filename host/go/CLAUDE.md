@@ -362,6 +362,13 @@ names no stream of the process and no terminal.
   in a template string.
 - **The loop listens for no signal** and keeps no state outside a
   `Loop`: a host's signal handler calls `Session.Cancel`.
+- **The loop's own reader is exported, as `Lines`.** `New` reads through
+  it when it is given no editor, and a host's editor wraps it — `boru`'s
+  own REPL does (`cmd/go/internal/repl`: its `gate` ends the lines at
+  `exit` and refuses a line while the service is paused, over `Lines` for
+  a pipe and over the terminal module's editor at a terminal). A nil
+  reader has no lines and a nil writer drops the prompts, so neither is an
+  error to guard (`TestLines`).
 - **What an editor can do beyond reading a line is asked of it, not
   required of it.** `Editor` stays one method, so the loop's own reader
   and a test's fake are editors. `New` looks for two more, by type: a

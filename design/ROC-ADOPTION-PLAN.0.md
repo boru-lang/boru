@@ -85,7 +85,10 @@ Two halves, the second load-bearing:
   pass a resolved policy in `cmd/go/internal/lsp/diagnostics.go` instead
   of an empty `lang.Options{}`. Honour `BORU_POLICY`, which
   `REFERENCE.md` documents and `check` ignores. `run` already does all
-  of this — `permsflags.Register(fs, &pf)` — so this is reuse.
+  of this — `permsflags.Register(fs, &pf)` — so this is reuse. (`repl`,
+  plain `boru` with no source and `boru serve repl` take the flags and
+  the environment's policy since the REPL moved onto the `host` layers:
+  `design/CLI-BASE-LAYER.0.md` §5.1.)
 - **(b) Carry the policy into the module sub-registry.**
   `runModuleBodyCover` inherits output, the effect ledger, observe
   hooks, runtime stamping, `HostFileOps`, `CapMemFileOps`, host formats,
@@ -294,8 +297,12 @@ Where the work sits, so the next session does not have to reconstruct it.
 
 ### Next item
 
-**A14** is the smallest: `repl.Start` has no stderr writer, so in piped
-mode the banner and the whole diagnostic block land on stdout. Branch off
+**A14** is the smallest: the REPL writes its reports where it writes its
+results, so in piped mode the banner and the whole diagnostic block land
+on stdout. (`repl.Start` has an error stream since the REPL moved onto
+the `host` layers — `Options.Err`, where a line's own error-stream text
+and the kernel's warnings go — and the loop under it takes one for its
+reports, `host/go/repl`'s `Options.Err`, which the REPL leaves unset.) Branch off
 the latest `main` (do not stack on the A4 branch — restart it from main
 once #388 merges), and follow the A3 shape: flag/behaviour change,
 paired positive/negative tests, CLI.md, then the full gate set.

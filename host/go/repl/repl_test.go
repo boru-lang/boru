@@ -556,6 +556,34 @@ func TestTheLoopsReader(t *testing.T) {
 	}
 }
 
+// Lines is the loop's reader for a host to put an editor of its own in
+// front of. It writes each prompt and reads a line; it reads a buffered
+// reader as it is, so what follows a line is still that reader's to give;
+// and it has no lines with no reader, and drops the prompts with no
+// writer.
+func TestLines(t *testing.T) {
+	var out bytes.Buffer
+	in := bufio.NewReaderSize(strings.NewReader("1 add 2\r\nthe rest"), 16)
+	read := repl.Lines(in, &out)
+	if line, err := read.ReadLine("> "); line != "1 add 2" || err != nil {
+		t.Errorf("the first line: %q, %v", line, err)
+	}
+	if rest, _ := in.ReadString('\n'); rest != "the rest" {
+		t.Errorf("the reader was left %q, want what followed the line", rest)
+	}
+	if line, err := read.ReadLine(". "); line != "" || !errors.Is(err, io.EOF) {
+		t.Errorf("past the last line: %q, %v", line, err)
+	}
+	same(t, out.String(), "> . \n")
+
+	if line, err := repl.Lines(strings.NewReader("3\n"), nil).ReadLine("> "); line != "3" || err != nil {
+		t.Errorf("with no writer: %q, %v", line, err)
+	}
+	if line, err := repl.Lines(nil, &out).ReadLine(""); line != "" || !errors.Is(err, io.EOF) {
+		t.Errorf("with no reader: %q, %v", line, err)
+	}
+}
+
 // A program reads the input its lines come from when the engine and the
 // loop are given one buffered reader: neither takes what the other is to
 // have. The loop reads the reader it is given as it is, a small one too:

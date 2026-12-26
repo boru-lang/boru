@@ -530,9 +530,10 @@ Notes:
 
 ### 8.1 The prompt (v1 — TTY, gdb/pdb-style)
 
-Reuse the REPL's readline + meta-command shape
-(`repl.startWithPauseGate` + `NewMetaRegistry`), but with a debugger
-command set instead of the language prompt. At a stop the session prints
+Reuse the REPL's shape — the `host` layers' loop and line editor
+(`host/go/repl`, `host/term`) with a meta-command registry
+(`NewMetaRegistry`) — but with a debugger command set instead of the
+language prompt. At a stop the session prints
 the current source line (from `SrcPos`), the top of the data stack, and a
 prompt:
 
@@ -803,8 +804,8 @@ Per `lang/go/CLAUDE.md` — pair every positive with a negative, and cover
   (negative).
 - **Determinism:** the same launch + same script yields byte-identical
   transcripts across runs.
-- Follow the package-level **test seams** (`newReadline`, file read,
-  `os.Exit`) the CLI already uses so `cover-gate` stays satisfiable.
+- Follow the package-level **test seams** (the REPL's `newEditor`, file
+  read, `os.Exit`) the CLI already uses so `cover-gate` stays satisfiable.
 
 Spec-style rows for the underlying `Debug.*` words stay in
 `lang/spec/module-debug.tsv`; host-level behaviour (scripted stepping,
