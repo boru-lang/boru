@@ -62,6 +62,85 @@ if err != nil {
 The package's `Example` is this program with the name fixed, and `go test`
 runs it.
 
+## Data in, results out
+
+A command line's data reaches a program as values bound to names, and a
+program's results leave as JSON, or as lines a person reads:
+
+```go
+// --arg name=text, --json name=<json>, --file name=path and
+// --json-file name=path, wherever they stand among the arguments.
+flags := host.Flags{ReadFile: os.ReadFile}
+args, err := flags.Parse(os.Args[1:])
+if err != nil {
+	os.Exit(host.Report(os.Stderr, err))
+}
+// … build eng …
+if err := flags.Bind(eng); err != nil {
+	os.Exit(host.Report(os.Stderr, err))
+}
+
+out, err := eng.Eval(ctx, strings.Join(args, " "))
+if asJSON {
+	for _, v := range out {
+		host.ToJSON(os.Stdout, v) // one line of JSON for each value
+	}
+} else {
+	host.Print(os.Stdout, out...) // each value on a line, escaped for a terminal
+}
+os.Exit(host.Report(os.Stderr, err))
+```
+
+`tool --json 'order={"id":9007199254740993,"lines":[…]}' 'order.id add 1'`
+gives `9007199254740994`: the program reads `order` as it reads a
+definition of its own, and no text from the command line is ever read as
+source.
+
+- `host.FromJSON(r)` reads one JSON text as a value, and
+  `host.JSONValues(r)` the texts of a stream (NDJSON, or texts that follow
+  each other) one at a time. A map's keys stay in the order they are
+  written. An integer is exact whatever its size — a BigInteger past 64
+  bits, never a `float64` on the way. A number written with a fraction or
+  an exponent is a Float, or the Integer a whole one in range is, which
+  is the rule of the kernel's bridge (`core.FromNative`).
+- It reads JSON strictly (RFC 8259). A key written twice in one map, a
+  string that is not UTF-8, an escape that is half of a surrogate pair, a
+  number past a Float's range and anything after the text are refused
+  with `json_error`, which says the row and the column. Two bounds hold
+  whatever the text: nesting deeper than `core.MaxValueDepth` (10,000)
+  and an integer of more than 10,000 digits are refused with
+  `evaluation_limit`. The size of a text is not bounded: for input you
+  do not trust, bound the reader (`io.LimitReader`).
+- `host.ToJSON(w, v)` writes a value as one line of JSON, keys in the
+  map's order, integers in full, and control characters escaped (DEL and
+  U+0080 to U+009F too, which JSON allows raw and a terminal acts on). A
+  Float always has a fraction or an exponent (`2.0`), as boru writes
+  one. What is not data — a function, a type, an XML element — is refused
+  with `unsupported` and the place in the value (`at ["items"][2]`), and
+  so are NaN, an infinity and text that is not UTF-8. Nothing is written
+  unless all of it can be. For JSON a person reads, indent the line with
+  `json.Indent`.
+- `host.Print(w, values...)` writes each value on a line as the language
+  writes it, strings quoted and every character a terminal would act on
+  escaped.
+- `Flags.Parse` reads `--arg` and `--json` always, and `--file` and
+  `--json-file` only when the host gave a `ReadFile`: nothing is read
+  from the disk unless the host says how, and a reader with rules of its
+  own keeps them. A host with a flag package registers
+  `flags.Arg()`, `flags.JSON()`, `flags.File()` and `flags.JSONFile()`
+  with it — each is a `flag.Value`, and a pflag `Value` — under the names
+  it likes. A tool whose own `--json` switch means "print JSON" does
+  that, and gives the binding flag another name (jq calls it
+  `--argjson`).
+
+On 10,000 records (1.3 MB) on linux/amd64, `FromJSON` takes about two
+thirds of the time `json.Unmarshal` takes to decode into an `any`, and
+about half of what `json.Unmarshal` followed by `core.FromNative` takes;
+`ToJSON` takes about two thirds of `json.Marshal`'s time. The benchmarks
+are in the package (`go test -run '^$' -bench JSON -benchmem`).
+
+## The sets a program has
+
 The zero `Options` are the bottom of the stack: the kernel's values and no
 word at all. `Install` lists the sets of words a program has, and every
 library of words installs itself as one:
@@ -88,7 +167,8 @@ builds one tool at each level.
   the engine goes on. `host.ExitCode` maps an error to a process status,
   `host.ErrorText` is its report with every character a terminal would
   act on escaped, and `host.Report` writes the one and returns the other.
-  `New` returns the error of a set that failed as the set gave it.
+  `New` returns the error of a set that failed as the set gave it. The
+  package's own codes are `host_error` and `json_error`.
 - **The static check.** With `Options.Check`, a source the check refuses
   is not run at all, and its error is marked `host.ErrRefused`.
   `Engine.Check` runs the check alone. The check does not run the
@@ -111,7 +191,8 @@ builds one tool at each level.
   writes nothing to the process's streams: a program's input, output,
   modules and capabilities are the ones in the `Options`.
 - **Arguments are data.** `Engine.Bind` hands a program a value under a
-  name; `host.Quote` writes a Go string as a boru string literal for the
+  name, and `host.Flags` are the command-line flags that do it;
+  `host.Quote` writes a Go string as a boru string literal for the
   source a host has to assemble all the same. The static check knows
   bound data as it is, and a type a program defined, or data of such a
   type, by the type's name; a host word's `Spec` may name such a type

@@ -3739,13 +3739,166 @@ the race lane and the 32-bit lane take it; in the release script, after
 graph.
 
 **Left to later items.** The flag parser of §4.4 and the JSON of §4.3
-are `host-json`'s. `Session` and a line's transaction are `session`'s.
-`lang.Boru` on the engine, tier 5 with it, and the options the `boru`
-command needs that the engine has not — a seed, the warnings' hook, the
-stack a run starts with — are `boru-on-host`'s. sdkgen's generated
-`main` and `words` are rewritten on the engine in `sdkgen`, after the
-release (ruling 14), and the release check that builds the examples from
-the published modules is `release-tools`'.
+were `host-json`'s, whose record follows. `Session` and a line's
+transaction are `session`'s. `lang.Boru` on the engine, tier 5 with it,
+and the options the `boru` command needs that the engine has not — a
+seed, the warnings' hook, the stack a run starts with — are
+`boru-on-host`'s. sdkgen's generated `main` and `words` are rewritten on
+the engine in `sdkgen`, after the release (ruling 14), and the release
+check that builds the examples from the published modules is
+`release-tools`'.
+
+Done for `host-json`. Data crosses the boundary through five things of
+the package, and none of them goes through source text.
+
+- `host.FromJSON(r)` reads one JSON text from a stream as a value.
+  `host.JSONValues(r)` gives the texts of a stream — lines of JSON, or
+  texts run together — one at a time, each as soon as it is read, so a
+  filter answers a line while its input is still open.
+- `host.ToJSON(w, v)` writes a value as one line of strict JSON.
+- `host.Print(w, values…)` writes values as the language writes them,
+  one to a line: the renderer of §4.3.
+- `host.Flags` is the flag parser of §4.4.
+
+**The reader is the package's own.** It is a scanner over a buffer it
+refills, which keeps no text behind the token it is in, and it makes
+each value as it reads it: no tree of `any`, and no value for a token.
+`encoding/json` was measured first, and is what the tests hold the
+reader to. On every text of theirs, and on over 3 million a fuzzer made,
+what the reader takes `encoding/json` takes, and the bridge makes the
+same value of it; and what the reader refuses beyond `encoding/json` is
+what it says it refuses. Decoding to an `any` and bridging takes twice the
+reader's time, loses the order of a map's keys, and keeps the last of a
+key written twice. A reader on its token stream takes 1.2 times as long
+and allocates half as many values again. What ruled it out is what it
+cannot be made to do: it replaces text that is not UTF-8, and half a
+surrogate pair, with U+FFFD without a word, and it places an error by a
+byte offset. (Go 1.27's `encoding/json` is the v2 implementation under
+the old API; the figures are its.)
+
+**What a text is read as.** An object is a Map with its keys in the
+document's order, an array a List, a string a String, `true` and `false`
+Booleans, `null` none. A number is what the Go bridge makes of the same
+text as a `json.Number`, so the two ways in give one value: digits alone
+are an Integer, exactly, and a BigInteger past the Integer range; a
+number with a fraction or an exponent is a Float — or the Integer it is,
+when it is whole and in the Integer range (`2.0` and `1e3` are `2` and
+`1000`), which is the bridge's rule ("JSON's 1.0 is 1") and what
+`parse json` answers.
+
+**Strict.** Beyond the grammar of RFC 8259 the reader refuses what a
+lenient one settles without a word: a key written twice in one object,
+at the second; a string that is not UTF-8; an escape that is half a
+surrogate pair; a number past a Float's range; anything after the text.
+A byte order mark at the start is passed over. Text that is not JSON is
+a `json_error`, the package's second code, with the row and the column
+of the character, the column counted in characters.
+
+**Two bounds.** A value inside more than `core.MaxValueDepth` (10,000)
+containers is an `evaluation_limit`, and so is an integer of more than
+10,000 digits: `big.Int.SetString` is quadratic, and an integer of a
+million digits took 1.69 s to read. Neither is one of an engine's
+`Limits`: the reader has no engine.
+
+**The writer.** A Map is an object with its keys in the map's order, a
+List an array, a String a string, a Boolean `true` or `false`, none
+`null`. An Integer and a BigInteger are written in digits, in full. A
+Float is written with the fewest digits that read back as it, in the
+form JavaScript writes a number in, and with `.0` where that form has
+neither a fraction nor an exponent — as boru writes one. A BigDecimal is
+written exactly. An atom is a string of its name. A value of a type a
+program made — a typed list or map, a newtype's value, a flexible
+container — is written as the data it is. Where the bridge falls back on
+a value's text, the writer refuses: a function, a type, a word, an XML
+element; a Float or a BigDecimal that is no finite number; a String, a
+key or an atom's name that is not UTF-8. The refusal is `unsupported`
+and names the place (`at ["items"][2]`). A value nested past
+`core.MaxValueDepth`, which one that holds itself is, is an
+`evaluation_limit`. The text is built whole and written with one
+`Write`, so a refusal writes nothing. A control character in a string is
+written as an escape, DEL and U+0080 to U+009F among them, which JSON
+would take raw and a terminal would act on: the same characters the
+kernel's print escapes. The writer is not the kernel's JSON-like print
+(`core.FormatValueJSON`), which is what `print` shows and is not JSON
+for several kinds of value (NUR568 is one of them).
+
+**A round trip.** An Integer of any size, a BigInteger, a String, a
+Boolean, none, and a List or a Map of them with its keys in order, come
+back from `FromJSON` as the value `ToJSON` was given
+(`TestJSONRoundTripIsExact`; the fuzz target writes every text the
+reader takes, and reads it back as the same value). What comes back as
+something else is stated on `ToJSON`: a whole
+Float in the Integer range as that Integer, a BigDecimal as the Float or
+the Integer nearest it, an atom as a String, and a value of a program's
+type as the kernel's.
+
+**Printing.** `host.Print` writes each value's text (`Value.String`) on
+a line of its own — a string quoted, and every character a terminal
+would act on escaped — built whole and written once. The tier examples
+print with it. `boru`'s own REPL, which joins a line's values with
+spaces, takes it with `boru-on-host`.
+
+**The flags.** `host.Flags` reads `--arg name=text`, which binds a
+String; `--json name=<json>`, the value the JSON is; `--file name=path`,
+a file's text as a String; and `--json-file name=path`, a file's JSON.
+The fourth is added to the three of §4.4: without it a host binds a
+file's text and has the program parse it, which is the cost §7 warns
+of, and rounds a large integer (NUR569).
+`Parse(args)` takes its flags out of an argument list and returns the
+rest in order — both spellings, `--arg n=v` and `--arg=n=v`; nothing
+after a `--` is read — and `Bind(e)` binds what it read on an engine,
+the later of two of one name winning. Each kind is also a `flag.Value`,
+and a pflag `Value`, for a host with a flag package of its own, under
+whatever name it registers it: a tool whose `--json` means "print JSON"
+gives the binding flag another (jq's is `--argjson`). The package opens
+no file. `--file` and `--json-file` are read through `Flags.ReadFile`,
+which the host sets — `os.ReadFile`, or its own under a policy — and
+with none set `Parse` leaves the two flags in the arguments it returns.
+A refusal names its flag, and one in JSON carries the text and, from a
+file, its path, so `host.Report` draws the line.
+
+**The targets (§7).** On the sample of Appendix A as the package's
+benchmarks build it — 10,000 records, 1.3 MB — on linux/amd64 with Go
+1.27.5, the medians of runs made in one process: `FromJSON` 19 to 21 ms
+(15.4 MB, 331,623 allocations), where `json.Unmarshal` into an `any`
+takes 30 to 31 (7.5 MB, 270,538), and with the bridge after it 43
+(21.0 MB, 492,153). That is 0.62 to 0.67 of `json.Unmarshal` alone,
+against a target of 1.3, and half of what it replaces. `ToJSON` takes
+6.8 to 7.3 ms (3.8 MB, an allocation for each map), where `json.Marshal`
+of the `any` takes 9.5 to 11.5: 0.64 to 0.72, against a target of 1.5.
+The machine moves each time by a fifth from run to run, and the ratios
+by less. The benchmarks are the package's (`go test -run '^$' -bench
+JSON -benchmem ./host/go`), and no gate holds a time. What a test holds
+is what the times are made of: `TestJSONAllocations` fails if the reader
+allocates more than 40 times a record (it makes 33, and a reader on the
+token stream 50) or the writer more than twice.
+
+**What it costs.** A program that uses none of it links none of it:
+stripped, tiers 0 to 3 are 4 to 8 KB larger than before, for
+`host.Print`, and tiers 4 and 5 are unchanged. A tier-0 program that
+parses the flags, reads a stream and writes JSON is 57 KB larger than
+one that prints. `apd`, which the kernel already links, is now named in
+the module's `go.mod`: the writer asks a BigDecimal whether it is
+finite.
+
+**Found on the way.** A path with a numeric segment is refused as a map
+literal member's value (NUR567). `print` shows a typed map that has
+entries as empty (NUR568). The language's own readers of JSON, jsonic
+and YAML round an integer past 2^53 (NUR569). `emit json` writes `NaN`
+and `+Inf`, which are not JSON, and writes a big number, a whole Float
+and a value that is not data otherwise than `host.ToJSON` does
+(NUR570); one writer for both would live in the kernel, and which form
+is the one is a ruling. The kernel's refusal of a word name shows a
+character outside ASCII mangled, and its bridge to Go answers `0` for
+the type `Integer gt 10`; both are the kernel's to put right.
+
+**Left to later items.** `Session` and a line's transaction are
+`session`'s. `lang.Boru` on the engine, tier 5 with it, `boru`'s REPL
+printing through `host.Print`, and the options the `boru` command needs
+that the engine has not are `boru-on-host`'s. sdkgen's generated `main`
+and `words` are rewritten on the engine in `sdkgen`, after the release
+(ruling 14), and the release check that builds the examples from the
+published modules is `release-tools`'.
 
 ---
 
@@ -4096,7 +4249,9 @@ moving data across the bridge.
   target. `test/go/startupgate` holds core's and the parser's
   initialisation to a ceiling of allocations.
 - **The bridge.** §4.3. Target: JSON to values within 1.3× of
-  `json.Unmarshal` alone; values to JSON within 1.5× of `json.Marshal`.
+  `json.Unmarshal` alone; values to JSON within 1.5× of `json.Marshal`
+  (done, `host-json`: 0.62 to 0.67× and 0.64 to 0.72×, §4.6; a test
+  holds the allocations the times are made of).
 - **Parsing** runs at 2 MB/s and allocates some 340 bytes per source
   byte (1.0 MB of source: 564 ms, 337 MB). That is fine for command
   lines and wrong for data, and the answer for data is §4.4 — bind it,
@@ -4301,7 +4456,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `host` | `host/go`: engine, options, limits, commands, binds, `Eval(ctx)` (done, §4.6: the module links the kernel and nothing else; the static check runs on a registry of its own; every error is a `*core.BoruError` with a position where the run had one; tiers 0 to 4 of the examples are rewritten on it, and two checks of the tier gate hold the module to the kernel and the examples to the engine) | the tier examples use nothing from `core` but values and types |
-| `host-json` | JSON in and out | exact integers and key order on a round trip; the targets of §7 |
+| `host-json` | JSON in and out (done, §4.6: `host.FromJSON` and `host.JSONValues`, a reader of the package's own that is strict and places its refusals; `host.ToJSON`, which refuses what JSON cannot say; `host.Print`, which the tier examples now print with; and `host.Flags`, for `--arg`, `--json`, `--file` and `--json-file`, which opens no file itself) | exact integers and key order on a round trip; the targets of §7 |
 | `session` | `Session` and `host/repl` | a failed line leaves no definition behind; scripted-session tests |
 | `term` | `host/term/go` on `chzyer/readline` | multi-line entry, history, completion, Ctrl-C returns to the prompt |
 | `boru-on-host` | `lang.Boru` and boru's own REPL on `host`; HOWTO corrected | the existing REPL tests pass against the new loop |
@@ -4372,7 +4527,9 @@ this tree and `GOWORK=off`.
   word of one forward argument that returns it; CPU profile of N =
   16,000.
 - **Bridge and parser (§4.3, §7):** `testing.B` over 10,000 records
-  (1.1 MB of JSON) and 1.0 MB of boru text.
+  (1.1 MB of JSON) and 1.0 MB of boru text. As built, the JSON
+  benchmarks are the package's own, over 10,000 records of 1.3 MB:
+  `go test -run '^$' -bench JSON -benchmem ./host/go`.
 - **Vulnerabilities (§9):** `govulncheck -mode binary` on each binary,
   built with each toolchain, against a local copy of the Go
   vulnerability database (the service is not reachable from the build

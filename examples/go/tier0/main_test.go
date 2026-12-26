@@ -62,6 +62,23 @@ func TestASetFails(t *testing.T) {
 	}
 }
 
+// A standard output that cannot be written to fails the run, as a program
+// that fails does.
+func TestOutputFails(t *testing.T) {
+	var stderr bytes.Buffer
+	if got := run(context.Background(), []string{`greet "world"`}, closed{}, &stderr); got != 1 {
+		t.Errorf("status %d, want 1", got)
+	}
+	if got, want := stderr.String(), "error: [boru/host_error]: writing the values: the pipe is closed\n"; !strings.HasPrefix(got, want) {
+		t.Errorf("standard error %q, want it to start %q", got, want)
+	}
+}
+
+// closed is a stream that takes nothing.
+type closed struct{}
+
+func (closed) Write([]byte) (int, error) { return 0, errors.New("the pipe is closed") }
+
 // A run ends with its context: an interrupt cancels it, and the program
 // fails as cancelled.
 func TestARunEndsWithItsContext(t *testing.T) {

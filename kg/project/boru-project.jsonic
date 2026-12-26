@@ -588,7 +588,7 @@
       attributes: { path: "praxis/go/modules/cli/cli.boru", language: "boru" } }
     { key: "readme", type: "Document", label: "README.md" }
     { key: "examples-guide", type: "Document", label: "examples/README.md"
-      attributes: { role: "Building a CLI on boru: a CLI on each tier, from the kernel alone to the whole language, tiers 0 to 4 built on the host engine, what each links, and what a host decides for a program it did not write" } }
+      attributes: { role: "Building a CLI on boru: a CLI on each tier, from the kernel alone to the whole language, tiers 0 to 4 built on the host engine, what each links, how data goes in and results come out, and what a host decides for a program it did not write" } }
     { key: "agents-md", type: "Document", label: "AGENTS.md" }
     { key: "tutorial", type: "Document", label: "TUTORIAL.md" }
     { key: "howto", type: "Document", label: "HOWTO.md" }

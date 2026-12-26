@@ -49,14 +49,30 @@
 // there is taken from the value stack (`"world" greet`). One argument may
 // be optional — an options map written last, a query written first.
 //
-// # Data in
+// # Data in, results out
 //
 // [Engine.Bind] gives a program a host value under a name. It is how text
 // from outside — a command-line argument, a line of a file, a field of a
 // request — reaches a program: as a value, which is never read as source.
-// [Quote] writes a Go string as a boru string literal, for the source a
-// host has to assemble from text all the same. The kernel's [core.FromNative]
-// and [core.ToNative] carry Go data to and from values.
+// [Flags] are the command-line flags that do it, in the manner of jq
+// --arg: `--arg name=text`, `--json name=<json>`, `--file name=path` and
+// `--json-file name=path`. [Flags.Parse] takes them off a command line,
+// or a host registers them with its own flag package, under the names it
+// likes; a file is read only by the function the host gives. [Quote]
+// writes a Go string as a boru string literal, for the source a host has
+// to assemble from text all the same.
+//
+// [FromJSON] reads a JSON text straight to a value: a map's keys stay in
+// the order they are written, and an integer is exact whatever its size.
+// It reads JSON strictly — a key written twice in one map is refused, and
+// so is text that is not UTF-8 — and under two bounds, on how deep a text
+// nests and how long an integer is. [JSONValues] reads the texts of a
+// stream one after another. [ToJSON] writes a value as a line of JSON,
+// which is what a --json flag prints, and refuses a value that is not
+// data rather than write its text. [Print] writes results as a person
+// reads them, a value to a line, with every character a terminal would
+// act on escaped. The kernel's [core.FromNative] and [core.ToNative]
+// carry Go data to and from values.
 //
 // # One error type
 //
@@ -64,7 +80,8 @@
 // [*core.BoruError], so errors.As always finds one, with a code
 // (undefined_word, signature_error, evaluation_limit, cancelled, and the
 // rest), a position in the source, and a report that draws the source
-// line. An error a word's Go code returned without a code becomes one
+// line. Text given as JSON that is not JSON is a json_error, placed in
+// that text. An error a word's Go code returned without a code becomes one
 // here: host_error for a host's own word, runtime_error for any other,
 // placed at the word that failed, with the word's error behind it for
 // Unwrap. Where such an error wraps a boru error — `import module` wraps
@@ -126,8 +143,10 @@
 // it. Two engines share nothing a program can write, so a host that runs
 // programs on several goroutines gives each an engine of its own;
 // TestOneEnginePerGoroutine holds the package to that under the race
-// detector. The package's functions ([Quote], [ExitCode], [ErrorText],
-// [Report]) keep no state and are safe to call from any goroutine.
+// detector. A [Flags] holds the values it was given, and is one
+// goroutine's at a time as well. The package's functions ([Quote],
+// [ExitCode], [ErrorText], [Report], [FromJSON], [JSONValues], [ToJSON],
+// [Print]) keep no state and are safe to call from any goroutine.
 //
 // # Stability
 //

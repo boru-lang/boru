@@ -19,7 +19,9 @@ The package imports `core`, `parser` and, for its side effect, `check`
 It imports no other part of boru and no library the kernel does not
 have: a host chooses every word, format and effect itself, and takes them
 from the modules it links beside this one. `basic` and `pure` are in
-`go.mod` for the tests and the `Example`s alone.
+`go.mod` for the tests and the `Example`s alone. `apd`, the kernel's
+decimal arithmetic, is imported for one constant: the form of a
+BigDecimal that is a number (`ToJSON`).
 
 `TestHostCarriesTheKernelAlone` (`test/go/tiergate`, run by
 `make purity-gate`) holds both halves: `go.mod`'s requirements, and the
@@ -189,10 +191,103 @@ where it leaves the engine:
 - `Command` and `Bind` refuse with coded errors (`invalid_word_name`,
   `reserved_word`, `host_error`).
 
-`host_error` is the one code the package registers
+- `Flags` returns boru errors as well: its own refusals, the kernel's
+  `invalid_word_name`, FromJSON's, and a `ReadFile`'s error — wrapped as a
+  `host_error`, or as it is when the reader made it a boru error. An
+  error another party made is never changed in place: where `Parse` adds
+  the flag's name it adds it to a copy, as `lift` does.
+
+`host_error` and `json_error` are the codes the package registers
 (`core.RegisterErrorCodes`, owner `host`). The error-code gate
 (`test/go/docexamples/errorcodes_test.go`) scans this module, so a new
 code needs registering here.
+
+## JSON is read and written here, by hand
+
+`FromJSON`, `JSONValues` (`json.go`) and `ToJSON` (`jsonout.go`) are the
+package's own reader and writer. `encoding/json` is imported by the tests
+alone, where it is what the reader is held to. Reading through it was
+measured and rejected. Decoding to an `any` and bridging takes about
+twice as long as the reader, loses the order of a map's keys, and keeps
+the last of a key written twice. A reader on its token stream takes 1.2
+times as long and allocates half as many values again, and what it
+cannot be made to do is the reason it was not taken: it replaces text
+that is not UTF-8, and half a surrogate pair, with U+FFFD without a
+word, and it places an error by a byte offset, where every other boru
+error has a row and a column.
+
+- **The number rule is the bridge's.** What `FromJSON` makes of a number
+  is what `core.FromNativeStrict` makes of the same text as a
+  `json.Number`: an integer text is that Integer or BigInteger exactly,
+  and any other is read as a `float64` and is a Float, or the Integer a
+  whole one in the Integer range is. The language's own JSON reading
+  has the same rule for a whole number (`parse json '2.0'` is `2`), and
+  rounds an integer past 2^53, which this does not (NUR569).
+  `TestFromJSONReadsNumbersAsTheBridgeDoes` and the fuzz target hold it;
+  change the rule in the kernel first, or not at all.
+- **Strict, and the list is closed.** Beyond RFC 8259's grammar the
+  reader refuses a key written twice in one map, a string that is not
+  UTF-8, an escape that is half of a surrogate pair, and a number past a
+  Float's range. `FuzzFromJSON` holds the reader to exactly that: what
+  it reads, `encoding/json` reads and the bridge makes the same value
+  of; what `encoding/json` reads and it refuses is one of those four, or
+  past a bound. A new refusal is a new line in that test.
+- **Two bounds, both needed.** Depth is the kernel's
+  (`core.MaxValueDepth`, counted as the bridge counts it: a value inside
+  more than that many containers), so that what is read can be printed,
+  compared and written back. The digits of an integer are bounded at
+  10,000 because `big.Int.SetString` takes time with the square of the
+  length: a megabyte of digits is over a second. A number with a
+  fraction has no such bound and needs none; `strconv.ParseFloat` is
+  linear.
+- **The place of a refusal is counted from the token.** The buffer lets
+  go of what lies before the token being read (`tok`) and nothing after,
+  so a place inside a token stays right while more is read. `bol` and
+  `gone` carry the line's start and the characters of it already let go.
+  A column counts characters, as the report's caret does. Every row of
+  `TestFromJSONRefusals` runs twice, with the text whole and a byte at a
+  time, because the two take different paths through `more`.
+- **A stream's text is given when it is read.** `JSONValues` asks the
+  reader for nothing past a text's last byte, a number's delimiter
+  apart, and the byte order mark is looked for without waiting on bytes
+  that need not come (`TestJSONValuesDoesNotWaitOnTheStart`).
+- **The writer goes by the bridge's structure, and refuses where the
+  bridge falls back.** `ToJSON` asks of a value what `core.ToNative`
+  asks, in the same order, and honours an accessor's error, which the
+  bridge drops: a type whose parent is `Integer` is no Integer. Where
+  the bridge writes a value's text (a function, a type, a word, XML),
+  `ToJSON` refuses and names the place. It writes a BigInteger in
+  digits, where the bridge has the `0d…` text. A typed list or map is
+  data when it has elements and a type when it has none, which is the
+  kernel's own reading (`[:Integer] eq []` is false).
+- **Escaping is the kernel's.** `ToJSON`'s strings are byte for byte
+  what `core.FormatValueJSON` writes for a String that is UTF-8
+  (`TestToJSONEscapesAsTheKernelDoes`); for one that is not, the kernel
+  writes U+FFFD and `ToJSON` refuses, since what it writes is read back.
+  The kernel's JSON print is not used for anything else: it writes a
+  flex container, a BigInteger and an atom in forms that are not JSON,
+  and a typed map as empty (NUR568). `emit json` is not used either, and
+  could not be: it is pure's, and it differs (NUR570).
+- **The writer renders whole, then writes once.** A refusal leaves the
+  stream as it was, and a line is never split across writes. The buffer
+  doubles as it fills (`room`): left to `append`, a long text is copied
+  five times over as it grows.
+- **A test holds the allocations, not the times.** The targets are
+  times, which no test can hold on a shared machine.
+  `TestJSONAllocations` holds what they are made of: the reader
+  allocates 33 times a record of the benchmarks' sample, for the values
+  it makes, and the writer once, for each map's keys. The counts are the
+  same on linux/amd64 and linux/386, under the race detector and with
+  coverage on. Raise a ceiling only for an allocation every value needs.
+- **Fuzz after a change to the reader.**
+  `go test -run '^$' -fuzz FuzzFromJSON -fuzztime 5m ./host/go` — CI runs
+  the seeds only. Add what it finds to `corpus` in `json_test.go`, not
+  to `testdata/`.
+
+`Flags` reads no file itself. `ReadFile` is the host's, and with none the
+file flags do not exist for `Parse` and refuse under a flag package
+(`TestFlagsReadNoFileUnlessTold`): a host that never meant to read files
+by name does not start to because a user typed `--file`.
 
 ## Nothing ambient, and no state outside an engine
 
@@ -216,7 +311,7 @@ two engines share nothing a program can write;
 
 ## Not here yet
 
-Later items of the plan add to this module: JSON, printing and the flag
-parser (`host-json`), sessions with line transactions (`session`), the
-terminal (`term`), and the options the `boru` command needs — a seed,
-warnings, the stack and tape sizes (`boru-on-host`).
+Later items of the plan add to this module: sessions with line
+transactions (`session`), the terminal (`term`), and the options the
+`boru` command needs — a seed, warnings, the stack and tape sizes
+(`boru-on-host`).
