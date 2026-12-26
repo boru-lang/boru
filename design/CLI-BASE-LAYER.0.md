@@ -4613,6 +4613,12 @@ what the program reaches.
   and a home that does not ask has none of them (`Inherit`). The one
   reader over the input is not asked for: a home reads its importer's
   input, so it reads through its importer's reader.
+- The clock and the HTTP transport a host installs are the importer's
+  too. A host freezes a run's time with the one (`SetClock`) and pins
+  TLS, confines what a fetch reaches or stands in for the network with
+  the other (`SetHTTPOps`); each sat on the program's registry alone,
+  so a module body read the wall clock and fetched over the default
+  transport. Every registry the builder makes takes both.
 
 A host on `host` has the same builder. It gives praxis's loader the
 engine's registry for a module body (`host.BodyBuilder`, as tier 4 of

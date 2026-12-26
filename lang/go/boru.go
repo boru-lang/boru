@@ -393,7 +393,9 @@ func (a *Boru) SetFileOps(ops FileOps) {
 // for reproducible runs.
 type Clock = capabilities.Clock
 
-// SetClock replaces the instance's clock.
+// SetClock replaces the instance's clock. A module the program imports
+// reads it too; set it before the program runs, since a module's registry
+// takes the clock when the module is imported.
 func (a *Boru) SetClock(clk Clock) {
 	native.SetHostClock(a.registry, clk)
 }
@@ -408,7 +410,10 @@ type HTTPOps = capabilities.HTTPOps
 type TLSProfile = capabilities.TLSProfile
 
 // SetHTTPOps replaces the HTTP transport used by fetch. With none
-// installed, fetch uses http.DefaultTransport.
+// installed, fetch uses http.DefaultTransport. A fetch in a module the
+// program imports goes through it too; set it before the program runs,
+// since a module's registry takes the transport when the module is
+// imported.
 func (a *Boru) SetHTTPOps(ops HTTPOps) {
 	native.SetHostHTTPOps(a.registry, ops)
 }
