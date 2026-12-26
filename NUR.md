@@ -265,6 +265,10 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR557](#nur557) | An XML literal's text and attribute values, and a mini literal's source, have no spelling for a control character: the literal and the lexer take the raw byte, where a quoted string refuses it, and `canon` and the value print write it back raw — `canon (parse xml "<a>t&#x1b;u</a>")` puts the escape byte on the terminal; and the XML literal keeps a numeric reference as text (`<a>t&#65;u</a>` holds `t&#65;u`) where `parse xml` reads it (`tAu`) | the escape item, against core/go, parser/go and the shipped words (2026-12-10) |
 | [NUR559](#nur559) | A micron, an Error value and a union have no `canon` spelling that reads back, where ADR-015 has every value read back: a micron canons as its text (`/a/b`, `a@b.co`, `1.2.3.4`), which reads back as an undefined word, a number or a comment; an Error value as `error(boom)`, which drops its code; a union as `green tor red`, whose alternatives read back as words; and no gate reads back a computed value's canon | the escape item: giving every atom a spelling that reads back (2026-12-10), against the CLI |
 | [NUR560](#nur560) | An aontu include, `@"path"`, is read by aontu itself, past the run's file operations. Refused since 2026-12-17 unless file access is unrestricted (ruling 17), but a module body `boru check` runs reads it from the disk, not through the overlay that holds the body's writes — a body that writes a file and includes it loads in the run and not in the check — and the refusal reaches past an include: any `@`, one inside an aontu string too, and any policy, `trusted` too | the `pure-format` inventory: what a format reads on its own, against the CLI; recorded with its fix (2026-12-17) |
+| [NUR567](#nur567) | A path with a numeric segment is refused as a map literal member's value: `def o [7 8] end {first:o.0}` is `syntax_error: invalid numeric literal: 0`, with no position, where `[o.0]`, `{first:(o.0)}` and the path alone answer `7`, and a path of names (`{first:o.a.b}`) is read (loud) | building `host.ToJSON`'s tests, a program that made a map from a bound value (2026-12-26) |
+| [NUR568](#nur568) | `print` shows a typed map that has entries as empty: `print {:Integer a:1}` writes `{}` (silent), where the value print writes `{:Integer a:1}`, `emit json` writes `{"a":1}`, `size` is 1, and `print [:Integer 1 2]` writes the typed list's members | building `host.ToJSON`, a differential against the kernel's JSON-like print (2026-12-26) |
+| [NUR569](#nur569) | The language's readers of JSON, jsonic and YAML round an integer past 2^53: `parse json '9007199254740993'` is `9007199254740992` (silent), the largest Integer reads back as a Float, and `parse json (emit json 9007199254740993)` is not the number written — where the Go bridge and `host.FromJSON` read the same text exactly | building `host.FromJSON`, a differential against the language's own reader (2026-12-26) |
+| [NUR570](#nur570) | `emit json` and `host.ToJSON` write one value two ways, and `emit json` writes what is not JSON: `nan` as `NaN` and `inf` as `+Inf` (which `parse json` refuses), a BigInteger as a string of its literal (`"0d1180591620717411303424"`), a function as a string of its text, a whole Float as `2` — where `host.ToJSON` refuses the first two and the function, writes the big number in digits and the Float `2.0` | building `host.ToJSON`, a differential against the language's own writer (2026-12-26) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8603,3 +8607,161 @@ the resolver for an include from its caller — multisource has the seam
 unexported — and boru passes one that reads through the run's file
 operations, the check's overlay among them. The refusal then goes; until
 then it is the floor ruling 17 set.
+
+---
+
+## NUR567 — a path with a numeric segment is refused as a map literal member's value {#nur567}
+
+**Status:** Pending · **Recorded:** 2026-12-26 · measured on the CLI (lang/go), with and without `--no-check` · loud (a `syntax_error` on a program that is well formed everywhere else)
+
+**Rule:** a member's value in a map literal is a token like any other:
+what is read as a value at the top of a program, in a list literal or
+in a group is read as the same value after a member's `:`
+(REFERENCE.md, map literals; a path `o.a.b` is one such value).
+
+**Divergence:** a path whose segment is a number is refused there, and
+nowhere else. The refusal names the segment as a bad number, which it is
+not, and carries no position:
+
+```
+def o [7 8] end o.0                    → 7
+def o [7 8] end [o.0]                  → [7]
+def o [7 8] end {first:(o.0)}          → {first:7}
+def o {a:{b:1}} end {first:o.a.b}      → {first:1}
+def o [7 8] end {first:o.0}            → error: [boru/syntax_error]: invalid numeric literal: 0
+                                           --> source position unknown
+def o [7 8] end {first:o.1 second:o.0} → the same, of `1`
+def o [7 8] end {first:o.0.0}          → the same, of `0.0`
+def o [7 8] end {'first':o.0}          → the same
+def o {lines:[{sku:"a"}]} end {first:o.lines.0.sku} → the same
+```
+
+The error is `malformedNumberError` (`parser/go/parse.go`), raised for a
+token that starts with a digit and is no number; how the segment comes
+to be read as such a token after a member's `:` has not been traced. No
+spec row writes a numeric path as a member's value.
+
+**Proposed verdict:** resolve by fix — the member's value is read as the
+path it is, and a refusal the parser raises carries its position.
+
+---
+
+## NUR568 — `print` shows a typed map that has entries as empty {#nur568}
+
+**Status:** Pending · **Recorded:** 2026-12-26 · measured on the CLI (lang/go) · silent (the entries are not written, and nothing says so)
+
+**Rule:** a typed container is its members under a constraint, and every
+reader of a container reads the members: a typed list's and a typed
+map's alike (core/go `AsList`, `AsMap`, which has an arm for a typed map
+that carries entries).
+
+**Divergence:** `print`'s JSON-like form reads a map through
+`AsMutableMap` (`core/go/print.go` `formatMapJSON`), which has no such
+arm and takes the map for one it cannot read, and writes `{}`:
+
+```
+print {:Integer a:1}                       → {}
+print [{:Integer a:1}]                     → [{}]
+print {x:{:Integer a:1}}                   → {"x": {}}
+{:Integer a:1}                             → {:Integer a:1}      (the value print)
+def m {:Integer a:1} end print (size m)    → 1
+def m {:Integer a:1} end print (keys m)    → ["a"]
+def m {:Integer a:1} end print (m.a)       → 1
+import 'boru:emitlang' end print (emit json {:Integer a:1}) → {"a":1}
+print [:Integer 1 2]                       → [1, 2]              (a typed list keeps its members)
+```
+
+The kernel's `core.FormatValueJSON` is the same code. The Go bridge
+(`core.ToNative`) and `host.ToJSON` read the entries.
+
+**Proposed verdict:** resolve by fix — `formatMapJSON` reads the map
+with `AsMap`, as every other reader does.
+
+---
+
+## NUR569 — the language's readers of JSON, jsonic and YAML round an integer past 2^53 {#nur569}
+
+**Status:** Pending · **Recorded:** 2026-12-26 · measured on the CLI (lang/go) and on host/go · silent (another number, and nothing says so)
+
+**Rule:** an Integer is exact over its whole range, and a number that
+crosses into the language arrives as the number it was written as. The
+Go bridge reads an integer written as text exactly, and gives a
+BigInteger past the Integer range (`core.FromNative` of a `json.Number`,
+core/go/gobridge.go: "so that an integer beyond a float64's 53 bits is
+not rounded on the way in"). `host.FromJSON` reads a JSON text the same
+way.
+
+**Divergence:** `parse json`, `parse jsonic` and `parse yaml` answer a
+number that has been through a `float64` — where in the path, the tabnas
+reader or the format kind over it, has not been traced. An integer of
+more than 53 bits is rounded, the largest Integer comes back a Float,
+and what `emit json` writes does not read back:
+
+```
+import 'boru:parselang' end parse json '9007199254740993'                → 9007199254740992
+import 'boru:parselang' end parse json '9223372036854775807'             → 9223372036854776000.0
+import 'boru:parselang' end parse json '123456789012345678901234567890'  → 1.2345678901234568e+29
+import 'boru:parselang' end parse jsonic '9007199254740993'              → 9007199254740992
+import 'boru:parselang' end parse yaml 'a: 9007199254740993'             → {a:9007199254740992}
+import 'boru:emitlang' end import 'boru:parselang' end parse json (emit json 9007199254740993)   → 9007199254740992
+host.FromJSON of the first three texts   → 9007199254740993, 9223372036854775807, 0d123456789012345678901234567890
+```
+
+The two readers of JSON differ in two more places, where the word
+settles what the host's reader refuses: a key written twice
+(`parse json '{"a":1,"a":2}'` is `{a:2}`; `host.FromJSON` is
+`json_error: the key "a" is written twice in one map`), and a number
+past a Float's range, where the word's refusal names no cause
+(`parse json '1e400'` is `parse_syntax_error: json: [tabnas/unexpected]:
+unexpected character(s): 1`; the host's is `the number 1e400 is beyond a
+Float's range`).
+
+**Proposed verdict:** resolve by fix, upstream first (ADR-014) — a
+number reaches the format kind as its text where a `float64` does not
+hold it, and the kind reads the text as the bridge reads a
+`json.Number`.
+
+---
+
+## NUR570 — `emit json` and `host.ToJSON` write one value two ways, and `emit json` writes what is not JSON {#nur570}
+
+**Status:** Pending · **Recorded:** 2026-12-26 · measured on the CLI (lang/go) and on host/go · silent for the two rows that are not JSON (the text is written, and a reader of JSON refuses it); the rest is two forms of one value
+
+**Rule:** one value has one JSON text, whichever part of boru writes it,
+and the text is JSON: `emit json`'s own account is that "the output is
+always valid, parseable JSON" (pure/format/go/emit.go, `emitScalarText`).
+
+**Divergence:** boru has two writers of JSON — the word `emit json`
+(pure/format) and `host.ToJSON` (host/go, which links the kernel alone
+and so cannot call the word) — and they differ on every value that is
+not a String, an Integer, a Boolean, none, or a container of them:
+
+```
+value                                 emit json                        host.ToJSON
+nan                                   NaN                              refused: a Float that is NaN has no JSON form
+inf                                   +Inf                             refused: a Float that is +Inf has no JSON form
+0d2 pow 70                            "0d1180591620717411303424"       1180591620717411303424
+0d1.50                                "0d1.50"                         1.50
+2.0                                   2                                2.0
+fn [[x:Integer] [Integer] [x]]        "fn (Integer)"                   refused: a function has no JSON form
+Integer                               "Integer"                        refused: a type has no JSON form
+"a\u{7f}b"                            the DEL written raw              "a\u007fb"
+quote a                               "a"                              "a"            (the same)
+{:Integer a:1}                        {"a":1}                          {"a":1}        (the same)
+```
+
+The first two rows are not JSON: `parse json (emit json nan)` is
+`parse_syntax_error`. The word writes a Float with
+`strconv.FormatFloat(f, 'f', -1, 64)`, which has no arm for a Float that
+is no number. The big numbers are the word's rule for "anything else" —
+its text, in a JSON string — so a big number written by `emit json`
+reads back as a String, where `host.ToJSON` writes the number and
+`host.FromJSON` reads it back exactly (the round trip
+design/CLI-BASE-LAYER.0.md §4.3 asks of the host). `print`'s JSON-like
+form is a third writer (NUR568).
+
+**Proposed verdict:** resolve by fix — `emit json` refuses a Float that
+is no number; and a ruling on the one form for the rest: a big number as
+a JSON number or as a string of its literal, a whole Float as `2` or
+`2.0`, a value that is not data as its text or as a refusal. One writer
+then serves both, in the kernel, which is the one module both link.

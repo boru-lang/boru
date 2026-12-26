@@ -69,10 +69,11 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if err == nil {
 		out, err = eng.Eval(ctx, strings.Join(args, " "))
 	}
-	// Each value is printed as the REPL echoes it: a string quoted, and
-	// every character a terminal would act on escaped.
-	for _, v := range out {
-		fmt.Fprintln(stdout, v.String())
+	// Each value is printed on a line of its own, as the language writes
+	// it: a string quoted, and every character a terminal would act on
+	// escaped.
+	if err == nil {
+		err = host.Print(stdout, out...)
 	}
 	// Report writes the error's whole report — its code, its position and
 	// the line it points at — escaped the same way, and answers the status.

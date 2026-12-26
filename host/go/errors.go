@@ -9,17 +9,19 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 )
 
-// owner is the layer the package's error code is registered under.
+// owner is the layer the package's error codes are registered under.
 const owner = "host"
 
-// The package's one code of its own, registered when the package is
+// The package's two codes of its own, registered when the package is
 // linked (core/go/errorcodes.go): `host_error`, for what the host's side
 // got wrong or reported without a code — a set that failed, a declaration
-// that cannot be made, a handler's plain error or its panic.
+// that cannot be made, a handler's plain error or its panic, a stream
+// that failed — and `json_error`, for text given as JSON that is not
+// (FromJSON).
 var _ = registerErrorCodes()
 
 func registerErrorCodes() struct{} {
-	core.RegisterErrorCodes(owner, "host_error")
+	core.RegisterErrorCodes(owner, "host_error", "json_error")
 	return struct{}{}
 }
 
@@ -34,6 +36,16 @@ func hostError(detail string, cause error) *core.BoruError {
 	return &core.BoruError{Code: "host_error", Detail: detail, Cause: cause}
 }
 
+// boruError is err as the one type every error of the package is: err
+// itself when it is a boru error, and a `host_error` that wraps it
+// otherwise.
+func boruError(err error) *core.BoruError {
+	if be, ok := err.(*core.BoruError); ok {
+		return be
+	}
+	return hostError(err.Error(), err)
+}
+
 // setupError is the error of an engine that could not be put together:
 // err itself when it is a boru error, a `host_error` that wraps it
 // otherwise, and nil for nil.
@@ -41,10 +53,7 @@ func setupError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if be, ok := err.(*core.BoruError); ok {
-		return be
-	}
-	return hostError(err.Error(), err)
+	return boruError(err)
 }
 
 // runError is the error of an evaluation of src: err itself when it is a

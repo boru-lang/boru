@@ -4,7 +4,7 @@ boru is a set of Go libraries, and a command-line tool built on them takes
 as much of the language as it needs: from a few commands of its own up to
 the whole language, with files, processes and the network. The libraries
 are cut into six tiers, and [`go/`](go/) holds a small CLI on each, `tier0`
-to `tier5`. Each is one `main.go` of 87 to 170 lines with its tests
+to `tier5`. Each is one `main.go` of 88 to 171 lines with its tests
 (`main_test.go`, at 100% coverage), and each differs from the tier below it
 only by what its tier adds. This guide walks through them.
 
@@ -132,17 +132,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err == nil {
 		out, err = eng.Eval(ctx, strings.Join(args, " "))
 	}
-	for _, v := range out {
-		fmt.Fprintln(stdout, v.String())
+	if err == nil {
+		err = host.Print(stdout, out...)
 	}
 	return host.Report(stderr, err)
 }
 ```
 
 `eng.Eval` parses the program, checks it, runs it, and returns the values
-it leaves. `v.String()` writes a value as the REPL echoes it: a string
-quoted, and every character a terminal would act on escaped. At tier 0 a
-program is literals, lists, maps and groups, and the host's own words:
+it leaves. `host.Print` writes each on a line of its own, as the language
+writes it: a string quoted, and every character a terminal would act on
+escaped. At tier 0 a program is literals, lists, maps and groups, and the
+host's own words:
 
 ```
 $ tier0 'greet "world"'
@@ -577,6 +578,124 @@ e.SetSource(src)
 out, err := e.RunContext(ctx, program)
 ```
 
+## Data in, results out
+
+A CLI's users have data: a name on the command line, a file of JSON, a
+stream of records. [`host`](../host/go/README.md) carries it into a
+program as values, and carries the results out as JSON. Neither needs a
+library of words, so both work at every tier, tier 0 included. The tier
+examples do not use them; the snippets below are the package's examples
+(`host/go/example_test.go`), which `go test` runs.
+
+**Flags that bind.** `host.Flags` are four flags in the manner of
+`jq --arg`. Each binds a name to a value, which the program reads as it
+reads a definition of its own:
+
+| flag | binds the name to |
+|---|---|
+| `--arg name=text` | the text, as a String |
+| `--json name=<json>` | the JSON text, as a value |
+| `--file name=path` | the text of the file, as a String |
+| `--json-file name=path` | the JSON in the file, as a value |
+
+```go
+flags := host.Flags{ReadFile: os.ReadFile}
+args, err := flags.Parse(os.Args[1:]) // the flags come off; the rest stays, in order
+// … build eng …
+err = flags.Bind(eng)
+out, err := eng.Eval(ctx, strings.Join(args, " "))
+```
+
+A tool built this way and called as
+
+```sh
+tool --arg who=world --json 'order={"id":9007199254740993,"lines":[{"sku":"a-1"}]}' \
+    '("hello, " add who)' '(order.id add 1)' 'order.lines.0.sku'
+```
+
+leaves `'hello, world'`, `9007199254740994` and `'a-1'`. The flags may
+stand anywhere among the arguments, `--arg=who=world` is the same flag in
+one argument, and `--` ends them. Three things to know:
+
+- **A file is read only if the host says how.** `ReadFile` is the
+  function that reads one; a command-line tool gives `os.ReadFile`. With
+  none, `Parse` leaves `--file` and `--json-file` where they are, as
+  flags that are not its own. A tool whose files are behind a policy
+  gives a reader that asks the policy.
+- **A CLI with a flag package registers the flags with it.**
+  `flags.Arg()`, `flags.JSON()`, `flags.File()` and `flags.JSONFile()`
+  are each a `flag.Value` (and a pflag `Value`), under whatever name the
+  CLI gives: `set.Var(flags.JSON(), "argjson", "bind `name=json`")`. A
+  CLI whose own `--json` means "print JSON" does that.
+- **The name is a word's.** It starts with a lower-case letter, and is
+  not a word the engine has: `--arg add=1` is refused when the values
+  are bound.
+
+**JSON read exactly, and strictly.** `host.FromJSON(r)` reads one JSON
+text as a value. A map's keys stay in the order they are written. An
+integer is exact whatever its size: 9007199254740993 does not become
+9007199254740992 by way of a `float64`, and one past 64 bits is a
+BigInteger. A number written with a fraction or an exponent is a Float,
+or the Integer a whole one in range is (`1.0` is 1), which is how the
+language reads JSON itself.
+
+It is a strict reader, because the text is someone else's. A key written
+twice in one map, a string that is not UTF-8, an escape that is half of a
+surrogate pair, a number past a Float's range and anything after the text
+are refused, with the row and the column. This is what `host.Report`
+writes for `--json 'cfg={"a": 1, "a": 2}'`; for `--json-file`, the place
+is in the file, and the file is named:
+
+```
+error: [boru/json_error]: --json: the key "a" is written twice in one map
+  --> 1:10
+  1 | {"a": 1, "a": 2}
+               ^ --json: the key "a" is written twice in one map
+```
+
+Two bounds hold whatever the text: one nested deeper than 10,000 levels
+is refused, and so is an integer of more than 10,000 digits, each with
+`evaluation_limit`. The second is there because reading a long integer
+exactly takes time with the square of its length. Nothing bounds the
+size of a text: the reader keeps the token it is reading and the value it
+is making, and no more. A tool that reads JSON it has no reason to trust
+bounds the stream it hands over, with `io.LimitReader`.
+
+`host.JSONValues(r)` reads the texts of a stream — the lines of an NDJSON
+file, or texts that simply follow each other — one at a time, each as
+soon as it has arrived. A filter over a stream of records is a loop:
+
+```go
+for row, err := range host.JSONValues(os.Stdin) {
+	if err != nil {
+		return err
+	}
+	if err := eng.Bind("row", row); err != nil {
+		return err
+	}
+	out, err := eng.Eval(ctx, program) // {sku:row.sku total:(row.qty mul row.price)}
+	if err != nil {
+		return err
+	}
+	if err := host.ToJSON(os.Stdout, out[0]); err != nil {
+		return err
+	}
+}
+```
+
+**Results as JSON, or as a person reads them.** `host.ToJSON(w, v)`
+writes a value as one line of JSON, which is what a `--json` switch
+prints: keys in the map's order, integers in full, and every control
+character escaped. Each call writes a line, so a loop of calls writes
+NDJSON. A value that is not data — a function, a type — is refused, with
+its place in the value (`at ["items"][2]`), and nothing is written; the
+program turns it into data first. `host.Print(w, values...)` is the
+other form, the one the tier examples use.
+
+On 10,000 records (1.3 MB), `FromJSON` takes about two thirds of the
+time `json.Unmarshal` takes to decode into an `any`, and `ToJSON` about
+two thirds of `json.Marshal`'s.
+
 ## Programs you did not write
 
 A CLI runs what its user types, and a script someone sent them. This is
@@ -593,6 +712,8 @@ name bound to it:
 err := eng.Bind("name", core.NewString(text)) // the program says: greet name
 ```
 
+`host.Flags` gives a CLI the flags that do it (`--arg name=text`; see
+[Data in, results out](#data-in-results-out)).
 At tier 5, `b.DefineValue("name", core.NewString(text))` does the same.
 Bound this way, text such as `x'] [drop] ['y` is one string, whatever it
 holds. For the rare source a CLI has to assemble from text all the same,
@@ -687,8 +808,9 @@ running past it ends that process alone.
 is, control characters and all (`print "a\u001bb"` writes the escape
 character itself): a program's output is the program's. So does a CLI
 that prints the strings `b.Run` answers. The examples echo values with
-`v.String()` and write errors through `host.Report`, and neither lets a
-character through that a terminal acts on. A CLI that runs programs it did
+`host.Print` (tier 5 with `v.String()`, which is what it writes) and
+write errors through `host.Report`, and neither lets a character through
+that a terminal acts on. `host.ToJSON` escapes the same characters. A CLI that runs programs it did
 not write on someone's terminal can leave `print` out, or pass a writer
 that escapes as `Options.Out`.
 
@@ -732,7 +854,8 @@ in the clone.
 
 - [`host`](../host/go/README.md) and its package documentation
   ([`doc.go`](../host/go/doc.go)): the engine's options, the shapes a host
-  word's call can take, the static check, and what a host should know.
+  word's call can take, the static check, data in and results out, and
+  what a host should know.
 - Each module's README — its sets and packages, and what a host should
   know — linked from the [top-level README](../README.md#use-boru-from-go).
 - [`lang/go`](../lang/go/README.md), where every set and module is wired

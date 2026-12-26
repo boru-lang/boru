@@ -14,7 +14,7 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '5882669176196969078');
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '3990829416635502168');
 INSERT INTO input_files VALUES ('../AGENTS.md', '1896933020416233544', 30159);
 INSERT INTO input_files VALUES ('../CLI.md', '3226875869477718332', 84031);
 INSERT INTO input_files VALUES ('../README.md', '7020322634594657076', 18875);
@@ -29,7 +29,7 @@ INSERT INTO input_files VALUES ('../design/BORU-INFOVIEW.0.md', '209086989370126
 INSERT INTO input_files VALUES ('../design/BORU-SCRY.0.md', '4996225539337074850', 17839);
 INSERT INTO input_files VALUES ('../design/BORU-VIZ.0.md', '6406208676812601227', 26043);
 INSERT INTO input_files VALUES ('../design/CANON-ROUNDTRIP.0.md', '1353161920241380593', 7262);
-INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '8781722113775263273', 278036);
+INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '671778434527155245', 287758);
 INSERT INTO input_files VALUES ('../design/COMPILER-LANE-REMOVAL.0.md', '4421532214787615649', 16131);
 INSERT INTO input_files VALUES ('../design/CONTENT-ADDRESSING.0.md', '164439942193108923', 19058);
 INSERT INTO input_files VALUES ('../design/CORE-TS-DIVERGENCES.1.md', '6728885229572724599', 22881);
@@ -74,7 +74,7 @@ INSERT INTO input_files VALUES ('../design/legacy/checker-compiler-completeness-
 INSERT INTO input_files VALUES ('../editors/tree-sitter/bindings/go/go.mod', '8359550297204300245', 134);
 INSERT INTO input_files VALUES ('../examples/go/go.mod', '775291303280547153', 3454);
 INSERT INTO input_files VALUES ('../go.work', '8221946684774310608', 663);
-INSERT INTO input_files VALUES ('../host/go/go.mod', '4012530251970621545', 796);
+INSERT INTO input_files VALUES ('../host/go/go.mod', '828468128410498035', 784);
 INSERT INTO input_files VALUES ('../lang/go/go.mod', '3372881797777363097', 3181);
 INSERT INTO input_files VALUES ('../parser/go/go.mod', '8981407798068607887', 354);
 INSERT INTO input_files VALUES ('../praxis/go/go.mod', '8176733536479599286', 1641);
@@ -90,7 +90,7 @@ INSERT INTO input_files VALUES ('../tools/puritygate/go.mod', '30145866149536306
 INSERT INTO input_files VALUES ('../tools/vetcopies/go.mod', '6958412590283204166', 498);
 INSERT INTO input_files VALUES ('../wpg/go.mod', '1247662895476689709', 3371);
 INSERT INTO input_files VALUES ('<go tree: modules + packages>', '302367264941433811', 1104);
-INSERT INTO input_files VALUES ('project/boru-project.jsonic', '8030556534292450230', 115141);
+INSERT INTO input_files VALUES ('project/boru-project.jsonic', '3310451832240688710', 115180);
 INSERT INTO sources VALUES ('src:adr-004-refinement', 'text', 'design/ADR-004-REFINEMENT.0.md', 'ADR-004 refinement — argument-handling categories', NULL, 'adr-004-refinement-2026-08-15', 'primary', '{
   "repository": "boru-lang/boru"
 }');
@@ -420,7 +420,7 @@ INSERT INTO entities VALUES ('ent:Document:5292060467150439417', 'Document', 'NU
 INSERT INTO entities VALUES ('ent:Document:5313783338663858074', 'Document', 'design/RELOAD-INVALIDATION.0.md', 'design/reload-invalidation.0.md', 'accepted');
 INSERT INTO entity_attributes VALUES ('ent:Document:5313783338663858074', 'role', 'how hot reload and transparent compilation coexist without slowing compiled code: per-ref valid flags flipped push-style through a reverse dependency index (the HotSpot/Truffle/Julia equilibrium), ref unification at Finalize, world-pinned whole-program units, per-world restamp budgets — plus the confirmed F1 pass-hoisting divergence and its interim whole-program-refusal fix');
 INSERT INTO entities VALUES ('ent:Document:5425351325296214717', 'Document', 'examples/README.md', 'examples/readme.md', 'accepted');
-INSERT INTO entity_attributes VALUES ('ent:Document:5425351325296214717', 'role', 'Building a CLI on boru: a CLI on each tier, from the kernel alone to the whole language, tiers 0 to 4 built on the host engine, what each links, and what a host decides for a program it did not write');
+INSERT INTO entity_attributes VALUES ('ent:Document:5425351325296214717', 'role', 'Building a CLI on boru: a CLI on each tier, from the kernel alone to the whole language, tiers 0 to 4 built on the host engine, what each links, how data goes in and results come out, and what a host decides for a program it did not write');
 INSERT INTO entities VALUES ('ent:Document:5573904745661124236', 'Document', 'parser/go/README.md', 'parser/go/readme.md', 'accepted');
 INSERT INTO entities VALUES ('ent:Document:5625436605810639871', 'Document', 'design/legacy/VOXGIG-BORU-HANDOVER.0.ignore', 'design/legacy/voxgig-boru-handover.0.ignore', 'accepted');
 INSERT INTO entity_attributes VALUES ('ent:Document:5625436605810639871', 'role', 'the handover page for the downstream voxgig-boru libraries on boru main (2026-10-02): where the nine libraries'' migration PRs stand, the three levels of distance from full compilation (every suite compiles, every runtime callback stamps, and an instrumented build still counts 415,854 run-time interpreter entries in 30 of 58 suites from six root shapes R1–R6), the stopped interpreter-entry pass saved as patches in design/handover/voxgig-interp-wip/ with the trace build and the two-lane probe, and the defects found: NUR366–NUR383 and the §5 refusals, each measured on both lanes');
