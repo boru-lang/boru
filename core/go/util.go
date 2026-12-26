@@ -372,7 +372,11 @@ func restorePredicateState(r *Registry, s predicateSandbox) {
 	if r == nil {
 		return
 	}
-	r.Types = s.types
+	// Into the table, not in its place: the registry's modules count on
+	// the table's counter (TypeTable.Restore). The sandbox's mints are
+	// discarded, and the count goes back with them.
+	r.Types.Restore(s.types)
+	r.Types.rewind(s.types)
 	r.Contexts.Restore(s.ctxStack)
 	r.restoreAnalysisSnapshot(s.check)
 }

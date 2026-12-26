@@ -49,13 +49,22 @@ import "boru:math-util"  MathUtil!.nope	ERROR:not_found	unknown export raises no
 # §7  minted-type identity is per-mint, across module boundaries.
 # Types minted in sibling registries (two inline module bodies, or a
 # module body and the importing top level) are DISTINCT lattice nodes —
-# the dynamic-ID counter is process-global, so same-ordinal mints in
-# forked registries can never collide (they did once: a refine of
+# the dynamic-ID counter is one per registry tree, so same-ordinal mints
+# in sibling registries can never collide (they did once: a refine of
 # Integer in one module was teq-identical to a refine of String in
-# another). eng-level pin: eng/go/mintid_test.go; design/OPEN-WORDS.0.md §4.2.
+# another). Kernel-level pins: core/go/typetable_seam6b_test.go and
+# core/go/typetable_restore_test.go; design/OPEN-WORDS.0.md §4.2.
 import module [def Foo (refine Integer) export "M1" {Foo: Foo}] import module [def Foo (refine Integer) export "M2" {Foo: Foo}] M1.Foo teq M2.Foo	false	same-shaped newtypes from two modules are distinct nominal identities
 import module [def Foo (refine Integer) export "M1" {Foo: Foo}] import module [def Bar (refine String) export "M2" {Bar: Bar}] M1.Foo teq M2.Bar	false	different-shaped mints from two modules are distinct (the original collision)
 import module [def Foo (refine Integer) export "M1" {Foo: Foo}] def A (refine String) A teq M1.Foo	false	the first top-level mint after an import is distinct from the module's mint
 import module [def Foo (refine Integer) export "M1" {Foo: Foo}] M1.Foo teq M1.Foo	true	a module's exported type is teq-identical to itself
 import module [def Foo (refine Integer) export "M1" {Foo: Foo}] import module [def Foo (refine Integer) export "M2" {Foo: Foo}] def F1 M1.Foo def F2 M2.Foo def x:F1 5 x is F2	false	a value of one module's newtype is NOT a member of another module's same-shaped newtype
 import module [def Foo (refine Integer) export "M1" {Foo: Foo}] def F1 M1.Foo def x:F1 5 x is F1	true	membership in the owning module's type is unaffected
+# A module counts on its importer's counter for as long as it is loaded,
+# through whatever the importer rolls back. A predicate runs in a sandbox
+# that puts the importer's types back afterwards; it once put a copy of
+# the table in the table's place, with a counter of the copy's own, and
+# the type a module minted at its next call had the identity of the type
+# the importer minted next — an instance of the one `is` the other.
+import module [def make-it fn [[n:Integer] [Any] [def K (class {v: Integer}) (make K {v: n})]] export "M" {mk: make-it/v}] def Even fnpred n:Integer [eq 0 (mod 2 n)] def p:Even 4 def inst (M.mk 1) def P (class {w: Integer}) (inst is P)	false	after a predicate has run, the type a module's fn mints at a call and the importer's next type are distinct
+import module [def make-it fn [[n:Integer] [Any] [def K (class {v: Integer}) (make K {v: n})]] export "M" {mk: make-it/v}] def inst (M.mk 1) def P (class {w: Integer}) (inst is P)	false	…as they are with no predicate run

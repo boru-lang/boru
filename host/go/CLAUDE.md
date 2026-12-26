@@ -141,20 +141,29 @@ forks share the loaded-module table, and each fork adds a context layer.
   is a name: a program defines the type, and the check knows it. Closing
   the limit needs the kernel to translate a value from one registry to
   another; `host` cannot read every kind of type to its end.
-- **The rollback restores five things together: definitions, types (the
-  table, and the count identities are minted from), contexts, the modules
-  loaded, and the type kinds a module's import registered.** Restoring
-  the definitions alone leaves a type's name taken, and the corrected
-  source is then refused with a `type_error` about a name that conflicts
-  with an existing type (`TestARefusedSourceLeavesNoTypeBehind`).
-  Restoring the types and leaving a module loaded gives two types one
-  identity on the twin: the module's types keep identities the count
-  gives out again, and the next import of the module mints nothing. The
-  check then passes a value of a program's type where the module's type
-  is asked for, and the program fails part of the way into its run
+- **The rollback restores five things together: definitions, types,
+  contexts, the modules loaded, and the type kinds a module's import
+  registered.** Restoring the definitions alone leaves a type's name
+  taken, and the corrected source is then refused with a `type_error`
+  about a name that conflicts with an existing type
+  (`TestARefusedSourceLeavesNoTypeBehind`). A module the source loaded
+  goes with the types: its types came out of the table with the rest,
+  and an import that finds the module loaded puts nothing back
   (`TestARolledBackCheckLeavesNoModuleLoaded`). Anything that undoes a
   source — the line transaction the `session` item adds — restores the
   same five.
+- **The types go back into the registry's table, and the count stays.**
+  `marked.restore` calls `core.TypeTable.Restore`, which puts the
+  indexes back and leaves the table and its counter in place. Every
+  module a registry has loaded mints its identities from that counter.
+  A registry handed a clone of its table, which has a counter of its
+  own, counts apart from its modules, and the next type each mints has
+  one identity: the kernel's predicate sandbox did that, and a value of
+  a module's type was taken for one of the program's
+  (`lang/spec/module-instance.tsv` §7 has the row). The count is not put
+  back, so an identity is given out once: a value of a type that was
+  taken back, which a store or another process may still hold, is never
+  taken for a value of a type made later.
 - The twin knows a source whole. After a source that failed part of the
   way through its run, the check knows the definitions the run did not
   reach, and a later use of one passes the check and fails when it runs
