@@ -1,0 +1,20 @@
+# sha256 of the files CI fetches from other projects' releases, by URL.
+# scripts/fetch-pinned.sh reads it: a file is fetched only if its URL is
+# here, and kept only if it is the file listed.
+#
+# Raising a tool's version is adding its lines here, and taking the old
+# ones out: without its line a file is not fetched at all.
+#
+#   golangci-lint   the version is the lint-version input of
+#                   .github/actions/setup; scripts/install-lint.sh works
+#                   out the archive for the system it runs on. The sums
+#                   are the lines of the release's own
+#                   golangci-lint-<version>-checksums.txt.
+#   elan            the URL is in the spec job of .github/workflows/ci.yml.
+#                   The release publishes no checksums: the sum is of the
+#                   archive as it was on the day it was listed.
+ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab  https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-amd64.tar.gz
+ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae  https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-arm64.tar.gz
+a5667c1c3536be1740133213e1e822bfb8f0d98ea12903174d6d5f635e4ed68d  https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-darwin-amd64.tar.gz
+5ef5f36a7147e91dc58ef9ef4d11bb7bad5ead0c76eb6c01327a73c641d1dcc3  https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-darwin-arm64.tar.gz
+797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz

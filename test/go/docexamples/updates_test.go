@@ -35,33 +35,48 @@ type scriptRun struct {
 // switches toolchain: what these tests run needs neither.
 func runRepoScript(t *testing.T, name string, env []string, args ...string) scriptRun {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skipf("scripts/%s is a bash script: not a Windows run", name)
-	}
-	for _, tool := range []string{"bash", "jq", "git"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			// CI's image carries them, and the steps that run these scripts
-			// need them there: missing is a failure, not a quiet skip.
-			if os.Getenv("GITHUB_ACTIONS") != "" {
-				t.Fatalf("%s is not on PATH: scripts/%s cannot run", tool, name)
-			}
-			t.Skipf("%s is not on PATH", tool)
-		}
-	}
+	needTools(t, "scripts/"+name, "jq", "git")
 	root, err := filepath.Abs(docRoot())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("bash", append([]string{filepath.Join(root, "scripts", name)}, args...)...)
-	cmd.Env = append(os.Environ(), "GITHUB_ACTIONS=", "GOFLAGS=", "GOWORK=", "GOPROXY=off", "GOTOOLCHAIN=local")
-	cmd.Env = append(cmd.Env, env...)
+	return runScriptAt(t, filepath.Join(root, "scripts", name),
+		append([]string{"GITHUB_ACTIONS=", "GOFLAGS=", "GOWORK=", "GOPROXY=off", "GOTOOLCHAIN=local"}, env...), args...)
+}
+
+// needTools skips a test whose script needs a tool that is not on PATH,
+// and a Windows run, where there is no bash to run it.
+func needTools(t *testing.T, script string, tools ...string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skipf("%s is a bash script: not a Windows run", script)
+	}
+	for _, tool := range append([]string{"bash"}, tools...) {
+		if _, err := exec.LookPath(tool); err != nil {
+			// CI's image carries them, and the steps that run these scripts
+			// need them there: missing is a failure, not a quiet skip.
+			if os.Getenv("GITHUB_ACTIONS") != "" {
+				t.Fatalf("%s is not on PATH: %s cannot run", tool, script)
+			}
+			t.Skipf("%s is not on PATH", tool)
+		}
+	}
+}
+
+// runScriptAt runs the bash script at path with args, and env (KEY=value)
+// added to the environment.
+func runScriptAt(t *testing.T, path string, env []string, args ...string) scriptRun {
+	t.Helper()
+	needTools(t, filepath.Base(path))
+	cmd := exec.Command("bash", append([]string{path}, args...)...)
+	cmd.Env = append(os.Environ(), env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	run := scriptRun{}
 	if err := cmd.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) {
-			t.Fatalf("running scripts/%s: %v", name, err)
+			t.Fatalf("running %s: %v", path, err)
 		}
 		run.exit = exitErr.ExitCode()
 	}

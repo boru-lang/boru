@@ -5131,6 +5131,24 @@ repository settings, not files. The acceptance, the bot's first grouped
 pull request, follows the merge: the bot reads its file from the
 default branch.
 
+**After slice 2: the two tools CI takes from other projects are
+pinned.** Two jobs installed a tool by fetching its project's installer
+script and running it: the lint tool's from its release tag, elan's from
+its project's default branch, both from the raw-content host. On
+2026-12-26 that host answered 503 for the step's whole retry window
+three times, each time failing a job before anything of the repository
+had run; slice 2's own pull request was one of them. Each tool now comes
+from its release's own archive, through `scripts/fetch-pinned.sh`: a
+file is fetched only if its URL is in `scripts/pinned-checksums.txt`,
+and kept only if its sha256 is the one listed there. The lint tool is
+also held in a cache keyed by its version, so that most jobs fetch
+nothing, and is built from source through the Go proxy when its release
+cannot be had (`scripts/install-lint.sh`). elan, pinned at the release
+that was newest, was until now whichever release was newest on the day.
+The update bot sees neither pin. Raising a version is a change by hand;
+one test fails while a version and the list disagree, and another fails
+a workflow or a script that fetches a file any other way.
+
 ---
 
 ## 10. The release
