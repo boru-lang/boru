@@ -60,60 +60,72 @@ func TestRestoreGivesNoIdentityOutTwice(t *testing.T) {
 // types, with two identities. With the snapshot put in the table's place
 // the importer counted on a counter of its own, and the two had one.
 func TestAModuleCountsWithItsImporterAcrossARollback(t *testing.T) {
-	for _, rewound := range []bool{false, true} {
-		program := NewDynamicTypeTable()
-		module := NewDynamicTypeTable()
-		module.AdoptSeqFrom(program)
+	program := NewDynamicTypeTable()
+	module := NewDynamicTypeTable()
+	module.AdoptSeqFrom(program)
 
-		snap := program.Clone()
-		program.Restore(snap)
-		if rewound {
-			program.rewind(snap)
-		}
+	snap := program.Clone()
+	program.Restore(snap)
 
-		fromModule := module.MintType("K", TInteger)
-		fromProgram := program.MintType("P", TInteger)
-		if IDOf(fromModule) == IDOf(fromProgram) {
-			t.Errorf("rewound=%v: a module's type and its importer's have one identity, %s", rewound, IDOf(fromModule))
-		}
+	fromModule := module.MintType("K", TInteger)
+	fromProgram := program.MintType("P", TInteger)
+	if IDOf(fromModule) == IDOf(fromProgram) {
+		t.Errorf("a module's type and its importer's have one identity, %s", IDOf(fromModule))
 	}
 }
 
-// TestRewindPutsTheCountBack: a sandbox's mints are discarded, and the
-// type minted after it has the identity it would have had with no sandbox.
-func TestRewindPutsTheCountBack(t *testing.T) {
-	tt := NewDynamicTypeTable()
-	snap := tt.Clone()
-	inSandbox := tt.MintType("InSandbox", TInteger)
-	tt.Restore(snap)
-	tt.rewind(snap)
+// TestARollbackLeavesTheCountToTheTablesThatShareIt: a table that shares
+// the counter mints while another is between its snapshot and its
+// restore, as a fork's maker does while a predicate runs on the fork. The
+// type so minted stands, so the restore does not put the count back: the
+// next type has an identity of its own.
+func TestARollbackLeavesTheCountToTheTablesThatShareIt(t *testing.T) {
+	maker := NewDynamicTypeTable()
+	fork := maker.CloneDynamic()
 
-	after := tt.MintType("After", TInteger)
-	if IDOf(after) != IDOf(inSandbox) {
-		t.Errorf("after a rewind the next identity is %s, want the sandbox's own first, %s", IDOf(after), IDOf(inSandbox))
+	snap := fork.Clone()
+	first := maker.MintType("First", TInteger)
+	fork.Restore(snap)
+
+	second := maker.MintType("Second", TInteger)
+	if IDOf(first) == IDOf(second) {
+		t.Fatalf("two types the maker holds have one identity, %s: the fork's rollback put the shared count back", IDOf(first))
+	}
+	if maker.LookupByID(IDOf(first)) != first {
+		t.Error("the fork's rollback took a type from its maker's table")
 	}
 }
 
-// TestRestoreAndRewindWithNothingToRestore: no table, no snapshot, and a
-// table that has no counter because it has minted nothing.
-func TestRestoreAndRewindWithNothingToRestore(t *testing.T) {
+// TestRestoreWithNothingToRestore: no table, and no snapshot.
+func TestRestoreWithNothingToRestore(t *testing.T) {
 	var none *TypeTable
 	tt := NewDynamicTypeTable()
 	kept := tt.MintType("Kept", TInteger)
 
 	none.Restore(tt.Clone()) // no table to restore
-	none.rewind(tt.Clone())
-	tt.Restore(nil) // no snapshot to restore from
-	tt.rewind(nil)
+	tt.Restore(nil)          // no snapshot to restore from
 	if tt.LookupByID(IDOf(kept)) != kept {
 		t.Error("a restore from no snapshot changed the table")
 	}
+}
 
-	bare := &TypeTable{byID: map[string]*Type{}}
-	snap := bare.Clone()
-	bare.rewind(snap) // no counter: nothing was minted, and there is no count to put back
-	if bare.seq != nil {
-		t.Error("rewind gave a table that has minted nothing a counter")
+// TestACloneCountsOnFromItsTable: a clone has a counter of its own, which
+// starts where the table's stands; a clone of a table that has minted
+// nothing, and so has no counter, starts from nothing.
+func TestACloneCountsOnFromItsTable(t *testing.T) {
+	tt := NewDynamicTypeTable()
+	last := tt.MintType("Last", TInteger)
+	clone := tt.Clone()
+	if clone.seq == tt.seq {
+		t.Fatal("a clone shares its table's counter")
+	}
+	if next := clone.MintType("Next", TInteger); IDOf(next) == IDOf(last) {
+		t.Errorf("a clone's first mint has the identity of its table's last, %s", IDOf(next))
+	}
+
+	bare := &TypeTable{byID: map[string]*Type{}, byName: map[string]*Type{}, parts: map[string]bool{}}
+	if c := bare.Clone(); c.seq == nil || c.seq.Load() != 0 {
+		t.Error("a clone of a table with no counter is to count from nothing")
 	}
 }
 
@@ -140,8 +152,25 @@ func TestAPredicatesSandboxLeavesTheRegistrysTable(t *testing.T) {
 	if IDOf(fromModule) == IDOf(fromProgram) {
 		t.Errorf("after a predicate ran, a module's type and the program's have one identity, %s", IDOf(fromModule))
 	}
-	// The sandbox's own mints leave no trace in the identities after it.
-	if IDOf(fromModule) != IDOf(inSandbox) {
-		t.Errorf("the first identity after the sandbox is %s, want the one its discarded mint had, %s", IDOf(fromModule), IDOf(inSandbox))
+	// The identity the sandbox's own mint had is not given out again.
+	if IDOf(fromModule) == IDOf(inSandbox) || IDOf(fromProgram) == IDOf(inSandbox) {
+		t.Errorf("a type minted after the sandbox has the identity %s, which a type minted in it had", IDOf(inSandbox))
+	}
+}
+
+// TestAPredicateOnAForkLeavesItsMakersCount is the sandbox on a fork that
+// runs beside its maker: the maker mints while the fork's predicate runs,
+// and again after it. The two types have two identities.
+func TestAPredicateOnAForkLeavesItsMakersCount(t *testing.T) {
+	maker := newTestRegistry(t)
+	fork := maker.ForkConcurrent()
+
+	saved := snapshotPredicateState(fork)
+	first := maker.Types.MintType("First", TInteger)
+	restorePredicateState(fork, saved)
+
+	second := maker.Types.MintType("Second", TInteger)
+	if IDOf(first) == IDOf(second) {
+		t.Fatalf("after a predicate ran on a fork, two of its maker's types have one identity, %s", IDOf(first))
 	}
 }

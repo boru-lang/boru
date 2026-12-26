@@ -323,14 +323,16 @@ func NewDynamicTypeTable() *TypeTable {
 //   - CloneDynamic (concurrent forks — await results escape): SHARES.
 //   - Module sub-registries (exports escape): adopt the importing
 //     tree's counter via AdoptSeqFrom (RunModuleBody, boru:io's build).
-//   - Clone (a rollback's snapshot): COPIES the count, for the
-//     rollback to read. The snapshot is restored INTO the table it was
-//     taken of (Restore), never put in its place: a registry given the
-//     clone for its table counts apart from the modules it has loaded,
-//     which drew their counter from the table it had. A predicate's
-//     sandbox puts the count back with the indexes (rewind): its mints
-//     are discarded, and the mints after it have the IDs they would
-//     have had with no sandbox.
+//   - Clone (a rollback's snapshot): shares nothing. The snapshot is
+//     restored INTO the table it was taken of (Restore), never put in
+//     its place: a registry given the clone for its table counts apart
+//     from the modules it has loaded, which drew their counter from
+//     the table it had.
+//
+// The count only goes forward. No rollback puts it back — not the
+// predicate sandbox's, which runs on a fork while the fork's maker
+// mints on the same counter, nor a host's — so an identity is given
+// out once, whatever became of the type it named.
 //
 // One counter per tree — rather than per process — keeps dynamic IDs
 // a deterministic function of the program: two engines running the
@@ -665,10 +667,11 @@ func (tt *TypeTable) Clone() *TypeTable {
 		byName:    make(map[string]*Type, len(tt.byName)),
 		parts:     make(map[string]bool, len(tt.parts)),
 		MintOwner: tt.MintOwner,
-		// COPY the mint counter, don't share it: the clone holds the
-		// count as it stood, for a sandbox to put back (rewind). The
-		// table's own counter is the one the registry's tree mints
-		// from, and stays where it is. See mintID.
+		// A counter of its own, never the table's: a snapshot is not
+		// minted on, and the table's counter is the one the registry's
+		// tree mints from. It starts where the table's stands, so a
+		// clone that is minted on (a test's) goes on from there. See
+		// mintID.
 		seq: new(atomic.Int64),
 	}
 	if tt.seq != nil {
@@ -700,29 +703,18 @@ func (tt *TypeTable) Clone() *TypeTable {
 // next (`inst is P` true).
 //
 // The count is left where it stands, so an identity is given out once
-// whatever became of the type it named: a value of a type that was rolled
-// back may have outlived it, in a store or in another process, and is
-// never taken for a value of a type minted later. A sandbox that needs
-// the identities minted after it to be the ones they would have been
-// without it puts the count back as well (rewind).
+// whatever became of the type it named. A value of a type that was rolled
+// back may have outlived it — in a store, in another process, in a table
+// that shares the counter — and is never taken for a value of a type
+// minted later. Nor may the count be put back: the counter is shared
+// with tables whose mints since the snapshot stand, a concurrent fork's
+// maker among them.
 func (tt *TypeTable) Restore(snap *TypeTable) {
 	if tt == nil || snap == nil {
 		return
 	}
 	tt.byID, tt.byName, tt.parts = snap.byID, snap.byName, snap.parts
 	tt.MintOwner = snap.MintOwner
-}
-
-// rewind puts the count tt mints identities from back to where snap, a
-// Clone of tt, has it, on the counter tt has. It goes with a Restore from
-// the same snap, for a sandbox whose mints are discarded.
-func (tt *TypeTable) rewind(snap *TypeTable) {
-	if tt == nil || snap == nil || tt.seq == nil {
-		// A table with no counter has minted nothing: there is no count
-		// to put back.
-		return
-	}
-	tt.seq.Store(snap.seq.Load())
 }
 
 // builtinDecl describes one builtin type. The declarative list below

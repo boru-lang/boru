@@ -3969,14 +3969,17 @@ needed to reach it.
 
 The kernel now restores a type table in place: `TypeTable.Restore` puts
 the indexes back and leaves the table and its counter where they are.
-The predicate sandbox puts the count back too, on that counter, so the
-identities a program mints are the ones it minted before, and a
-module's follow on from them. The host's rollback leaves the count
-where it stands: an identity is given out once, and a value of a type
-that was taken back, which a store or another process may still hold,
-is never taken for a value of a type made later. The spec has the
-program that showed it (`lang/spec/module-instance.tsv` §7), and the
-kernel's tests hold the table and its counter in place
+The count is left where it stands, by the predicate sandbox and by the
+host's rollback alike, so an identity is given out once: a value of a
+type that was taken back, which a store or another process may still
+hold, is never taken for a value of a type made later. The count
+cannot be put back in any case. The counter is shared with tables
+whose types stand — a predicate runs on a fork while the fork's maker
+mints on the same counter — and the review of the change showed the
+maker's next two types with one identity when the sandbox put the
+count back. The spec has the program that showed the defect
+(`lang/spec/module-instance.tsv` §7), and the kernel's tests hold the
+table, its counter and the count in place
 (`core/go/typetable_restore_test.go`).
 
 ---
