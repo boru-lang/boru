@@ -520,4 +520,11 @@ func TestBodyBuilder(t *testing.T) {
 	if _, err := host.BodyBuilder(foreign)(); err == nil || coded(t, err).Code != "host_error" {
 		t.Errorf("a foreign registry: %v", err)
 	}
+
+	// Built says which is which: the program's registry and a body's are
+	// an engine's, and the foreign one is not.
+	if !host.Built(e.Registry()) || !host.Built(built) || host.Built(foreign) {
+		t.Errorf("Built: the program's %v, a body's %v, a foreign registry %v; want true, true, false",
+			host.Built(e.Registry()), host.Built(built), host.Built(foreign))
+	}
 }

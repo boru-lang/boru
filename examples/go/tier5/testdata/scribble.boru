@@ -1,0 +1,4 @@
+# A module whose body writes a file as it loads. It runs under the policy
+# of the program that imports it, which refuses the write.
+import "boru:io"
+export "scribble" {done: (IO.write (make Pathon "testdata/new.txt") "hi")}

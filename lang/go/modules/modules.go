@@ -117,8 +117,9 @@ func offer() {
 }
 
 // Resolve resolves a native module name for parent, the importing
-// registry, and returns its descriptor — the resolver lang.New installs
-// (InstallResolver). The module is one of the language's (All), and the
+// registry, and returns its descriptor — the resolver an engine is given
+// as its modules (lang.Modules, which lang.New hands its own) and
+// InstallResolver sets. The module is one of the language's (All), and the
 // policy installed on parent, if any, must let a program import it
 // (praxis.PolicyResolver): the modules scope must allow the "import" op
 // with the module's id and the kind "native", and neither the scope nor
@@ -130,10 +131,13 @@ func Resolve(name string, parent *native.Registry) (native.ModuleDesc, error) {
 	return offered.resolve(name, parent)
 }
 
-// InstallResolver wires the native-module resolver onto reg — the single
-// production point where `import "boru:<name>"` is enabled. lang.New calls
-// it, and any test harness that wants to mirror production module
-// resolution must call it too. Centralising the wiring here keeps a test
+// InstallResolver wires the native-module resolver onto reg, a registry
+// built without it: a default registry (native.DefaultRegistry), which
+// offers no module until a caller says which. lang.New has no need of it —
+// its engine is given the same resolver (lang.Modules) — and the callers
+// that build a default registry themselves do: the REPL, describe, the
+// spec generator, and any test harness that wants to mirror production
+// module resolution. Centralising the wiring here keeps a test
 // registry from silently diverging from production, the gap that hid the
 // dropped sub-import Resolver: a file imported via "./lib.boru" could not
 // itself import a native module because RunModuleBody never propagated the

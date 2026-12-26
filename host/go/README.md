@@ -233,14 +233,23 @@ builds one tool at each level.
   (`Call.Modelled`).
 - **Limits and cancellation.** `Limits` bound one evaluation's steps, its
   nesting and its source's size; the context passed to `Eval` bounds it
-  in time. Memory has no bound of its own: a host that must bound it runs
-  programs in a process of its own.
+  in time. `Limits.Stack`, `ScopeSteps` and `Tape` move the kernel's own
+  guards — the stack nested runs may hold, the steps one scope may take,
+  the growth of a run's tape — and `Options.Warn` hears the kernel's
+  warnings as a tape nears its ceiling. Every limit holds in a module's
+  body as in the program. Memory has no bound of its own: a host that
+  must bound it runs programs in a process of its own.
+- **IDs that repeat.** With `Options.Seed`, a program is given the same
+  IDs — a process's, a timer's, a handle's, a symbol's — on every run,
+  for a test or a transcript that shows them.
 - **Modules in files.** Every registry an engine builds carries the
   engine's parser, so a loader of module files the host installs — praxis
   has one, which reads a file as the host's policy allows — finds it
   there, and `import "./lib.boru"` runs. The parser is under
   `Limits.SourceBytes`: a module's file past the limit is refused as a
-  source given to `Eval` is.
+  source given to `Eval` is. A module a set brings with it, as the
+  language's own written in boru are, is not a source of the program's
+  and is not counted.
 - **Nothing ambient.** An engine reads nothing from the environment and
   writes nothing to the process's streams: a program's input, output,
   modules and capabilities are the ones in the `Options`.

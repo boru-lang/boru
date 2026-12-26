@@ -33,6 +33,41 @@ turns one into Go data. `Check` reads a program without running it and
 reports what would fail, and where. `Register` adds a word written in Go.
 The package's examples show each of these, and `go test` runs them.
 
+## On a host engine
+
+A CLI built on [`host`](https://pkg.go.dev/github.com/boru-lang/boru/host/go)
+takes the language as three pieces, in the engine's options:
+
+```go
+eng, err := host.New(host.Options{
+	Install: lang.Sets(),
+	Grant:   []host.Set{lang.Grant(p)},
+	Modules: lang.Modules,
+	In:      os.Stdin,
+	Out:     os.Stdout,
+	Err:     os.Stderr,
+})
+```
+
+- `lang.Sets()` are the language's words, as sets, and the loader of the
+  modules a file holds.
+- `lang.Grant(p)` gives a program the process's files, the data formats,
+  a reader over its input and a table store, each under the policy `p`
+  (`nil` for none). The environment, the script's arguments and the
+  terminal's probe are not in it: a host that wants a program to have one
+  grants it in a set of its own, after `lang.Grant`.
+- `lang.Modules` resolves every module boru has, as the policy of the
+  registry that imports allows.
+
+The engine declares the host's own words (`eng.Command`), which a
+module's body has as the program does; it bounds a run, checks a program
+before it runs, and holds a session for a REPL. `lang.New` is the same
+construction in one call, on the process's streams.
+[`examples/go/tier5`](https://github.com/boru-lang/boru/blob/main/examples/go/tier5/main.go)
+is a CLI built this way, and
+[Building a CLI on boru](https://github.com/boru-lang/boru/blob/main/examples/README.md)
+walks through it.
+
 ## What a host should know
 
 - **Give programs you did not write a policy.** With none, every word
@@ -47,9 +82,9 @@ The package's examples show each of these, and `go test` runs them.
   terminal unless `Options.Streams` installs a probe.
 - **Bounded runs.** A run meets its step limit (`Options.Steps`), its
   tape's growth (`Options.Tape`) and the kernel's counts of nesting and
-  depth as an error with a code, not as a crash. Memory has no bound of
-  its own: run untrusted programs in a process of their own, under the
-  system's limit.
+  depth as an error with a code, not as a crash, in a module's file as in
+  the program that imports it. Memory has no bound of its own: run
+  untrusted programs in a process of their own, under the system's limit.
 - **Runs a host can stop.** `RunContext` runs a program under a
   `context.Context`. Cancelled, or past its deadline, the run ends
   within a millisecond with the error code `cancelled`, and
@@ -67,9 +102,10 @@ The package's examples show each of these, and `go test` runs them.
 - **Size.** The module brings in an HTTP client, SQLite (the pure-Go
   `modernc.org/sqlite`) and the parsers of a dozen data formats, so a
   binary that links it is large. A host that needs less of the language
-  takes less of it: [core](https://pkg.go.dev/github.com/boru-lang/boru/core/go)
-  alone, or with [basic](https://pkg.go.dev/github.com/boru-lang/boru/basic/go)
-  and [check](https://pkg.go.dev/github.com/boru-lang/boru/check/go).
+  takes less of it: an engine
+  ([host](https://pkg.go.dev/github.com/boru-lang/boru/host/go)) with the
+  sets of the tier it wants, from the host's own commands alone up to
+  files and the network under a policy.
 
 ## Status
 

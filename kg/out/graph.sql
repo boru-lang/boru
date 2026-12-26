@@ -14,22 +14,22 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '5278351222661051464');
-INSERT INTO input_files VALUES ('../AGENTS.md', '3374173467055285847', 32402);
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '2933170220226899639');
+INSERT INTO input_files VALUES ('../AGENTS.md', '2917601416356655376', 32586);
 INSERT INTO input_files VALUES ('../CLI.md', '3391261792374421889', 85383);
-INSERT INTO input_files VALUES ('../README.md', '8735704641993833892', 19267);
+INSERT INTO input_files VALUES ('../README.md', '3266068667091376605', 19463);
 INSERT INTO input_files VALUES ('../STYLE-GUIDE.md', '8760304484427580303', 16194);
 INSERT INTO input_files VALUES ('../basic/go/go.mod', '3539251681839917968', 461);
 INSERT INTO input_files VALUES ('../calc/go/go.mod', '7685713435073953192', 546);
 INSERT INTO input_files VALUES ('../check/go/go.mod', '3912102466427884269', 221);
-INSERT INTO input_files VALUES ('../cmd/go/go.mod', '2684328912632133758', 4847);
+INSERT INTO input_files VALUES ('../cmd/go/go.mod', '667079706741993847', 4961);
 INSERT INTO input_files VALUES ('../core/go/go.mod', '3229211794694967174', 98);
 INSERT INTO input_files VALUES ('../design/ADR-004-REFINEMENT.0.md', '400739462606610008', 20687);
 INSERT INTO input_files VALUES ('../design/BORU-INFOVIEW.0.md', '2090869893701264049', 24408);
 INSERT INTO input_files VALUES ('../design/BORU-SCRY.0.md', '4996225539337074850', 17839);
 INSERT INTO input_files VALUES ('../design/BORU-VIZ.0.md', '6406208676812601227', 26043);
 INSERT INTO input_files VALUES ('../design/CANON-ROUNDTRIP.0.md', '1353161920241380593', 7262);
-INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '7488152682874231008', 315530);
+INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '5872279380194204439', 322129);
 INSERT INTO input_files VALUES ('../design/COMPILER-LANE-REMOVAL.0.md', '4421532214787615649', 16131);
 INSERT INTO input_files VALUES ('../design/CONTENT-ADDRESSING.0.md', '164439942193108923', 19058);
 INSERT INTO input_files VALUES ('../design/CORE-TS-DIVERGENCES.1.md', '6728885229572724599', 22881);
@@ -76,7 +76,7 @@ INSERT INTO input_files VALUES ('../examples/go/go.mod', '2133385404266863342', 
 INSERT INTO input_files VALUES ('../go.work', '7467125621423882922', 679);
 INSERT INTO input_files VALUES ('../host/go/go.mod', '828468128410498035', 784);
 INSERT INTO input_files VALUES ('../host/term/go/go.mod', '5463968557705555937', 1022);
-INSERT INTO input_files VALUES ('../lang/go/go.mod', '3372881797777363097', 3181);
+INSERT INTO input_files VALUES ('../lang/go/go.mod', '7628353549223034848', 3283);
 INSERT INTO input_files VALUES ('../parser/go/go.mod', '8981407798068607887', 354);
 INSERT INTO input_files VALUES ('../praxis/go/go.mod', '8176733536479599286', 1641);
 INSERT INTO input_files VALUES ('../praxis/sdk/go/go.mod', '1016335217197916882', 1513);
@@ -89,9 +89,9 @@ INSERT INTO input_files VALUES ('../test/solardemo/go.mod', '7529715114957357042
 INSERT INTO input_files VALUES ('../test/specfix/go.mod', '180033939602417708', 1132);
 INSERT INTO input_files VALUES ('../tools/puritygate/go.mod', '3014586614953630624', 524);
 INSERT INTO input_files VALUES ('../tools/vetcopies/go.mod', '6958412590283204166', 498);
-INSERT INTO input_files VALUES ('../wpg/go.mod', '1247662895476689709', 3371);
+INSERT INTO input_files VALUES ('../wpg/go.mod', '2166716520531136089', 3482);
 INSERT INTO input_files VALUES ('<go tree: modules + packages>', '3647675835057720523', 1151);
-INSERT INTO input_files VALUES ('project/boru-project.jsonic', '935754349573272022', 116628);
+INSERT INTO input_files VALUES ('project/boru-project.jsonic', '7144660030663374480', 116638);
 INSERT INTO sources VALUES ('src:adr-004-refinement', 'text', 'design/ADR-004-REFINEMENT.0.md', 'ADR-004 refinement — argument-handling categories', NULL, 'adr-004-refinement-2026-08-15', 'primary', '{
   "repository": "boru-lang/boru"
 }');
@@ -896,7 +896,7 @@ INSERT INTO assertion_evidence VALUES ('ast:1795605286754417159', 'src:gomod:tes
 INSERT INTO assertions VALUES ('ast:1803749198783100155', 'ent:SoftwareModule:5919856352625365594', 'depends_on', 'entity', 'ent:SoftwareModule:2013670336276694550', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
 INSERT INTO assertion_evidence VALUES ('ast:1803749198783100155', 'src:gomod:calc-go', 'require block', 'github.com/boru-lang/boru/core/go v0.0.0', 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:1819161060859095213', 'ent:Document:5425351325296214717', 'supports', 'entity', 'ent:SoftwareModule:8594944161399602486', NULL, NULL, NULL, NULL, 0.95, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
-INSERT INTO assertion_evidence VALUES ('ast:1819161060859095213', 'src:agents', 'Repository layout', 'examples/go/ | A CLI on each tier, 0 to 5, from the kernel alone to lang.New — the code of examples/README.md, "Building a CLI on boru".', 'direct_record', 'kg-ingest');
+INSERT INTO assertion_evidence VALUES ('ast:1819161060859095213', 'src:agents', 'Repository layout', 'examples/go/ | A CLI on each tier, 0 to 5, from the kernel alone to the whole language — the code of examples/README.md, "Building a CLI on boru".', 'direct_record', 'kg-ingest');
 INSERT INTO assertions VALUES ('ast:182716198357888821', 'ent:Document:7308074811740152317', 'supports', 'entity', 'ent:SoftwareModule:2013670336276694550', NULL, NULL, NULL, NULL, 0.95, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
 INSERT INTO assertion_evidence VALUES ('ast:182716198357888821', 'src:type-representation-audit', '0. The three layers', 'The bug lives entirely in the third layer.', 'direct_record', 'kg-ingest');
 INSERT INTO assertions VALUES ('ast:186766647389051370', 'ent:SoftwareModule:1733274458918947012', 'depends_on', 'entity', 'ent:SoftwareModule:6706536563979604982', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
@@ -1477,6 +1477,8 @@ INSERT INTO assertions VALUES ('ast:8989313594377163134', 'ent:SoftwareModule:22
 INSERT INTO assertion_evidence VALUES ('ast:8989313594377163134', 'src:go-tree', 'lang/go/test', NULL, 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9005985559159230451', 'ent:SoftwareModule:6209305093772670448', 'part_of', 'entity', 'ent:SoftwareModule:5973499514960272820', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
 INSERT INTO assertion_evidence VALUES ('ast:9005985559159230451', 'src:go-tree', 'pure/format/go/modules', NULL, 'rule', 'kg-gomod');
+INSERT INTO assertions VALUES ('ast:904321594586996527', 'ent:SoftwareModule:8275629451197117420', 'depends_on', 'entity', 'ent:SoftwareModule:6296420112282882624', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
+INSERT INTO assertion_evidence VALUES ('ast:904321594586996527', 'src:gomod:lang-go', 'require block', 'github.com/boru-lang/boru/host/go v0.0.0', 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9058516104194385041', 'ent:SoftwareModule:4818611538248276434', 'depends_on', 'entity', 'ent:SoftwareModule:559301050642427014', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
 INSERT INTO assertion_evidence VALUES ('ast:9058516104194385041', 'src:gomod:praxis-go', 'require block', 'github.com/boru-lang/boru/check/go v0.0.0', 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9059850742711593788', 'ent:SoftwareModule:6706536563979604982', 'has_attribute', 'literal', NULL, '"github.com/boru-lang/boru/parser/go"', 'String', 'go-module-path', NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);

@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 
 	core "github.com/boru-lang/boru/core/go"
+	host "github.com/boru-lang/boru/host/go"
 	parser "github.com/boru-lang/boru/parser/go"
 
 	"github.com/boru-lang/boru/lang/go/modules"
@@ -213,55 +215,109 @@ type Boru struct {
 	options  Options
 }
 
+// Sets returns the whole language as a host engine takes it (host/go,
+// Options.Install): every word (lang/go/native's Sets — the words, and the
+// loader of the modules a file holds), and the note `describe` reads for a
+// word registered once a registry is ready (a host's own, a program's
+// `def`), so its help shows examples run on the live engine. An engine
+// installs the sets on every registry it builds, so a module body has the
+// language too. The list is built when called, and is the caller's to add
+// to:
+//
+//	e, err := host.New(host.Options{
+//		Install: lang.Sets(),
+//		Grant:   []host.Set{lang.Grant(p)},
+//		Modules: lang.Modules,
+//		In:      os.Stdin, Out: os.Stdout, Err: os.Stderr,
+//	})
+//
+// New builds its instance this way.
+func Sets() []host.Set {
+	return append(native.Sets(), helpNotes)
+}
+
+// helpNotes is the set that has a registry note each word registered once
+// it is ready (praxis/go/describe).
+func helpNotes(r *native.Registry) error {
+	describe.EnableDynamicHelp(r)
+	return nil
+}
+
+// Grant returns the set that gives a program what one of the language's
+// has by default, under p (nil for no policy): the operating system's
+// files, the formats a read and a write take, the one reader over the
+// input and the table store. A host engine takes it in Options.Grant. The
+// environment, the script's arguments and the terminal probe are not in
+// it: a host that means a program to have one grants it itself, after this
+// (praxis.SetHostEnvOps, SetHostScriptArgs, SetHostStreamProbe).
+func Grant(p Policy) host.Set { return native.Grant(p) }
+
+// Modules resolves `import "boru:<name>"` over the language's modules,
+// behind the policy of the registry that imports: what a host engine takes
+// in Options.Modules.
+func Modules(name string, r *native.Registry) (native.ModuleDesc, error) {
+	return modules.Resolve(name, r)
+}
+
 // New creates a new boru instance with built-in functions.
 // An optional Options value may be provided to configure the instance.
+//
+// The instance is a host engine's (host/go): the language's sets (Sets),
+// its grant under the policy (Grant) with what the options add, and its
+// modules (Modules), on the process's streams, under the options' limits.
+// So every registry a program's code runs on — a module body's among them
+// — is built from the same sets under the same limits.
 func New(opts ...Options) (*Boru, error) {
 	var o Options
 	if len(opts) > 0 {
 		o = opts[0]
 	}
 
-	reg, err := newDefaultRegistryWithPolicy(o.Policy)
+	e, err := newEngine(host.Options{
+		Install: Sets(),
+		Grant:   []host.Set{Grant(o.Policy), o.grant},
+		Modules: Modules,
+		In:      os.Stdin,
+		Out:     os.Stdout,
+		Err:     os.Stderr,
+		Limits: host.Limits{
+			Steps:      o.Run.Steps,
+			Depth:      o.Run.Depth,
+			Stack:      o.Run.Stack,
+			ScopeSteps: o.Steps,
+			Tape:       o.Tape,
+		},
+		Seed: o.Seed,
+		Warn: native.WriteWarning,
+	})
 	if err != nil {
 		return nil, err
 	}
-	if o.Seed != 0 {
-		reg.SeedIDs(o.Seed)
-	}
-	reg.TapeConfig = o.Tape
-	reg.StepLimit = o.Steps
-	if o.Run.Steps > 0 {
-		reg.SetRunStepLimit(o.Run.Steps)
-	}
-	if o.Run.Depth > 0 {
-		reg.SetRunDepthLimit(o.Run.Depth)
-	}
-	if o.Run.Stack > 0 {
-		reg.SetEvalStackLimit(o.Run.Stack)
-	}
-	if o.Env != nil {
-		native.SetHostEnvOps(reg, o.Env)
-	}
-	if o.Streams != nil {
-		native.SetHostStreamProbe(reg, o.Streams)
-	}
-	if o.ScriptArgs != nil {
-		native.SetHostScriptArgs(reg, o.ScriptArgs)
-	}
+	reg := e.Registry()
 	if o.BaseDir != "" {
 		reg.BaseDir = o.BaseDir
 	}
-	reg.SetParseFunc(parser.Parse)
-	modules.InstallResolver(reg)
 
 	// The SDK words find a spec's model under o.Registry (praxis/sdk/go).
 	sdk.SetRegistry(reg, o.Registry)
 
-	// Enable dynamic help generation for functions registered after this point.
-	describe.EnableDynamicHelp(reg)
-	reg.MarkReady()
-
 	return &Boru{registry: reg, options: o}, nil
+}
+
+// grant gives r what the options hand a program beyond the language's own
+// grant: the environment, the terminal probe and the script's arguments,
+// each only where the host set one.
+func (o Options) grant(r *native.Registry) error {
+	if o.Env != nil {
+		native.SetHostEnvOps(r, o.Env)
+	}
+	if o.Streams != nil {
+		native.SetHostStreamProbe(r, o.Streams)
+	}
+	if o.ScriptArgs != nil {
+		native.SetHostScriptArgs(r, o.ScriptArgs)
+	}
+	return nil
 }
 
 // NewFromRegistry wraps an ALREADY-WIRED registry in a *Boru instance so a

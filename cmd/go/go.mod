@@ -28,6 +28,7 @@ require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/boru-lang/boru/basic/go v0.0.0 // indirect
 	github.com/boru-lang/boru/check/go v0.0.0 // indirect
+	github.com/boru-lang/boru/host/go v0.0.0 // indirect
 	github.com/boru-lang/boru/praxis/sqlite/go v0.0.0 // indirect
 	github.com/boru-lang/boru/pure/format/go v0.0.0 // indirect
 	github.com/boru-lang/boru/pure/query/go v0.0.0 // indirect
@@ -97,6 +98,8 @@ replace github.com/boru-lang/boru/lang/go => ../../lang/go
 replace github.com/boru-lang/boru/core/go => ../../core/go
 
 replace github.com/boru-lang/boru/check/go => ../../check/go
+
+replace github.com/boru-lang/boru/host/go => ../../host/go
 
 replace github.com/boru-lang/boru/parser/go => ../../parser/go
 

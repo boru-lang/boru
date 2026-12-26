@@ -44,8 +44,8 @@ libs=$(sed -n 's/^PUBLISHED_MODULES := //p' Makefile | tr ' ' '\n' | grep -vx 'c
 #     words' SDK library (voxgig/udk) requires, does not compile for a
 #     32-bit platform (it assigns math.MinInt64 to an int); its package
 #     model links no udk and builds there;
-#   lang/go, which requires both, for all three; and so tier 5, which is
-#     lang.New, the whole language.
+#   lang/go, which requires both, for all three; and so tier 5, which
+#     installs the whole language.
 packages() {
   case "$1 $2" in
     "praxis/sqlite/go wasip1/wasm" | "lang/go wasip1/wasm" | "lang/go linux/386" | "lang/go linux/arm") ;;

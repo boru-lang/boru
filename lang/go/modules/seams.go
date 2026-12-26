@@ -11,9 +11,9 @@ import (
 // (vmSandbox) — arms that are otherwise unreachable because the default
 // registry construction cannot fail once the process has started.
 var (
-	// newDefaultRegistry seams native.DefaultRegistry for the module
-	// constructors' init-error arms.
-	newDefaultRegistry = native.DefaultRegistry
+	// newModuleBody seams native.ModuleBody for the module constructors'
+	// init-error arms: the registry a module's code runs on (moduleBody).
+	newModuleBody = native.ModuleBody
 	// newDefaultRegistryWithPolicy seams native.DefaultRegistryWithPolicy
 	// for the init-error arm of a boru:vm sandbox's registry (vmSandbox).
 	newDefaultRegistryWithPolicy = native.DefaultRegistryWithPolicy

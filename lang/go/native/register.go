@@ -3,6 +3,7 @@ package native
 import (
 	basic "github.com/boru-lang/boru/basic/go"
 	"github.com/boru-lang/boru/basic/go/content"
+	host "github.com/boru-lang/boru/host/go"
 	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
 	"github.com/boru-lang/boru/praxis/go/loader"
@@ -36,9 +37,31 @@ import (
 // (basic.InstallDefinitions). So the language is whole once the registry
 // is marked ready (MarkReady), as DefaultRegistry does.
 func Register(r *Registry) {
-	installLanguage(r)
+	for _, install := range Sets() {
+		_ = install(r)
+	}
+}
+
+// Sets returns the language as an engine takes it (host/go, Options.Install):
+// every set of words (langSets), then the loader of the modules a file
+// holds (loads). They are what Register installs, so a registry an engine
+// builds from them has the language a default registry has. The list is
+// built when called, and is the caller's to add to.
+//
+// An engine built from them fails where the language's own types did not
+// register: the error recorded at package import instead of a panic
+// (TypeInitError, basic's typeinit.go; ADR-005), which the content types'
+// set returns (content.Install).
+func Sets() []host.Set {
+	return append(langSets(), loads)
+}
+
+// loads is the set that gives r the loader of the modules a file holds
+// (praxis/go/loader), with the registry a module body runs on (moduleHost).
+func loads(r *Registry) error {
 	r.Modules.InitFunc = initModuleRegistry
-	loader.Install(r, moduleHost())
+	loader.Install(r, moduleHost(r))
+	return nil
 }
 
 // installLanguage installs each of the language's sets on r.
@@ -49,8 +72,8 @@ func installLanguage(r *Registry) {
 }
 
 // initModuleRegistry seeds a module's sub-registry with the language. A
-// sub-registry is a default registry already (newSubRegistry), so every
-// set is installed and each Install here does nothing: it is here for a
+// sub-registry has the language already (newSubRegistry), so every set is
+// installed and each Install here does nothing: it is here for a
 // sub-registry built some other way. Before the sets were installed once
 // per registry, this registered the list words and def's keyword forms a
 // second time, and a module's registry carried those signatures twice

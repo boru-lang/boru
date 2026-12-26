@@ -761,7 +761,7 @@
     { subject: "examples-guide", predicate: "supports"
       object: { kind: "entity", entity: "examples-go" }
       evidence: [{ source: "src:agents", locator: "Repository layout",
-        quote: "examples/go/ | A CLI on each tier, 0 to 5, from the kernel alone to lang.New — the code of examples/README.md, \"Building a CLI on boru\"." }]
+        quote: "examples/go/ | A CLI on each tier, 0 to 5, from the kernel alone to the whole language — the code of examples/README.md, \"Building a CLI on boru\"." }]
       confidence: 0.95 }
     { subject: "utils", predicate: "part_of"
       object: { kind: "entity", entity: "repo" }

@@ -289,7 +289,7 @@ Read the relevant one before changing that module:
 | The parser — source text to kernel values, and the never-invent-names rule | [parser/go/CLAUDE.md](parser/go/CLAUDE.md) |
 | The embedding layer — the engine a Go program embeds boru with: the one recipe every registry is built by, the twin registry the static check runs on, the one error type made at the boundary, the session whose line is a transaction, and the REPL loop over it | [host/go/CLAUDE.md](host/go/CLAUDE.md) |
 | The terminal — the line editor a host's REPL reads with, over chzyer/readline: what the library does that the module works round, the history file the module owns, the platforms, and the tests that drive it through a pseudo-terminal | [host/term/go/CLAUDE.md](host/term/go/CLAUDE.md) |
-| Language layer — native words, modules, registry, and the host's side of the capabilities | [lang/go/CLAUDE.md](lang/go/CLAUDE.md) |
+| Language layer — native words, modules, registry, the language as a host engine takes it, and the host's side of the capabilities | [lang/go/CLAUDE.md](lang/go/CLAUDE.md) |
 
 A few rules from those guides that bite hardest when missed:
 
@@ -334,7 +334,7 @@ A few rules from those guides that bite hardest when missed:
 | Path | What it is |
 |------|------------|
 | `cmd/go/` | The `boru` CLI / REPL (and the `help`/`describe` plumbing). |
-| `lang/go/` | The language layer: public `lang` API + the `native` word library + loadable `modules`. |
+| `lang/go/` | The language layer: public `lang` API + the `native` word library + loadable `modules`. Its registries are built by `host/go`'s engine, from the three pieces a host's CLI takes it in (`lang.Sets`, `lang.Grant`, `lang.Modules`). |
 | `basic/go/` | The base language layer: fundamental words (stack, definition, control, type-generics) + predefined content types. Depends on core+parser only — not check, which it reaches through core-owned seams (ADR-013). |
 | `pure/go/` | The pure words: the words that compute an answer and change nothing outside the run (arithmetic, Boolean, comparison, bytes, errors, sort, unify, function values, make, unpack, the type words, inspect, canon, the flex and XML words, the storage and accessor words, and the array and map words so far). Depends on the kernel only; `make purity-gate` holds it to the rule (ADR-017). |
 | `pure/format/go/` | The formats: the readers a value is read from (text, lines, json, jsonic, csv, tsv, and the tabnas family's ini, json5, jsonc, toml, yaml, xml, zon, markdown and feed), the writers it is written as, and the format registry's defaults; `boru:emitlang` and `boru:parselang` (package `modules`), `boru:parse` (package `grammar`, over the tabnas ABNF reader) and the Unicode normaliser a host gives `boru:string-util` (package `normalize`, over `x/text`). Pure, over the kernel, `pure/go` and the tabnas readers; lang keeps the host's side, and adds the aontu parse kind. |
@@ -350,7 +350,7 @@ A few rules from those guides that bite hardest when missed:
 | `lang/spec/` | The executable language spec (TSV files). |
 | `spec/` | The Lean specification of the kernel: `core/go` as total Lean functions, checked against `core/spec` and against `core/go` itself (`make -C spec check`). The core only — nothing above it. |
 | `calc/go/` | A small calculator built on `core` + `parser` (learning example). |
-| `examples/go/` | A CLI on each tier, 0 to 5, from the kernel alone to `lang.New` — the code of [examples/README.md](examples/README.md), "Building a CLI on boru". Tiers 0 to 4 are built on `host/go`; `tier2 --repl` is a REPL on its loop, and `terminal` is that REPL at a terminal, with the editor of `host/term/go`. Tested; tiers 0 to 3 are held static by `test/go/tiergate`; built for every platform by `make tiers`; not published. |
+| `examples/go/` | A CLI on each tier, 0 to 5, from the kernel alone to the whole language — the code of [examples/README.md](examples/README.md), "Building a CLI on boru". Every one is built on `host/go`; `tier2 --repl` is a REPL on its loop, and `terminal` is that REPL at a terminal, with the editor of `host/term/go`. Tested; tiers 0 to 3 are held static by `test/go/tiergate`; built for every platform by `make tiers`; not published. |
 | `wpg/` | The wasm web playground. |
 | `test/` | Shared TSV spec-runner scaffolding and HTTP fixtures. |
 | `kg/` | The project knowledge graph: an evidence-backed boru pipeline and its generated bundle. |

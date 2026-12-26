@@ -115,8 +115,8 @@ func TestBuildHomeTakesTheImportersSetting(t *testing.T) {
 	}
 }
 
-// A body is parsed once, with the parser of the first registry that
-// imports its module; later imports run what it parsed.
+// A body is parsed once, by the language's parser as it is: no importer's
+// parser is handed the body, and later imports run what the first parsed.
 func TestBuildParsesTheBodyOnce(t *testing.T) {
 	h, _ := testHost()
 	m := &Module{Name: "m", Body: `export "M" {v: 1}`}
@@ -132,13 +132,59 @@ func TestBuildParsesTheBodyOnce(t *testing.T) {
 	}
 	first, second := newParent(t), newParent(t)
 	n1, n2 := count(first), count(second)
-	for _, parent := range []*core.Registry{first, first, second} {
+	var parsed *core.Value
+	for i, parent := range []*core.Registry{first, first, second} {
 		if _, err := m.Build(h, parent); err != nil {
 			t.Fatal(err)
 		}
+		if i == 0 {
+			parsed = &m.parsed[0]
+		} else if &m.parsed[0] != parsed {
+			t.Errorf("import %d parsed the body again", i+1)
+		}
 	}
-	if *n1 != 1 || *n2 != 0 {
-		t.Errorf("the body was parsed %d times by the first importer and %d by the second, want 1 and 0", *n1, *n2)
+	if *n1 != 0 || *n2 != 0 {
+		t.Errorf("the importers' parsers were handed the body %d and %d times, want never", *n1, *n2)
+	}
+}
+
+// An importer's parser may refuse what the body is — a host's parser
+// refuses a source past the size it sets for a program's — and the module
+// is built for that importer all the same, and for the ones after it: the
+// body is the host's text, and the one parse is not any importer's. What
+// the module's words are handed is read by the importer's parser, which
+// the home has.
+func TestBuildReadsTheBodyWhateverTheImportersParserRefuses(t *testing.T) {
+	h, l := testHost()
+	m := &Module{Name: "m", Body: `export "M" {v: 1}`}
+	errTooLong := errors.New("too long for this host")
+	limited := newParent(t, native(m, h))
+	limited.ParseFunc = func(src string) ([]core.Value, error) {
+		if len(src) > 8 {
+			return nil, errTooLong
+		}
+		return parser.Parse(src)
+	}
+	if _, err := limited.ParseFunc(m.Body); !errors.Is(err, errTooLong) {
+		t.Fatalf("the limited importer's parser reads the body: %v", err)
+	}
+	free := newParent(t, native(m, h))
+	// The limited importer comes first: its parser's refusal is not kept.
+	for _, c := range []struct {
+		name   string
+		parent *core.Registry
+	}{{"limited", limited}, {"free", free}} {
+		if got := mustRun(t, c.parent, `import "boru:m"  M.v`); got != "1" {
+			t.Errorf("the %s importer: M.v = %s, want 1", c.name, got)
+		}
+	}
+	// The limited importer's home parses with the importer's parser.
+	home := l.homes[slices.Index(l.builtFor, limited)]
+	if _, err := home.ParseFunc("1 add 2 add 3"); !errors.Is(err, errTooLong) {
+		t.Errorf("the home of the limited importer read a long source: %v", err)
+	}
+	if _, err := home.ParseFunc("1 add 2"); err != nil {
+		t.Errorf("the home of the limited importer refused a short source: %v", err)
 	}
 }
 

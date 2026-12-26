@@ -1,0 +1,4 @@
+# A module in a file whose function calls a word of the host's. The
+# registry a module's body runs on is built as the program's is, so it
+# has the words the host declared.
+export "hail" {twice: (fn [[s:String] [String] [greet (greet s)]])}

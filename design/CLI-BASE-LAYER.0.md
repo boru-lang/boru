@@ -2348,8 +2348,9 @@ Done for `praxis`, slice 14. The modules written in boru moved to
 praxis, each a package of `praxis/go/modules` that carries its body, on
 a scaffold of their own, the package `bodymod`:
 - `bodymod` (`Module.Build`) builds a native module whose words are
-  written in boru. The body is parsed once, with the parser of the first
-  registry that imports the module, and run for each import on a
+  written in boru. The body is parsed once (by the parser as it is
+  since `boru-on-host`, §4.6; by the first importer's parser until
+  then), and run for each import on a
   registry of its own, its home, which takes the importer's streams, the
   hooks that observe its run, its parser, its base directory and its
   module configuration. The body's `export` calls make the module's
@@ -3713,8 +3714,8 @@ requirements and nothing else, and on each platform every package it
 links is its own, the kernel's or a kernel requirement's. Each fails on
 its mutation: an example that names `core.NewRegistry`, and a `host`
 that imports `basic`. Tier 4's tests import a module from a file, and one
-whose body writes, which its policy refuses. Tier 5 is `lang.New`, and
-moves to the engine with `boru-on-host`.
+whose body writes, which its policy refuses. Tier 5 was `lang.New` then,
+and moved to the engine with `boru-on-host` (its record is below).
 
 **What it costs.** Stripped, for linux/amd64, tier 0 is 6,426,784 bytes
 (6,074,528 before: the engine links the check, which an example on the
@@ -3741,12 +3742,12 @@ graph.
 **Left to later items.** The flag parser of §4.4 and the JSON of §4.3
 were `host-json`'s, whose record follows. `Session` and a line's
 transaction are `session`'s. `lang.Boru` on the engine, tier 5 with it,
-and the options the `boru` command needs that the engine has not — a
-seed, the warnings' hook, the stack a run starts with — are
-`boru-on-host`'s. sdkgen's generated `main` and `words` are rewritten on
-the engine in `sdkgen`, after the release (ruling 14), and the release
-check that builds the examples from the published modules is
-`release-tools`'.
+and the options the `boru` command needs that the engine had not — a
+seed, the warnings' hook, the bound on the stack that nested runs hold —
+were `boru-on-host`'s, and are done (below). sdkgen's generated `main`
+and `words` are rewritten on the engine in `sdkgen`, after the release
+(ruling 14), and the release check that builds the examples from the
+published modules is `release-tools`'.
 
 Done for `host-json`. Data crosses the boundary through five things of
 the package, and none of them goes through source text.
@@ -3893,12 +3894,108 @@ character outside ASCII mangled, and its bridge to Go answers `0` for
 the type `Integer gt 10`; both are the kernel's to put right.
 
 **Left to later items.** `Session` and a line's transaction are
-`session`'s. `lang.Boru` on the engine, tier 5 with it, `boru`'s REPL
-printing through `host.Print`, and the options the `boru` command needs
-that the engine has not are `boru-on-host`'s. sdkgen's generated `main`
-and `words` are rewritten on the engine in `sdkgen`, after the release
-(ruling 14), and the release check that builds the examples from the
-published modules is `release-tools`'.
+`session`'s. `lang.Boru` on the engine, tier 5 with it, and the options
+the `boru` command needs that the engine had not were the first slice of
+`boru-on-host`, whose record follows; `boru`'s REPL printing through
+`host.Print` is its second. sdkgen's generated `main` and `words` are
+rewritten on the engine in `sdkgen`, after the release (ruling 14), and
+the release check that builds the examples from the published modules
+is `release-tools`'.
+
+**`boru-on-host`, the language on the engine.** Done, as the item's
+first slice. Every registry of the language's is built by an engine:
+`lang.New` and `native.DefaultRegistry` call `host.New`, and a host that
+wants the whole language calls it the same way. So a builder who starts
+at tier 0 and ends at tier 5 changes a list of sets and no call (§4.1),
+and there is one way a registry of boru's is built.
+
+- **What the engine gained.** Five options the `boru` command has and
+  the engine had not: `Options.Seed`, which makes the IDs a program sees
+  repeat; `Options.Warn`, which hears the kernel's warnings;
+  `Limits.Stack`, the stack the runs nested at once may hold;
+  `Limits.ScopeSteps`, the steps one scope of a program may take; and
+  `Limits.Tape`, the growth of a run's tape. Each is set on every
+  registry the engine builds — the program's, the check's, a module
+  body's — but the seed, which a body takes from its importer.
+  `host.Built(r)` says whether an engine built a registry.
+- **The language in three pieces.** `lang.Sets()` is the language's
+  words as sets, in the order `lang` installed them, then the loader of
+  the modules a file holds and the note that lets `describe` run the
+  examples of a word registered later. `lang.Grant(p)` is what a program
+  reaches outside the run: the policy first, then the process's files,
+  the formats and extensions, the one reader over the input and the
+  table store. `lang.Modules` resolves the 31 modules behind the policy
+  gate. The environment, the script's arguments and the terminal's
+  probe are in none of them, as they were in no default registry:
+  `lang.New` grants them from its options, and a host from a set of its
+  own.
+- **A module's body.** Its registry is built by the engine that built
+  its importer's (`host.BodyBuilder`), with a table store of its own,
+  and the loader makes it its importer's (§6.6). One function builds it,
+  `native.ModuleBody`, which the home of a module written in boru,
+  `Debug.disasm`'s registry and boru:test's replay take too. So a body
+  has the words a host declared (`eng.Command`), where it had the
+  language alone. For a registry no engine built — a caller's own, with
+  `native.Register` — a body is a default registry, as it was.
+- **Tier 5** (`examples/go/tier5`) is tier 4 with the three pieces in
+  place of its lists, in 134 lines. It checks a program before it runs
+  it, ends a run on an interrupt and prints through `host.Print`, none
+  of which it did, and its tests import a file's module that calls the
+  host's own word. `TestTierExamplesAreBuiltOnHost` holds all six
+  examples to the engine.
+
+*What changes for a program.* The limits a host or a user sets hold in
+a module's file. `lang.Options.Steps` and `lang.Options.Tape`
+(`boru run --options steps:N`, `tape:…`) were set on the program's
+registry alone, and a module body's registry had the kernel's defaults:
+under `--options steps:1000` a scope of 1,200 steps ran to its end in an
+imported file and in a function it exported, and under
+`--options steps:100000000` a long loop in a module's function was
+stopped at the default 10,000,000. Both now meet the limit given, as the
+program's own top level does (the binaries of before and after, run on
+one program each way). A default registry has a parser, the engine's:
+an import of a file, `Vm.run`, `Debug.disasm` and a module written in
+boru work on `native.DefaultRegistry()`, where they answered that no
+parser was configured; every caller that ran source set one already,
+and three tests that held the refusal now take the parser away first. A
+provider handed to `DefaultRegistry` is a set, so its words are in a
+module body. And `lang/go` requires `host/go`.
+
+*Found in review and fixed here (NUR573).* A module of the language's
+that is written in boru — `boru:cli`, `boru:repl`, `boru:sift`,
+`boru:test`, `boru:vault-tui` — had its body parsed once for the process
+by the parser of the registry that imported it first. An engine's parser
+keeps the engine's limit on a source's size, so an engine with
+`Limits.SourceBytes` below a body's size (they run from 2,067 to 48,501
+bytes) refused the module, and the one parse held that refusal for every
+engine the process built afterwards, a `lang.New` among them. The body
+is the library's text and not a source a program hands over: `bodymod`
+reads it with the parser as it is, as the formatter reads its embedded
+stylesheet, and the limit holds for what a program brings — its own
+source, and a module's file. `bodymod`'s
+`TestBuildReadsTheBodyWhateverTheImportersParserRefuses` holds the
+scaffold to it, and `lang`'s
+`TestASourceLimitIsNotForTheLanguagesOwnModules` imports every module
+the language offers under a limit of 64 bytes, in a process of its own.
+
+*What it costs.* Stripped, for linux/amd64, `boru` is 33,816,736 bytes
+(33,722,528 before) and tier 5 29,094,048 (28,991,648): the engine. A
+run of `boru -e 1`, the median of 400 interleaved runs, is 12.33 ms
+(12.57 before, which is no change: tier 4, which the slice does not
+touch, read 12.39 and 12.51 in the same runs). Tier 5's `greet "world"`
+is 14.67 ms (13.12 before), measured with two builds between them: on
+the engine with neither the check nor the interrupt's watch it is 13.21,
+so the construction costs what it did; with the watch, 13.61; and the
+check, whose second registry is the whole language's, is the rest. Over
+three such measurements the check was 1.1 to 1.4 ms and the whole
+difference 1.5 to 1.9.
+
+*Left to the second slice and after.* `boru`'s REPL on `host.Session`
+and the loop, printing through `host.Print`. A sandbox a program makes
+with `boru:vm` is still built by the language and not by the engine: it
+has the language's words and none of a host's own. The SDK words'
+manager is on the program's registry alone, so in a module's body an
+API word answers that none is configured; that is as it was.
 
 ---
 
@@ -4642,7 +4739,9 @@ what the program reaches.
 A host on `host` has the same builder. It gives praxis's loader the
 engine's registry for a module body (`host.BodyBuilder`, as tier 4 of
 the examples does), and the loader's `Body` makes that registry its
-importer's.
+importer's. The language is such a host since `boru-on-host` (§4.6): a
+body's registry is built by the engine that built its importer's, so it
+also has the engine's limits and the words its host declared.
 
 ---
 
@@ -4892,7 +4991,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `host-json` | JSON in and out (done, §4.6: `host.FromJSON` and `host.JSONValues`, a reader of the package's own that is strict and places its refusals; `host.ToJSON`, which refuses what JSON cannot say; `host.Print`, which the tier examples now print with; and `host.Flags`, for `--arg`, `--json`, `--file` and `--json-file`, which opens no file itself) | exact integers and key order on a round trip; the targets of §7 |
 | `session` | `Session` and `host/repl`. In slices: a rollback that keeps the registry's type table (done, §5.1); the session and the loop (done, §5.1: `host.Session`, whose line is a transaction on the program's registry and the static check's; the package `host/go/repl`, the loop over a reader and a writer; and `tier2 --repl`, the example) | a failed line leaves no definition behind; scripted-session tests |
 | `term` | `host/term/go` on `chzyer/readline` (done, §5.1: the module, whose editor the loop reads with at a terminal, with the history file, completion, colour and Ctrl-C; the loop's `Recorder` and `Completer`; a seventh check of the tier gate; and `examples/go/terminal`, since the editor's library links `net` and tier 2 does not) | multi-line entry, history, completion, Ctrl-C returns to the prompt |
-| `boru-on-host` | `lang.Boru` and boru's own REPL on `host`; HOWTO corrected | the existing REPL tests pass against the new loop |
+| `boru-on-host` | `lang.Boru` and boru's own REPL on `host`; HOWTO corrected. In slices: the language on the engine (done, §4.6: five options the engine had not; `lang.Sets`, `lang.Grant` and `lang.Modules`, from which `lang.New` and a host build the same registries; a module body built by its importer's engine; tier 5 on the engine, checked, with the tier gate holding all six examples); boru's REPL on `host.Session` and the loop | the existing REPL tests pass against the new loop |
 
 **Dependencies and release**
 

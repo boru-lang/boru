@@ -12,7 +12,7 @@ import (
 
 // Wave-6 agent-D coverage for the modules package infrastructure: the
 // registry-construction error arm of Resolve and of the Install*Exports
-// helpers (driven through the newDefaultRegistry /
+// helpers (driven through the newModuleBody /
 // newDefaultRegistryWithPolicy seams, design/TEST-SEAMS.10.md), the
 // transplant-failure arms, the per-module install=false policy compile failure,
 // registerCollisionInstall's check-mode re-analysis arm, and assorted small
@@ -32,27 +32,27 @@ import (
 // errSeam6D is the sentinel injected through the construction seams.
 var errSeam6D = errors.New("seam6d: registry construction declined")
 
-// seam6dFailRegistryAfter swaps the newDefaultRegistry seam for a stub that
+// seam6dFailRegistryAfter swaps the newModuleBody seam for a stub that
 // succeeds `succeed` times and then fails with errSeam6D, and the
 // newDefaultRegistryWithPolicy seam for one that always fails. Both are
 // restored via t.Cleanup.
 func seam6dFailRegistryAfter(t *testing.T, succeed int) {
 	t.Helper()
-	orig := newDefaultRegistry
+	orig := newModuleBody
 	origPol := newDefaultRegistryWithPolicy
 	calls := 0
-	newDefaultRegistry = func(providers ...func(*native.Registry)) (*native.Registry, error) {
+	newModuleBody = func(parent *native.Registry) (*native.Registry, error) {
 		calls++
 		if calls > succeed {
 			return nil, errSeam6D
 		}
-		return orig(providers...)
+		return orig(parent)
 	}
 	newDefaultRegistryWithPolicy = func(p policy.Policy, providers ...func(*native.Registry)) (*native.Registry, error) {
 		return nil, errSeam6D
 	}
 	t.Cleanup(func() {
-		newDefaultRegistry = orig
+		newModuleBody = orig
 		newDefaultRegistryWithPolicy = origPol
 	})
 }

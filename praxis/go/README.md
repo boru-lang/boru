@@ -209,7 +209,9 @@ has twenty-six packages so far:
   a word of the module does nothing the program's policy refuses the
   program. The body's own imports are the host's code and not the
   program's: `Host.Loading` brackets the body's run, and a host admits
-  them there (`praxis.LibraryLoad`). A body is parsed once and run for
+  them there (`praxis.LibraryLoad`). A body is parsed once, by the
+  parser as it is — it is the host's text, and a limit an importer keeps
+  on the size of a program's sources is not for it — and run for
   each registry that imports it. A module may ask to be a coverage
   source (`Cover`), to take the importer's capability slots the host
   names (`Inherit`, with `Host.Inherited`; a home that does not ask has
