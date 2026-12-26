@@ -5235,8 +5235,13 @@ that cannot be pinned is found by the change that causes it, not on the
 day of the release. The look is a second opinion — it reads each tagged
 `go.mod` as text, where the release script asks the `go` command — and
 finds what an install of the command cannot: a library tagged with a
-`replace`, a tag that is not on the release branch, a main the release
-changed.
+`replace`, a tag that is not on the release branch, a module tagged
+twice or not at all, a tag that is no module's, a main the release
+changed. It looks at the tags the release made — the ones the remote
+did not have before it — and not at each module's highest: a
+pre-release tag of a commit of main's sorts above every release, and
+the automated review of the slice showed the look taking one for the
+release's.
 
 `basic/go`, `lang/go` and `cmd/go` each had a `publish` target of its
 own, a second way to release: it pinned the module on main, left its
@@ -5245,17 +5250,20 @@ pushed its tag at once. They are removed.
 
 The scripts run in tests on a made-up repository of three modules, one
 of which requires a module from elsewhere (`test/go/release`): fourteen
-tests, and 128 alterations of the three scripts, one at a time, each
+tests, and 134 alterations of the three scripts, one at a time, each
 failed by a test. The tests release that repository over and over with
 the real `go` command and git, which takes longer than every other
-package of `test/go` together — 70 s on four cores — so they are a
+package of `test/go` together — 75 s on four cores — so they are a
 package, a CI job (`test-release`) and a commit-gate lane of their own:
 the gate runs them when a release script or the tests changed, and the
 lanes that were there keep their times. The lane runs the tests every
 time (`-count=1`), and a test holds it to that: the `go` command's test
 cache does not see a file outside a test's own module change, and the
 scripts are outside it, so a changed script would be answered by the
-result of the old one.
+result of the old one. And they run the scripts with no heartbeat
+(`HEARTBEAT=0`), but for the heartbeat's own test: they read the error
+stream to its last byte, and at the default a "still running" line is
+there or not by how fast the machine is — the review's other finding.
 
 Left for the second slice: the library lane, the check that the public
 proxy and the checksum database answer for each tag, and the API diff.

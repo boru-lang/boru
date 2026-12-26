@@ -160,7 +160,13 @@ func newReleaseRig(t *testing.T) *releaseRig {
 	}
 	r.env = append(r.env,
 		"HOME="+home, "GIT_CONFIG_GLOBAL="+filepath.Join(home, "gitconfig"), "GIT_CONFIG_SYSTEM="+os.DevNull,
-		"TMPDIR="+r.tmp, "GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "HEARTBEAT=",
+		"TMPDIR="+r.tmp, "GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=",
+		// No heartbeat (scripts/with-heartbeat.sh: 0 is none). These tests
+		// read the error stream to its last byte, and a "still running"
+		// line is there or not by how fast the machine is: at the default,
+		// a step that takes twenty seconds on a busy one. The heartbeat
+		// has a test of its own, which asks for it.
+		"HEARTBEAT=0",
 		// The go command neither reaches a network nor switches toolchain,
 		// and the machine's module cache is the rig's.
 		"GOPROXY=off", "GOSUMDB=off", "GOFLAGS=", "GOWORK=", "GOTOOLCHAIN=local",
@@ -958,10 +964,16 @@ func TestReleaseVerify(t *testing.T) {
 // that is not on main, with the versions this checkout's tags give, and
 // from a checkout that has one commit of history and no author — a CI
 // job's.
+//
+// One of the checkout's tags is a pre-release, of a commit of main's. It
+// is nobody's last release — the command's next version is its first —
+// and it is not the tag the rehearsal looks at afterwards, though it sorts
+// above the one the release made.
 func TestReleaseRehearsal(t *testing.T) {
 	t.Parallel()
 	r := newReleaseRig(t)
 	r.git(t, r.checkout, "tag", "core/go/v0.2.0")
+	r.git(t, r.checkout, "tag", "cmd/go/v0.5.0-rc.1")
 	r.edit(t, "core/go/core.go", "\"made up\"", "\"made up here\"")
 	local := r.commit(t, "not pushed")
 	remote, mine := r.refs(t, r.remote), r.refs(t, r.checkout)
@@ -1041,7 +1053,13 @@ func TestReleaseRehearsalLooksAtWhatWasReleased(t *testing.T) {
 	}{
 		{"a module's tag is not pushed", [][2]string{
 			{"  tags=\"$tags $m/v$v\"\n", "  [ \"$m\" = more/go ] || tags=\"$tags $m/v$v\"\n"},
-		}, true, "more/go has no tag in the remote"},
+		}, true, "more/go has no new tag in the remote"},
+		{"a module is tagged twice", [][2]string{
+			{"  tags=\"$tags $m/v$v\"\n", "  tags=\"$tags $m/v$v\"\n  [ \"$m\" != core/go ] || { git tag \"$m/v0.0.9\"; tags=\"$tags $m/v0.0.9\"; }\n"},
+		}, false, "the release made two tags for core/go: core/go/v0.0.1 and core/go/v0.0.9"},
+		{"a tag that is no module's", [][2]string{
+			{"  tags=\"$tags $m/v$v\"\n", "  tags=\"$tags $m/v$v\"\n  [ \"$m\" != core/go ] || { git tag stray/v0.0.1; tags=\"$tags stray/v0.0.1\"; }\n"},
+		}, false, "the release made 4 tags, for its 3 modules"},
 		{"the release branch stops short of a tag", [][2]string{
 			{"LINE=$(git rev-parse HEAD)\n", "git reset --quiet --hard HEAD~1\nLINE=$(git rev-parse HEAD)\n"},
 		}, false, "cmd/go/v0.0.1 is not on the release branch"},

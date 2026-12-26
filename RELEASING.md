@@ -145,8 +145,10 @@ workflow again. There is no half-made release to finish by hand.
 - A **rehearsal** (`make release-rehearsal`, `scripts/release-rehearsal.sh [COMMIT]`)
   is the release *with* its push — to a scratch remote on the machine, made for the
   run and removed after it. It then installs the CLI from that remote and looks at
-  what the remote holds: every module tagged on the release branch with no `replace`,
-  the release among `main`'s ancestors, `main`'s files as they were. It releases any
+  what the release put there: one new tag for every module and no other, each on the
+  release branch with no `replace`; the release among `main`'s ancestors; `main`'s
+  files as they were. (The new tags, not each module's highest: a pre-release tag in
+  the repository sorts above every release.) It releases any
   commit, on `main` or not, so **CI rehearses the release of every pull request**
   (the `release-rehearsal` job): a `go.mod` that cannot be pinned is found by the
   change that causes it, not on the day of a release.
