@@ -23,9 +23,13 @@
 // whatever the importer's policy says of them ([Host.Loading]), while what
 // the imported words do stays held to the policy.
 //
-// A body is parsed once, with the parser of the first registry that
-// imports its module, and run again for each import, so each importing
-// registry has a home of its own.
+// A body is parsed once, by the language's parser as it is, and run again
+// for each import, so each importing registry has a home of its own. The
+// body is its host's text and not a source a program hands over, so it is
+// not read by an importer's parser: one that keeps a limit of its host's
+// on a program's sources would refuse the module for that limit, and the
+// one parse would hold the refusal for every registry that imported it
+// afterwards.
 package bodymod
 
 import (
@@ -33,6 +37,7 @@ import (
 	"sync"
 
 	core "github.com/boru-lang/boru/core/go"
+	parser "github.com/boru-lang/boru/parser/go"
 )
 
 // Host is what a module written in boru takes from its host: the language
@@ -108,14 +113,17 @@ type Module struct {
 // (core.ModuleDesc.Src), from which an import adopts the types the body
 // exports.
 //
-// Build refuses an importer with no parser, a body that does not parse,
-// a home h cannot build and a body that fails as it runs.
+// Build refuses an importer with no parser (the home reads what its words
+// are handed with it), a body that does not parse, a home h cannot build
+// and a body that fails as it runs.
 func (m *Module) Build(h Host, parent *core.Registry) (core.ModuleDesc, error) {
 	if parent.ParseFunc == nil {
 		return core.ModuleDesc{}, fmt.Errorf("%s: parser not configured", m.Name)
 	}
 	m.once.Do(func() {
-		m.parsed, m.err = parent.ParseFunc(m.Body)
+		// The parse is every importer's, so it is none's: parent's parser
+		// may refuse what another's would read.
+		m.parsed, m.err = parser.Parse(m.Body)
 	})
 	if m.err != nil {
 		return core.ModuleDesc{}, fmt.Errorf("%s: parse preamble: %w", m.Name, m.err)

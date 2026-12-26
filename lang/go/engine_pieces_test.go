@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"sort"
 	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
 	host "github.com/boru-lang/boru/host/go"
+	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	udk "github.com/voxgig/udk/go"
@@ -287,5 +289,59 @@ func TestNewPointsTheAPIWordsAtItsRegistry(t *testing.T) {
 	}
 	if got := mgr.Options()["registry"]; got != "apis" {
 		t.Errorf("the API words read their models from %v, want the directory given", got)
+	}
+}
+
+// ownProcess is set for the run of this test binary that
+// TestASourceLimitIsNotForTheLanguagesOwnModules starts for itself.
+const ownProcess = "BORU_LANG_TEST_OWN_PROCESS"
+
+// An engine's limit on the size of a source is for what a program hands
+// it, and not for the language's own text (NUR573): every module the
+// language offers is imported under a limit that five of them are past —
+// boru:cli, boru:repl, boru:sift, boru:test and boru:vault-tui are written
+// in boru, in bodies of thousands of bytes — by the engine that has the
+// limit, by one built after it that has none, and by New after both,
+// while a source of the program's past the limit is refused.
+//
+// A module's body is parsed once for the process, so only a process whose
+// first import of each module is the limited engine's shows which parser
+// reads it: the test runs in a process of its own.
+func TestASourceLimitIsNotForTheLanguagesOwnModules(t *testing.T) {
+	if os.Getenv(ownProcess) == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1")
+		cmd.Env = append(os.Environ(), ownProcess+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("in a process of its own: %v\n%s", err, out)
+		}
+		return
+	}
+	const limit = 64
+	ctx := context.Background()
+	names := modules.Names()
+	if len(names) == 0 {
+		t.Fatal("the language offers no module")
+	}
+	limited := pieces(t, nil, host.Options{Limits: host.Limits{SourceBytes: limit}})
+	free := pieces(t, nil, host.Options{})
+	b, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		src := `import "boru:` + name + `"`
+		if _, err := limited.Eval(ctx, src); err != nil {
+			t.Errorf("under a source limit of %d bytes: %s: %v", limit, src, err)
+		}
+		if _, err := free.Eval(ctx, src); err != nil {
+			t.Errorf("with no limit, after the engine that has one: %s: %v", src, err)
+		}
+		if _, err := b.Run(src); err != nil {
+			t.Errorf("New, after the engine that has a limit: %s: %v", src, err)
+		}
+	}
+	var refused *core.BoruError
+	if _, err := limited.Eval(ctx, strings.Repeat("1 ", limit)); !errors.As(err, &refused) || refused.Code != "evaluation_limit" {
+		t.Errorf("a program's source past the limit: %v, want evaluation_limit", err)
 	}
 }

@@ -352,8 +352,13 @@ modules it lists and the registry it disassembles on are the host's.
 - `bodymod/` — the scaffold of a native module written in boru
   (`bodymod.go`). A `Module` is a body of boru source with its `Name`;
   `Build(h, parent)` builds it for an importing registry: it parses the
-  body once (a `sync.Once` holding the parse, or its refusal, with the
-  first importer's parser), builds the module's home with
+  body once, with the parser as it is (`parser.Parse`; a `sync.Once`
+  holds the parse, or its refusal) and not the importer's: the body is
+  the host's text, the same for every importer, and an importer's parser
+  may keep its host's limit on the size of a program's sources
+  (`host.Limits.SourceBytes`), whose refusal the one parse would hold
+  for every registry that imported the module afterwards (NUR573);
+  builds the module's home with
   `Host.NewRegistry(parent)` — for its importer, so the home holds the
   importer's policy and capabilities (NUR572; the module's exported
   functions run there, and a home without the policy would run them

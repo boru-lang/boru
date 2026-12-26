@@ -62,7 +62,12 @@ roles:
   a file ("parser not configured for file import").
   `TestALoaderReadsAModulesFileWithTheEnginesParser` and
   `TestSourceLimitHoldsForAModulesFile` hold this; tier 4's tests import
-  a module's file through praxis's loader.
+  a module's file through praxis's loader. What a set carries for itself
+  is not handed over and not under the limit: a library's module written
+  in boru (praxis's `bodymod`) is read by the parser as it is, once for
+  the process — read by the first importer's parser, an engine with a
+  limit below the body's size refused the module for every engine after
+  it (NUR573; `lang`'s `TestASourceLimitIsNotForTheLanguagesOwnModules`).
 - A grant is not installed on a body. A body gets what its importer's
   loader hands down, and installing a grant afresh would give a module
   the host's authority instead of its importer's.

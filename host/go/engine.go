@@ -41,7 +41,10 @@ type Limits struct {
 	// SourceBytes is the largest source the engine parses: one given to
 	// Eval or Check, and one a word hands the engine's parser — a module's
 	// file, say. A longer one is refused with `evaluation_limit` before it
-	// is parsed. Zero or less sets no limit.
+	// is parsed. Zero or less sets no limit. The limit is on what a
+	// program brings: text a set carries for itself, as a library's
+	// module written in boru is, is the set's to read, and is not
+	// counted.
 	SourceBytes int
 	// Stack is the Go stack, in bytes as the kernel estimates it, that the
 	// runs in progress at once may hold between them: the other half of
@@ -268,9 +271,9 @@ func (e *Engine) wire(r *Registry) error {
 }
 
 // parse reads src as a program: the parser, under the engine's limit on a
-// source's size. It is the one way source is read on an engine's
-// registries, whoever hands it over, so the limit holds for a module's
-// file as it does for what Eval is given.
+// source's size. It is the one way source that is handed over is read on
+// an engine's registries, whoever hands it, so the limit holds for a
+// module's file as it does for what Eval is given.
 func (e *Engine) parse(src string) ([]core.Value, error) {
 	if err := e.admit(src); err != nil {
 		return nil, err

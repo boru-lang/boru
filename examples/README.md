@@ -1014,7 +1014,9 @@ limit its own way. The kernel takes a few million steps a second, but a
 step is one word's call, whatever the word does, so the limit bounds how
 long a program goes on, not the work of each word in it.
 `host.Limits.Depth` bounds how deep a program's runs may nest, and
-`host.Limits.SourceBytes` how long a source may be before it is parsed.
+`host.Limits.SourceBytes` how long a source may be before it is parsed:
+what you hand `Eval`, and a module's file. A module the language brings
+is not the program's source, and is not counted.
 
 **Bound the time.** The context passed to `Eval` is the run's: cancel it,
 or give it a deadline.

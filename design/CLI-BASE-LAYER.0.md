@@ -2348,8 +2348,9 @@ Done for `praxis`, slice 14. The modules written in boru moved to
 praxis, each a package of `praxis/go/modules` that carries its body, on
 a scaffold of their own, the package `bodymod`:
 - `bodymod` (`Module.Build`) builds a native module whose words are
-  written in boru. The body is parsed once, with the parser of the first
-  registry that imports the module, and run for each import on a
+  written in boru. The body is parsed once (by the parser as it is
+  since `boru-on-host`, §4.6; by the first importer's parser until
+  then), and run for each import on a
   registry of its own, its home, which takes the importer's streams, the
   hooks that observe its run, its parser, its base directory and its
   module configuration. The body's `export` calls make the module's
@@ -3959,6 +3960,23 @@ parser was configured; every caller that ran source set one already,
 and three tests that held the refusal now take the parser away first. A
 provider handed to `DefaultRegistry` is a set, so its words are in a
 module body. And `lang/go` requires `host/go`.
+
+*Found in review and fixed here (NUR573).* A module of the language's
+that is written in boru — `boru:cli`, `boru:repl`, `boru:sift`,
+`boru:test`, `boru:vault-tui` — had its body parsed once for the process
+by the parser of the registry that imported it first. An engine's parser
+keeps the engine's limit on a source's size, so an engine with
+`Limits.SourceBytes` below a body's size (they run from 2,067 to 48,501
+bytes) refused the module, and the one parse held that refusal for every
+engine the process built afterwards, a `lang.New` among them. The body
+is the library's text and not a source a program hands over: `bodymod`
+reads it with the parser as it is, as the formatter reads its embedded
+stylesheet, and the limit holds for what a program brings — its own
+source, and a module's file. `bodymod`'s
+`TestBuildReadsTheBodyWhateverTheImportersParserRefuses` holds the
+scaffold to it, and `lang`'s
+`TestASourceLimitIsNotForTheLanguagesOwnModules` imports every module
+the language offers under a limit of 64 bytes, in a process of its own.
 
 *What it costs.* Stripped, for linux/amd64, `boru` is 33,816,736 bytes
 (33,722,528 before) and tier 5 29,094,048 (28,991,648): the engine. A

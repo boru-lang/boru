@@ -247,7 +247,9 @@ builds one tool at each level.
   has one, which reads a file as the host's policy allows — finds it
   there, and `import "./lib.boru"` runs. The parser is under
   `Limits.SourceBytes`: a module's file past the limit is refused as a
-  source given to `Eval` is.
+  source given to `Eval` is. A module a set brings with it, as the
+  language's own written in boru are, is not a source of the program's
+  and is not counted.
 - **Nothing ambient.** An engine reads nothing from the environment and
   writes nothing to the process's streams: a program's input, output,
   modules and capabilities are the ones in the `Options`.
