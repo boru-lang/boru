@@ -324,6 +324,18 @@ names no stream of the process and no terminal.
   program asked to exit with; 1 for a script's first error, for lines
   that could not be read, and for a context that ended. An error at a
   prompt changes no status.
+- **What a read returns is looked at twice.** `ReadString` gives the
+  part of a line that arrived together with the error that stopped it.
+  Only `io.EOF` makes that part a line; with any other error it is
+  dropped and the error ends the loop, or a program cut short would run
+  (`TestAReadThatFailsIsNotALine`). And the context is looked at after
+  the read as well as before: a host wakes a waiting loop by closing its
+  input, and the end of the input must not read as the lines running
+  out (`TestTheContextEndsALoopThatWasWaiting`). Both came from the
+  review of the change.
+- **A line's break is `\n` or `\r\n`, and no more is stripped.** A
+  carriage return elsewhere is the line's own: space to the parser, data
+  in a template string.
 - **The loop listens for no signal** and keeps no state outside a
   `Loop`: a host's signal handler calls `Session.Cancel`.
 

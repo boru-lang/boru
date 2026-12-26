@@ -46,15 +46,23 @@ func (r *lines) ReadLine(prompt string) (string, error) {
 		fmt.Fprint(r.out, prompt)
 	}
 	line, err := r.in.ReadString('\n')
-	if err != nil && line == "" {
+	// A last line with no line break is a line, and the reader says the
+	// input has ended at the next read. A read that failed in any other
+	// way is not: what arrived before it is part of a line, and is not
+	// given out as one.
+	if err != nil && (line == "" || !errors.Is(err, io.EOF)) {
 		if prompt != "" {
-			// The prompt is left with nothing after it: what is written
-			// next starts on a line of its own.
+			// The prompt is left with no line entered after it: what is
+			// written next starts on a line of its own.
 			fmt.Fprintln(r.out)
 		}
 		return "", err
 	}
-	// A last line with no line break is a line: the reader says the
-	// input has ended at the next read.
-	return strings.TrimRight(line, "\r\n"), nil
+	// The line break is a line feed, or a carriage return and a line
+	// feed. A carriage return anywhere else is the line's own: inside a
+	// template string it is data.
+	if text, ended := strings.CutSuffix(line, "\n"); ended {
+		line = strings.TrimSuffix(text, "\r")
+	}
+	return line, nil
 }

@@ -136,9 +136,10 @@ func showLine(w io.Writer, values []core.Value) {
 // the next line. Either way the session is as it was before the line
 // (host.Session).
 //
-// The context is each evaluation's, and the loop looks at it before each
-// line. A read that is waiting for a line is not ended by it: a host that
-// means to end a loop which is waiting closes what the loop reads.
+// The context is each evaluation's, and the loop looks at it before and
+// after it reads each line. A read that is waiting for a line is not ended
+// by it: a host that means to end a loop which is waiting closes what the
+// loop reads, and the status is 1 whatever that read then returns.
 func (l *Loop) Run(ctx context.Context) int {
 	// open is the program the lines so far opened and have not closed.
 	var open pending
@@ -148,6 +149,12 @@ func (l *Loop) Run(ctx context.Context) int {
 			prompt = l.more
 		}
 		line, err := l.editor.ReadLine(prompt)
+		if ctx.Err() != nil {
+			// The context ended while the loop waited for the line.
+			// Whatever the read then returned, the loop was ended, and
+			// a line that came is not run.
+			break
+		}
 		if errors.Is(err, ErrInterrupt) {
 			// The line was given up, and the program it went on with.
 			open = pending{}

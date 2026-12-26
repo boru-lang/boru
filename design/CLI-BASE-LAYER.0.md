@@ -4024,8 +4024,8 @@ editor's completion need them, and they are the engine's to answer.
 prompt (`> `) and a second (`. `) while a structure is open, the
 program evaluated when it closes, and what it left shown on one line.
 The commands begin with `/`: `/help`, `/quit`, `/stack [n]` and
-`/describe [name]`, and the host's own beside them, which may not take
-a built-in's name. `/describe` shows what the kernel knows of a name —
+`/describe [name]`, and the host's own beside them, or in place of
+one. `/describe` shows what the kernel knows of a name —
 its signatures, its documentation and examples, escaped as a report
 is; the richer descriptions are `lang`'s, and a host that has them
 replaces the command. `Show` and `Report` replace how a result and an
@@ -4101,6 +4101,15 @@ loop adds 49 KB to a binary that has the engine. `tier2 --repl` is the
 example: the tier 2 program with a loop over a session that keeps its
 stack, a command of its own, and a script from a pipe, and the guide
 has its transcript.
+
+The review of the change found two more, in what the loop makes of a
+read. A read that failed part-way through a line gave the loop the part
+that had arrived, as a line, and the loop ran it: a program cut short.
+Only the end of the input makes a line of what came before it now, and
+any other failure ends the loop with status 1. And a loop whose context
+ended while it waited for a line, which a host then woke by closing the
+input, returned 0, as if the lines had run out: the loop looks at the
+context after a read as well as before, and returns 1.
 
 *Known limits, each documented where a host's author reads.* A read
 that blocks is not ended by the context: `Run` returns when the line

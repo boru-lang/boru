@@ -457,6 +457,15 @@ func TestTheLoopsReader(t *testing.T) {
 		t.Errorf("status %d", status)
 	}
 
+	// The break that ends a line is a line feed, with the carriage
+	// return before it if there is one. Any other carriage return is the
+	// line's: data in a template string, here, and space after the 7.
+	out, status = run(t, s, repl.Options{Script: true, In: strings.NewReader("size `a\r\r\nb`\r\n7\r")})
+	same(t, out, "4\n7\n")
+	if status != 0 {
+		t.Errorf("status %d", status)
+	}
+
 	l, err := repl.New(s, repl.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -602,5 +611,98 @@ func TestALongStructure(t *testing.T) {
 	same(t, out, "400\n{id:399 name:'item 399'}\n")
 	if status != 0 {
 		t.Errorf("status %d", status)
+	}
+}
+
+// broken is input that fails part-way: its text, then an error, then the
+// end of the input.
+type broken struct {
+	text   string
+	err    error
+	failed bool
+}
+
+func (b *broken) Read(p []byte) (int, error) {
+	if b.text != "" {
+		n := copy(p, b.text)
+		b.text = b.text[n:]
+		return n, nil
+	}
+	if !b.failed {
+		b.failed = true
+		return 0, b.err
+	}
+	return 0, io.EOF
+}
+
+// A read that fails is not a line. What had arrived of the line it failed
+// in is part of a line, and running it would run a program cut short: the
+// loop ends with the failure, and status 1. Only the end of the input
+// makes a line of what came before it.
+func TestAReadThatFailsIsNotALine(t *testing.T) {
+	for _, asScript := range []bool{true, false} {
+		s := session(t, host.Options{})
+		in := &broken{text: "1 add 2\ndef x 5", err: errors.New("the stream broke")}
+		out, status := run(t, s, repl.Options{Script: asScript, Prompt: "> ", In: in})
+		if status != 1 || !strings.Contains(out, "reading a line: the stream broke") {
+			t.Errorf("script=%v: status %d, and the loop wrote:\n%s", asScript, status, out)
+		}
+		if !strings.Contains(out, "3\n") {
+			t.Errorf("script=%v: the line before the failure was to run; the loop wrote:\n%s", asScript, out)
+		}
+		if v, defined := s.Engine().Lookup("x"); defined {
+			t.Errorf("script=%v: the line the read failed in was run: x is %s", asScript, v.String())
+		}
+	}
+}
+
+// waiting is an editor whose read is waiting when the context ends: it
+// ends the context itself, and then returns what a host's closing of the
+// input would give it — the end of the input, or the line that had come.
+type waiting struct {
+	before []string
+	cancel context.CancelFunc
+	line   string
+	err    error
+}
+
+func (w *waiting) ReadLine(string) (string, error) {
+	if len(w.before) > 0 {
+		line := w.before[0]
+		w.before = w.before[1:]
+		return line, nil
+	}
+	w.cancel()
+	return w.line, w.err
+}
+
+// A loop whose context ended while it waited for a line ends with status
+// 1, whatever the read then returned: the end of the input is not the
+// lines running out, and a line that came is not run.
+func TestTheContextEndsALoopThatWasWaiting(t *testing.T) {
+	for name, w := range map[string]*waiting{
+		"the input ended":             {err: io.EOF},
+		"a line came":                 {line: `def y 1`},
+		"the input ended in a list":   {before: []string{`def y [1`}, err: io.EOF},
+		"a line came to end the list": {before: []string{`def y [1`}, line: `]`},
+	} {
+		for _, asScript := range []bool{true, false} {
+			ctx, cancel := context.WithCancel(context.Background())
+			w.cancel = cancel
+			lines := *w
+			s := session(t, host.Options{})
+			var out bytes.Buffer
+			l, err := repl.New(s, repl.Options{Editor: &lines, Out: &out, Script: asScript})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status := l.Run(ctx); status != 1 || out.Len() != 0 {
+				t.Errorf("%s, script=%v: status %d, and the loop wrote %q; want 1 and nothing", name, asScript, status, out.String())
+			}
+			if v, defined := s.Engine().Lookup("y"); defined {
+				t.Errorf("%s, script=%v: a line was run after the context ended: y is %s", name, asScript, v.String())
+			}
+			cancel()
+		}
 	}
 }

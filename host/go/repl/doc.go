@@ -48,6 +48,12 @@
 // session keeps the stack. A host that means to run a file as one program
 // gives it whole to [host.Engine.Eval].
 //
+// A line ends at a line feed, or at a carriage return and a line feed,
+// and a program over several lines has a line feed between them. The last
+// line needs no line break. A read that fails is not the end of the
+// input: what had arrived of a line is not run, and the loop ends with
+// the failure and status 1.
+//
 // # Interrupts and completion
 //
 // The loop listens for no signal. A host that wants Ctrl-C to end the
