@@ -34,10 +34,11 @@ func echoProgram(tb testing.TB, n int) (*core.Registry, []core.Value) {
 // the program: enough that the span is long against the clock. A Windows
 // program's clock moves at the system's clock ticks and not between them
 // (the Go runtime reads the interrupt time there, nanotime1), so a span
-// shorter than a tick reads as nothing, or as a whole tick. One run of a
-// thousand calls, under half a millisecond, read 0s in two of the daily
-// build's Windows runs and about a quarter of its time in a third, and
-// the ratio below came out +Inf and 4.4 over a cost that was flat.
+// shorter than a tick reads as nothing, or as whatever the clock moved by
+// meanwhile. One run of a thousand calls read 0s in two of the daily
+// build's Windows runs and 372µs in a third, where sixteen thousand calls
+// cost between 1.3µs and 1.7µs each, and the ratio below came out +Inf and
+// 4.4.
 const dispatchCalls = 64_000
 
 // echoPerCall answers the time a call takes in echoProgram(n): programs of
