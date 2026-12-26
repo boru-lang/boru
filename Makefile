@@ -1,4 +1,4 @@
-.PHONY: all brand-audit build install test test-race test-32bit test-module test-modcache commit-gate test-ts test-ts-core test-ts-parser test-ts-parser-package vet fmt fmt-docs lint vuln bench clean cover cover-gate cover-profile cover-check cover-html cover-html-open \
+.PHONY: all brand-audit build install test test-race test-32bit test-module test-modcache commit-gate test-ts test-ts-core test-ts-parser test-ts-parser-package vet fmt fmt-docs lint vuln tidy updates-check bench clean cover cover-gate cover-profile cover-check cover-html cover-html-open \
         spec-gen spec-test crossdiff parser-crossdiff parser-parity cover-gate-core cover-gate-check cover-gate-parser \
         fuzz \
         publish publish-basic publish-lang publish-cmd release tags \
@@ -360,6 +360,19 @@ tiers:
 # release a binary is built with). scripts/vuln.sh is the definition.
 vuln:
 	@scripts/vuln.sh
+
+# tidy — every module's go.mod and go.sum as `go mod tidy` writes them,
+# each module on its own go.mod and after the modules it requires. It is
+# what a dependency update that left a module behind needs: run it on the
+# update's branch. updates-check is the check, and CI's `updates` step: the
+# same tidiness, and the update bot's configuration against go.work.
+# scripts/updates.sh is the definition.
+tidy:
+	@scripts/updates.sh tidy
+
+updates-check:
+	@scripts/updates.sh bot-check
+	@scripts/updates.sh tidy-check
 
 # ---- performance baseline ----------------------------------------------
 #

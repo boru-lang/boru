@@ -73,9 +73,11 @@ the no-copy ratchet on them (`make vet-copies`: every module's copies of a
 tests (the changed packages of `lang/go` and `cmd/go`), the langspec gates
 over a smoke corpus plus every spec file the change touched, the purity
 gate (`make purity-gate`) when a pure module, its gate or the kernel
-changed, and the knowledge graph when docs, tooling or a `go.mod`
+changed, the knowledge graph when docs, tooling or a `go.mod`
 changed — with the graph pipeline's own suite (`make -C kg check test`)
-when the pipeline's code did
+when the pipeline's code did — and the dependency-update check
+(`scripts/updates.sh`: the update bot's module list, and every `go.mod`
+and `go.sum` tidy) when a `go.mod`, a `go.sum` or `go.work` did
 (`scripts/commit-gate.sh` is the definition). Before a push, `make
 ci-local` runs exactly the steps CI runs (`scripts/ci-steps.sh` is the
 one definition both share); CI runs the

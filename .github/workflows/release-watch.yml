@@ -1,0 +1,99 @@
+name: Release watch
+
+# The vulnerability gate over the LAST RELEASE, once a day.
+#
+# ci.yml runs the gate (scripts/vuln.sh) on every push and pull request,
+# and the daily build runs it over main. Both answer for main. What people
+# have installed is the last release, and a vulnerability published after
+# it was cut is in it for good: nothing here changes a released module.
+# This run says when that has happened, so that a release carrying the fix
+# can follow.
+#
+# It scans the `release` branch — the snapshot of main a release is cut
+# from, its modules pinned to each other's tags (scripts/release.sh) — with
+# TODAY's gate from main, each module on its own go.mod, as whoever
+# requires it resolves it.
+#
+# Its own workflow and not a job of the daily build, on purpose. A release
+# is cut only from a commit the daily build passed
+# (scripts/release-gate.sh): a daily job that fails while the last release
+# is vulnerable would hold back the very release that fixes it.
+#
+# Until the first release there is no `release` branch: the run says so
+# and passes.
+#
+# By hand: `gh workflow run release-watch.yml`. With `-f ref=<branch or
+# tag>` it scans that instead and reports nothing — which is how the scan
+# itself can be tried while there is no release (`-f ref=main`).
+
+on:
+  schedule:
+    # 05:29 UTC: off the hour, and after the daily build's 04:41.
+    - cron: '29 5 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: a branch or tag to scan in place of the last release
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  vuln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the release
+        id: release
+        env:
+          ASKED: ${{ inputs.ref }}
+        run: scripts/ci-steps.sh release-ref "$ASKED" >> "$GITHUB_OUTPUT"
+
+      # The release's tree beside main's tools: the gate, the setup action
+      # and the Go release they choose are today's.
+      - uses: actions/checkout@v4
+        if: steps.release.outputs.ref != ''
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          path: last-release
+
+      - uses: ./.github/actions/setup
+        if: steps.release.outputs.ref != ''
+        with:
+          tools: vuln
+
+      - name: Scan the release
+        if: steps.release.outputs.ref != ''
+        run: scripts/ci-steps.sh vuln-release last-release
+
+  # A scheduled run fails where nobody is watching: the workflow keeps one
+  # ci-health issue open while the scan of the last release fails, and
+  # closes it when the scan passes again (scripts/scheduled-issues.sh). A
+  # run on a branch, or of another ref, reports nothing.
+  report:
+    needs: vuln
+    if: always() && github.ref == 'refs/heads/main' && inputs.ref == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release watch health issue
+        run: scripts/scheduled-issues.sh health 'Release watch is failing' "$NEEDS"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: ${{ github.workflow }}
+          NEEDS: ${{ toJSON(needs) }}
+          HEALTH_ADVICE: >-
+            The run's report says which of two things it is. A module of
+            the last release reaches a known vulnerability in a dependency:
+            nothing changes a released module, so raise the requirement on
+            main (the report names the version that fixes it) and cut a
+            release that carries it. Or the scan did not run: fix that like
+            any red build.

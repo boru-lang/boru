@@ -30,6 +30,12 @@
 #   scripts/vuln.sh [-m "dir dir …"]    default: every module the Makefile lists
 #   VULNDB=<url> scripts/vuln.sh        another database (file:// for a local copy)
 #   VULN_HEARTBEAT=<seconds>            how often a running scan says so (20)
+#   VULN_ROOT=<dir>                     the tree to scan (default: this
+#                                       repository) — another checkout, with
+#                                       its own Makefile's module list. The
+#                                       release watch scans the last release
+#                                       this way, with today's gate
+#                                       (.github/workflows/release-watch.yml).
 #
 # The report is on stdout. Progress is on stderr: a line as each module's
 # scan ends, and the heartbeat. test/go/docexamples/vulngate_test.go runs
@@ -42,7 +48,7 @@
 # go1.27 or later". CI's setup installs the right one; locally, put it
 # first on PATH.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "${VULN_ROOT:-$(dirname "$0")/..}" || exit 1
 
 modules=""
 while [ $# -gt 0 ]; do

@@ -157,10 +157,12 @@ It runs gofmt, vet and golangci-lint on the touched modules (in parallel),
 the no-copy ratchet on them (`make vet-copies`, whose per-module ceilings
 only go down), the touched modules' unit tests (for `lang/go` and `cmd/go`
 the changed packages only — their full suites are CI's), the langspec gates
-over a smoke corpus plus every spec file the change touched, and the
+over a smoke corpus plus every spec file the change touched, the
 knowledge graph when docs, tooling or a `go.mod` changed (with the
-graph pipeline's own suite when its code did); `scripts/commit-gate.sh` is
-the definition and prints each lane's time against the ceiling. Before a
+graph pipeline's own suite when its code did), and the dependency-update
+check when a `go.mod`, a `go.sum` or `go.work` did (below, *Dependency
+updates*); `scripts/commit-gate.sh` is the definition and prints each
+lane's time against the ceiling. Before a
 push, `make ci-local` runs exactly the steps CI runs, in CI's order
 (`scripts/ci-steps.sh` is the one definition both share); CI runs the same
 steps as parallel jobs, each under the same three-minute ceiling, and
@@ -236,9 +238,10 @@ a comment. To act on one:
 A green day never closes a fuzz issue: tomorrow's seeds generate
 different programs, so only the fix closes it. Separately, each scheduled
 workflow keeps one `ci-health` issue ("Daily build is failing", "Merged
-coverage gate is failing"). It opens while the workflow is red on `main`
-and closes itself when the workflow is green again. To check the issue
-plumbing end to end, run `gh workflow run daily.yml -f selftest=true`.
+coverage gate is failing", "Release watch is failing"). It opens while
+the workflow is red on `main` and closes itself when the workflow is green
+again. To check the issue plumbing end to end, run `gh workflow run
+daily.yml -f selftest=true`.
 
 A job of the daily build that ends `cancelled` after fifteen minutes with
 no step run was never given a runner: GitHub's record of it has
@@ -257,6 +260,55 @@ cd lang/go && go test ./native/ -run TestSomething -v
 cd cmd/go  && make build        # builds cmd/go/bin/boru
 cd wpg     && make wasm          # builds the docs/ wasm playground
 ```
+
+### Dependency updates
+
+An update bot (`.github/dependabot.yml`) opens grouped pull requests on
+Monday mornings. The Go modules' third-party requirements come in four
+groups — `golang-x`, `tabnas`, `charm` (the terminal libraries), and
+`go-modules` for the rest — and the GitHub Actions the workflows use in a
+fifth. A version is not proposed in its first week. Every third-party
+module stands at one version across the workspace, so one pull request
+raises a group's requirements in every module that names them, directly
+or indirectly.
+
+The bot is given the workspace's modules in dependency order, a module
+after every module it requires, and updates each with the ones before it
+already changed. `scripts/updates.sh bot-sync` writes that list from
+`go.work`: run it after adding, removing or moving a module. CI's
+`updates` step and the commit gate fail while the list and `go.work`
+disagree, and a `go.mod` beside the workspace fails
+`TestEveryGoModuleIsUpdatedOrExcused` until it is in `go.work` or named
+in that test with its reason.
+
+When one of the bot's pull requests is red:
+
+- **The `updates` step says a module is not tidy.** The update left that
+  module behind; the step prints which, and the lines that differ. Run
+  `make tidy` on the pull request's branch and commit what it changes.
+  `make updates-check` is the same check locally.
+- **A build or a test fails.** The new version changed something the
+  code, or a test, stood on. Fix it on the branch; or fix `main` first
+  and bring the branch up to date with it.
+- **To hold a dependency back**, name it under `ignore:` in the bot's
+  file with the reason. That list is what the bot leaves alone today: the
+  aontu and voxgig modules (held with the SDK work), the parts of
+  `modernc.org/sqlite` that move only with it, and new major lines of the
+  terminal libraries. Lifting a hold is deleting its line.
+
+The knowledge graph does not go stale on an update: its freshness check
+reads a `go.mod`'s module path and sibling requirements, nothing else.
+The bot does not update the npm packages.
+
+A vulnerability does not wait for Monday. The gate (`make vuln`) blocks
+every pull request and runs over `main` in the daily build. The last
+release has its own watch, `release-watch.yml`: every day it scans the
+`release` branch with today's gate. A release cannot be changed, so its
+health issue asks for a release that carries the fix; and it is a
+workflow of its own because a release waits for a green daily build, which
+a vulnerable last release must not hold back. Until the first release
+there is nothing to scan and the run says so: `gh workflow run
+release-watch.yml -f ref=main` runs the scan itself, over `main`.
 
 ### Transient tasks report progress
 

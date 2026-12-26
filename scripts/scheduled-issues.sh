@@ -29,6 +29,9 @@
 #             open. The daily build runs it on demand (its selftest input).
 #
 # RUN_URL names the run in every issue and comment, WORKFLOW the workflow.
+# HEALTH_ADVICE is what a health issue tells its reader to do, for a
+# workflow whose failure is not main's to fix like a red build (the
+# release watch's: a release cannot be changed, only followed).
 # DRY_RUN=1 prints each write instead of making it; reads still happen.
 # Needs gh and jq, and a token that may write issues.
 set -euo pipefail
@@ -198,7 +201,8 @@ cmd_findings() { # cmd_findings <findings.jsonl>
 }
 
 cmd_health() { # cmd_health <title> <needs json>
-  local title=$1 needs=$2 label=${HEALTH_LABEL:-ci-health} failed num body
+  local title=$1 needs=$2 label=${HEALTH_LABEL:-ci-health} failed num body advice
+  advice=${HEALTH_ADVICE:-"Look at the run's jobs and fix main like any red build. A fuzz finding also has its own \`fuzz\` issue with the program and how to reproduce it."}
   failed=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled")
     | "\(.key) (\(.value.result))"' <<< "$needs" | paste -sd ',' - | sed 's/,/, /g')
   ensure_label "$label" e11d21 "A scheduled workflow is failing; closes itself when it passes again"
@@ -217,7 +221,7 @@ cmd_health() { # cmd_health <title> <needs json>
 
 Failed: $failed.
 
-Look at the run's jobs and fix main like any red build. A fuzz finding also has its own \`fuzz\` issue with the program and how to reproduce it. This is the workflow's one health issue: a later failure adds a comment here, and the next green run closes it.
+$advice This is the workflow's one health issue: a later failure adds a comment here, and the next green run closes it.
 EOF
       num=$(create_issue "$label" "$title" "$body")
       rm -f "$body"

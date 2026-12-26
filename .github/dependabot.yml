@@ -1,0 +1,123 @@
+# The update bot: grouped pull requests, once a week.
+#
+# How to read one of its pull requests and how to finish one that is red:
+# AGENTS.md, "Dependency updates". The decisions here, and what was
+# measured to make them: design/CLI-BASE-LAYER.0.md §9, "Staying current".
+#
+# Not here, on purpose:
+#   - npm. The TypeScript packages hold the parser family at the line the
+#     Go modules have left (parity work in progress), and editors/ is not
+#     built by CI: an update there would be merged on nothing.
+#   - editors/tree-sitter/bindings/go. A generated binding outside the
+#     workspace, which no job builds.
+version: 2
+updates:
+  # ---- Go modules ----------------------------------------------------------
+  - package-ecosystem: gomod
+    # Every module of the workspace, and never "/": in the directory that
+    # holds go.work the bot runs `go work sync`, which rewrites every go.mod
+    # to the highest version any module names.
+    #
+    # In dependency order. The bot updates a directory with the files it has
+    # already changed in the ones before it, so a module that comes after
+    # everything it requires is updated — and tidied — against its siblings
+    # as the same pull request leaves them. `scripts/updates.sh bot-check`
+    # (CI's `updates` step) fails when this list and go.work disagree.
+    directories:
+      # BEGIN modules — written by `scripts/updates.sh bot-sync`, never by hand
+      - /core/go
+      - /check/go
+      - /parser/go
+      - /basic/go
+      - /calc/go
+      - /pure/go
+      - /host/go
+      - /host/term/go
+      - /pure/format/go
+      - /praxis/go
+      - /praxis/sdk/go
+      - /praxis/sqlite/go
+      - /pure/query/go
+      - /lang/go
+      - /cmd/go
+      - /examples/go
+      - /test/solardemo
+      - /test/specfix
+      - /test/go
+      - /tools/puritygate
+      - /tools/vetcopies
+      - /wpg
+      # END modules
+    schedule:
+      interval: weekly
+      day: monday
+      # Clear of the scheduled builds (03:17, 04:41 and 05:29 UTC).
+      time: "06:13"
+      timezone: Etc/UTC
+    # A release is not taken in its first week: one that was a mistake, or
+    # worse, is usually withdrawn within days. A security update does not
+    # wait for this.
+    cooldown:
+      default-days: 7
+    # Indirect requirements too. A third-party module is named by many of
+    # these go.mod files — directly in one, indirectly in the modules above
+    # it — and each is at one version across the repository. Raising it only
+    # where it is direct would leave every module above untidy.
+    allow:
+      - dependency-type: all
+    # One pull request a group. A dependency is in the first group that
+    # matches it.
+    groups:
+      golang-x:
+        patterns:
+          - "golang.org/x/*"
+      tabnas:
+        patterns:
+          - "github.com/tabnas/*"
+      # The terminal libraries of cmd/go, which move together and break
+      # together: on their own, so that they hold nothing else back.
+      charm:
+        patterns:
+          - "github.com/charmbracelet/*"
+      go-modules:
+        patterns:
+          - "*"
+    ignore:
+      # Held with the SDK work (design/CLI-BASE-LAYER.0.md §9): the newer
+      # aontu costs a start-up the plan has not accepted, and these move
+      # with it.
+      - dependency-name: "github.com/rjrodger/aontu/go"
+      - dependency-name: "github.com/voxgig/*"
+      # modernc.org/sqlite names the exact versions of its own parts it was
+      # built against; they move when it does, and not before.
+      - dependency-name: "modernc.org/libc"
+      - dependency-name: "modernc.org/mathutil"
+      - dependency-name: "modernc.org/memory"
+      # A new major line of the terminal libraries is a migration with its
+      # own plan, not an update.
+      - dependency-name: "github.com/charmbracelet/*"
+        update-types:
+          - "version-update:semver-major"
+    commit-message:
+      prefix: deps
+
+  # ---- GitHub Actions -------------------------------------------------------
+  # "/" is .github/workflows; the shared setup action is a directory of its
+  # own.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:13"
+      timezone: Etc/UTC
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci

@@ -5032,9 +5032,104 @@ Found on the way, and where each stands:
 - `CLI.md` said that `run` and `debug` resolved imports against the
   working directory, and that `boru test` checks a suite. Corrected.
 
-**Slice 2:** the bot's configuration, a check that every module is tidy
-(a bot's PR changes one module's `go.mod`, and the modules that require
-it must follow), and the scheduled vulnerability run.
+**Slice 2 (done): the bot, a tidy check, and the vulnerability gate on a
+schedule.**
+
+*The bot* is Dependabot (`.github/dependabot.yml`): a file in the
+repository and nothing beside it — no app to install, no token to keep —
+and it has the two things asked of it here, groups and a waiting period.
+Each decision in that file rests on something measured, or read in the
+bot's source:
+
+- **Module directories, never the root.** In the directory that holds
+  `go.work` the bot runs `go work sync`, which rewrites every `go.mod`
+  to the highest version any module names. It is given the twenty-two
+  module directories.
+- **Indirect requirements too.** The workspace names 75 third-party
+  modules, and each stands at one version wherever it appears — directly
+  in one `go.mod`, indirectly in the modules above it. Raised only where
+  it is direct, a requirement would leave every module above untidy.
+- **In dependency order.** A group is one pull request across all the
+  directories. The bot works through them in the order given, each with
+  the files it has already changed in the ones before. So the list is in
+  dependency order, a module after every module it requires
+  (`scripts/updates.sh modules`), and the script writes it (`bot-sync`):
+  CI fails while the list and `go.work` disagree, and a test fails for a
+  `go.mod` that is neither in `go.work` nor named as an exception.
+- **Four groups and a week's wait.** `golang-x`, `tabnas`, `charm` (the
+  terminal libraries of `cmd/go`, which move and break together) and the
+  rest; a version is proposed once it is seven days old. The GitHub
+  Actions the workflows use are a fifth group.
+- **Held back, each with its reason beside it in the file:** the voxgig
+  family (group 3 above), the parts of `modernc.org/sqlite` that must
+  match the version it was built against, and new major lines of the
+  terminal libraries (group 4: a migration).
+- **Not the npm packages.** The TypeScript packages hold the parser
+  family at the line the Go modules have left, and no job builds
+  `editors/`: an update there would be merged on no evidence.
+
+*The tidy check* is `go mod tidy -diff` in every module, each on its own
+`go.mod` (`scripts/updates.sh tidy-check`; CI's `updates` step; `make
+updates-check`). It is what says that an update left a module behind,
+and `make tidy` on the update's branch is the fix. All twenty-two
+modules are tidy today; the check takes a second with the module cache
+warm, and took eight with it empty. For the day it takes longer it names
+each module as it reaches it, with how far down the list that is, and
+runs under the heartbeat.
+
+*The bot's first pull requests, ahead of time.* What it does was done
+here by hand — per directory in the configured order, `go get` for each
+requirement, then `go mod tidy` — against the newest release of each
+module on 2026-12-26, the week's wait aside:
+
+| group | requirements raised | modules changed |
+|---|---|---|
+| `golang-x` | 7 | 12 |
+| `charm` | 6 | 1 (`cmd/go`) |
+| `go-modules` | 7 (4 once `charm` has moved) | 7 |
+| `tabnas` | none | — |
+
+Each result is tidy and passes vet over every module, the builds of the
+CLI and the playground, the no-copy and purity gates and the graph's
+freshness check. All three together change 13 modules, and those
+modules' tests pass (105 packages; the corpus is CI's). One test did
+not pass at first. The table component in the `charm` group now puts
+its cursor at -1 over no rows, and a test of the vault's table screen
+expected 0. The screen now gives that answer itself: -1 for no row,
+whatever the component's cursor says. A defect beside it is fixed with
+it: a table reloaded while empty and then given rows had no row
+selected, or marked, until an arrow key was pressed.
+
+*The vulnerability gate on a schedule.* It already blocks every pull
+request. A vulnerability is published on its own day, not on one
+somebody pushes, so the gate now also runs over main in the daily build,
+which a release waits for, and over the last release in a workflow of
+its own (`release-watch.yml`): the `release` branch, scanned with
+today's gate (`VULN_ROOT`). Its own workflow, because a daily job that
+failed while the last release was vulnerable would hold back the very
+release that fixes it. Its own advice in its health issue, because the
+remedy is a release that carries the fix, not a change to the old one.
+Until there is a release it reports that there is nothing to scan. Only
+the remote's own answer counts as that: a remote that could not be asked
+fails the run, with what git said.
+
+*The commit gate ran less than it said.* Found with a shell linter over
+this slice's scripts. The gate asked "did the change touch this" with
+`echo "$changed" | grep -q`. `grep -q` leaves at its first match; when
+the list of changed files is longer than a pipe holds — 64 KB, some
+1,900 of this repository's paths — the `echo` is then killed mid-write,
+and under `pipefail` that reads as no match. A change of ordinary size
+was never affected. `COMMIT_GATE_ALL=1` was: it says it runs every
+lane, and it ran six to nine of the twenty modules, not the same ones
+from one run to the next, and neither the purity gate nor the graph's
+freshness check — and passed. The gate now reads the list from a
+here-string. `COMMIT_GATE_PLAN=1` prints the lanes it would run without
+running them, and a test holds "every lane" to its word.
+
+Not done here: Dependabot's alerts and its security updates are
+repository settings, not files. The acceptance, the bot's first grouped
+pull request, follows the merge: the bot reads its file from the
+default branch.
 
 ---
 
@@ -5147,7 +5242,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `tabnas` | tabnas upgrade under the parser, and the format kinds with it (done) | corpus and coverage gate green; throughput not worse |
 | `daily-build` | What failed the daily build from 2026-12-10 to 2026-12-25 (fixed). Five tests read Unix into Windows. Two failed every run they were in: a directory compared as the text `/work`, which the host writes `\work` there, and one send expected to wait, which Windows takes whole. Three failed now and then, in four of those runs: a timing of a thousand calls, shorter than the ticks a Windows program's clock moves by; a suite that opened its files under `/tmp` and did not make it, which on Windows is a `\tmp` that some other suite had to have made first; and a server's answer, lost when the server closed over input it had not read, which the system answers with a reset. The survival lane's children hold a ceiling of their own on memory, and the lane run again from those days' seeds found NUR571 and the cost of a signal inside a group (§6.2); the fuzz script echoes its progress, and the real-programs gate names the cases that failed. A macOS job that GitHub gave no runner ends `cancelled` after fifteen minutes with nothing run, in nine of the twenty-one runs from 2026-12-05: such a run's failed jobs are run again by hand (AGENTS.md) | the daily build's run on `main` concludes success |
-| `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability run | first grouped PR opened by the bot |
+| `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability runs (done, §9) | first grouped PR opened by the bot |
 | `release-tools` | Release machinery (§10) | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |
 | `sdkgen` | sdkgen onto the tags and `host` | its generated CLI builds with no pseudo-version |

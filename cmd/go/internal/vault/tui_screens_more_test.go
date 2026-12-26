@@ -223,7 +223,8 @@ func newTestTable(rows []table.Row, acts []tableAction, reload func() ([]table.C
 }
 
 func TestTableScreenEmptyAndActions(t *testing.T) {
-	gotIdx := -1
+	const notRun = 99
+	gotIdx := notRun
 	acts := []tableAction{
 		{binding: key.NewBinding(key.WithKeys("a")), run: func(idx int) tea.Cmd {
 			gotIdx = idx
@@ -237,9 +238,11 @@ func TestTableScreenEmptyAndActions(t *testing.T) {
 	if v := s.View(40, 10); !strings.Contains(v, "empty!") {
 		t.Errorf("empty table should show the empty message: %q", v)
 	}
-	// Actions still fire on an empty table (add/grant work without rows).
-	if _, cmd := s.Update(keyMsg("a")); cmd == nil || gotIdx != 0 {
-		t.Errorf("action on empty table: idx=%d", gotIdx)
+	// Actions still fire on an empty table (add/grant work without rows),
+	// and are told no row is selected: -1, whatever the table component's
+	// own cursor says over no rows.
+	if _, cmd := s.Update(keyMsg("a")); cmd == nil || gotIdx != -1 {
+		t.Errorf("action on empty table: idx=%d, want -1", gotIdx)
 	}
 	if s.withHelp("h").helpInfo() != "h" || s.withCmd("c").cliCommand() != "c" {
 		t.Error("withHelp/withCmd on tableScreen broken")
@@ -272,6 +275,46 @@ func TestTableScreenCursorAndReload(t *testing.T) {
 	s.reload()
 	if s.count != 1 || s.tbl.Cursor() != 0 {
 		t.Errorf("reload clamp: count=%d cursor=%d", s.count, s.tbl.Cursor())
+	}
+}
+
+// An action is given the selected row's index — the cursor's while the
+// table has rows, and -1 once a reload has left it none (the last row
+// deleted), as for a table that never had one.
+func TestTableScreenActionIndex(t *testing.T) {
+	const notRun = 99
+	gotIdx := notRun
+	acts := []tableAction{
+		{binding: key.NewBinding(key.WithKeys("a")), run: func(idx int) tea.Cmd {
+			gotIdx = idx
+			return nil
+		}},
+	}
+	current := []table.Row{{"r1", "x"}, {"r2", "y"}}
+	s := newTestTable(current, acts, func() ([]table.Column, []table.Row) {
+		return []table.Column{{Title: "A", Width: 8}, {Title: "B", Width: 8}}, current
+	})
+	s.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
+	if s.Update(keyMsg("a")); gotIdx != 0 {
+		t.Errorf("first row: idx=%d, want 0", gotIdx)
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyDown})
+	if s.Update(keyMsg("a")); gotIdx != 1 {
+		t.Errorf("second row: idx=%d, want 1", gotIdx)
+	}
+	current = nil
+	s.reload()
+	gotIdx = notRun
+	if s.Update(keyMsg("a")); gotIdx != -1 {
+		t.Errorf("after the last row went: idx=%d, want -1", gotIdx)
+	}
+	// Reloaded while still empty — a form opened over the empty table and
+	// closed — and then rows again: the first one is selected, and marked.
+	s.reload()
+	current = []table.Row{{"r9", "z"}, {"r8", "y"}}
+	s.reload()
+	if s.Update(keyMsg("a")); gotIdx != 0 || s.rows[0][0] != "▸" || s.rows[1][0] != " " {
+		t.Errorf("rows again: idx=%d rows=%v, want 0 and the marker on it", gotIdx, s.rows)
 	}
 }
 

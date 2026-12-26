@@ -28,6 +28,13 @@ name: Daily build
 #     build of every dependency. A release is cut only from a commit this
 #     workflow passed (scripts/release-gate.sh), so no tag is made of a
 #     module whose tests fail for whoever requires it.
+#   - The vulnerability gate over main (scripts/vuln.sh), which ci.yml
+#     runs on every push and pull request: here because a vulnerability is
+#     published on its own day, not on one somebody pushes, so main can
+#     come to reach one with nothing merged. A release is cut only from a
+#     commit this workflow passed, so none is cut of a main that does. The
+#     last release has its own watch (release-watch.yml), which holds no
+#     release back.
 #   - The report: every fuzz finding becomes a `fuzz` issue (one per
 #     distinct shrunk program, never closed by a green day), and the
 #     workflow keeps one `ci-health` issue, "Daily build is failing", open
@@ -141,6 +148,16 @@ jobs:
           cache-name: modcache-all
       - run: scripts/ci-steps.sh test-modcache
 
+  vuln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          tools: vuln
+      - run: scripts/ci-steps.sh vuln
+
   typescript:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -182,7 +199,7 @@ jobs:
   # Issues speak for main only: a run on a branch (the dispatch above) is
   # that branch's own business, and its report is in its summary.
   report:
-    needs: [platform-regressions, full-suite, fuzz, modcache, race, syntax-matrix, typescript]
+    needs: [platform-regressions, full-suite, fuzz, modcache, race, syntax-matrix, typescript, vuln]
     if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
