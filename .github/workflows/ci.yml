@@ -292,6 +292,32 @@ jobs:
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh test-modcache-core
 
+  # The release of this commit, rehearsed: scripts/release.sh pins, tags
+  # and pushes every published module — to a scratch remote on the runner —
+  # and the CLI is then installed from that remote, as after a release
+  # (scripts/release-rehearsal.sh). A go.mod that cannot be pinned, a
+  # published module missing from the list or out of its order, a command
+  # that does not install from its tags: the pull request that causes it
+  # finds it, not the day of the release, when a tag pushed is a tag for
+  # good. Nothing leaves the runner.
+  release-rehearsal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: scripts/ci-steps.sh release-rehearsal
+
+  # The release scripts' own tests (test/go/release): the three scripts on
+  # a made-up repository, with the real go command and git, release after
+  # release. A job of their own, as they are a package of their own: they
+  # take longer than every other package of test/go together.
+  test-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: scripts/ci-steps.sh test-release
+
   # The post-test gates that need nothing installed but Go, and vuln.
   gates:
     runs-on: ubuntu-latest

@@ -4906,7 +4906,7 @@ moving data across the bridge.
 | | Today | Change |
 |---|---|---|
 | Licence | `LICENSE.md` at the root. The `go` command copies a root licence into a nested module's zip only when it is named exactly `LICENSE`; the `core/go` zip has none, so pkg.go.dev will show no documentation and licence scanners will flag every module. | Rename to `LICENSE`; the release check opens each published zip and asserts it is there. |
-| Resolution | `replace` lines in every `go.mod` but core's; siblings required at `v0.0.0`. | The release script already strips and pins; the release is the first run of it. |
+| Resolution | `replace` lines in every `go.mod` but core's; siblings required at `v0.0.0`. | Kept on main, where a module has to build against the sibling beside it. A release makes the published `go.mod` files as commits of its own, on top of the commit it releases — the sibling `replace` lines dropped, each sibling required at the version the release gives it — and the tags and the `release` branch hold them (§10). |
 | Versions | Independent patch bumps from `v0.0.1`. | Kept (ruling 2). Each release's notes carry the table of module versions tagged together, and `lang`'s `go.mod` pins that set, so `go get` of the umbrella brings a consistent one. |
 | Go version | `go 1.24.7`, out of support. | `go 1.27.0` (ruling 3). No `toolchain` lines. |
 | Documentation | No package comment on `core`, `parser` or `lang`; no `Example` function anywhere; no README in any module directory (pkg.go.dev shows the module's own). | Package comments; a README per published module; `Example` tests for the embedding path at each tier — compiled and run by CI, so they cannot rot. Done for the modules that exist (`lib-docs`): `core`, `parser`, `basic`, `check` and `lang` have a package comment, a README and examples `go test` runs, the command has a README, and the top-level README says how to use the modules from Go. |
@@ -4916,7 +4916,7 @@ moving data across the bridge.
 | Platforms | kernel tiers build for linux, darwin, windows (amd64, arm64), freebsd, js/wasm and wasip1; nothing builds for 32-bit. | Fix the constants; a CI job cross-compiles the tier examples for the supported list, which the READMEs state. Done for the kernel's modules (`32-bit`): they build for linux/386 and linux/arm, and their tests run as linux/386 binaries in CI (`make test-32bit`). Done (`tiers`): every published library builds, with cgo off, for linux on amd64, arm64, 386 and arm, darwin and windows on amd64 and arm64, freebsd/amd64, js/wasm and wasip1/wasm — but `praxis/sqlite` on wasip1/wasm, `praxis/sdk`'s root package on linux/386 and linux/arm, and `lang`, which requires both, on all three — and each module's README states its list; CI's `tiers` job (`scripts/tiers.sh`) links every tier example for every platform and compiles every package of every library for each one it builds for. |
 | Concurrency | stated only in `fork.go`'s comments. | In the package documentation, with the race test that backs it. Done (`lib-docs`): `core` and `lang` say it, and `TestOneRegistryPerGoroutine` and `TestOneInstancePerGoroutine` back it under the race detector — the first in every pull request's race gate, the second in the daily race lane. |
 | Import paths | `…/core/go` holds package `core` — unusual for Go, deliberate for a repository with a `ts` beside each `go`. | Kept, and followed by the new modules: `…/pure/go` holds package `pure`, `…/pure/format/go` package `format`. |
-| Consuming between releases | after the release, `go.mod` files on main pin siblings to the last release, so a pseudo-version of one module does not bring matching siblings. | Documented: consume tags. |
+| Consuming between releases | on main a module requires its siblings at `v0.0.0`, which nobody tags (§10): `go get` of a module at a commit of main fails where the module requires a sibling, and `go install` refuses the command there for its `replace` lines. | Documented (`RELEASING.md`): consume tags; a commit between two releases is built from a checkout. |
 
 ---
 
@@ -5159,9 +5159,11 @@ One release (ruling 1), of all fourteen modules, when §11 is done.
 2. The gate needs the commit to have passed CI on main **and** the
    daily build, so either wait a night after the last merge or dispatch
    the daily on the chosen commit.
-3. Release: the script tags the modules in dependency order — each at
-   its own next version, which for every module is `v0.0.1` — moves the
-   `release` branch, and merges back into main.
+3. Release: the script makes a commit and a tag for each module in
+   dependency order — each at its own next version, which for every
+   module is `v0.0.1` — installs the CLI from those tags, and then pushes
+   the tags, the `release` branch and main in one push. main takes the
+   release as history and keeps its own files.
 4. The library check (below) runs from outside the repository against
    the tags.
 5. GitHub release with notes: the table of modules and versions, the Go
@@ -5181,6 +5183,91 @@ copies of them are permanent.
   `LICENSE`, run `go vet` and `govulncheck`.
 - An API diff against the previous tag is printed into the workflow
   summary.
+
+**`release-tools`, the release itself.** Done, as the item's first
+slice. A rehearsal of the script as it stood — the real repository, a
+scratch remote — showed what the first release would have met. The
+script pushed each tag as it made it, so a module that failed late left
+the earlier ones tagged for good. And it merged the pins into main: on
+that main the tidy check fails at once, because the modules that are
+not published still replace their siblings, and the first change across
+two modules fails on the dependent module's own `go.mod`, which then
+names the released sibling and not the one beside it.
+
+So main keeps its `go.mod` files — siblings at `v0.0.0`, replaced by the
+directory beside them — and the pins are the release's own commits: one
+a module on top of the commit released, each tagged, the `release`
+branch at the last. main takes them by a merge that keeps its own files
+(`-s ours`). Every tag is then among main's ancestors, so a later
+commit's pseudo-version sorts after the release and the next release
+finds the last one in its history; and no file of main changes, so the
+merge cannot conflict whatever main has gained.
+
+The release is built whole before any of it is pushed
+(`scripts/release.sh`): in a scratch repository that borrows the
+checkout's objects, with the `go` command reading this repository's
+modules from the tags just made, into a module cache of the run's own —
+a version that is never pushed is not left where a later build would
+take it for the real one. `scripts/release-verify.sh` installs the CLI
+from those tags, as a user does, and only then are the tags, the branch
+and main pushed, in one atomic push. A dry run is all of it but that
+push. The checkout's files, branches and tags are as they were, and a
+suite run for the gate runs in the scratch tree, on the commit
+released, with what it leaves there kept out of the release. A run ends
+as its release did: a scratch directory that cannot be removed
+afterwards is said, and is no failure of a release that was pushed.
+
+The module list is the Makefile's `PUBLISHED_MODULES`, read from the
+commit released, and a module's siblings are read from its `go.mod`.
+The script refuses a list out of order, a module that requires a
+sibling the list does not hold, a module whose path is not its
+directory's, and a `go.mod` that would be published with a `replace` or
+an `exclude`. A module's version is the patch after its last tag on the
+remote; `RELEASE_VERSIONS` — the workflow's `versions` input — names
+another, for a minor step or a first `1.0.0`.
+
+`scripts/release-rehearsal.sh` is the release with its push, to a
+scratch remote on the machine, then the install from that remote and a
+look at what the remote holds. It releases any commit, so CI rehearses
+the release of every pull request (the `release-rehearsal` job: 20 s on
+four cores with a warm build cache, 47 s with a cold one): a `go.mod`
+that cannot be pinned is found by the change that causes it, not on the
+day of the release. The look is a second opinion — it reads each tagged
+`go.mod` as text, where the release script asks the `go` command — and
+finds what an install of the command cannot: a library tagged with a
+`replace`, a tag that is not on the release branch, a module tagged
+twice or not at all, a tag that is no module's, a main the release
+changed. It looks at the tags the release made — the ones the remote
+did not have before it — and not at each module's highest: a
+pre-release tag of a commit of main's sorts above every release, and
+the automated review of the slice showed the look taking one for the
+release's.
+
+`basic/go`, `lang/go` and `cmd/go` each had a `publish` target of its
+own, a second way to release: it pinned the module on main, left its
+`replace` lines in — `go install` refuses a command tagged so — and
+pushed its tag at once. They are removed.
+
+The scripts run in tests on a made-up repository of three modules, one
+of which requires a module from elsewhere (`test/go/release`): fourteen
+tests, and 134 alterations of the three scripts, one at a time, each
+failed by a test. The tests release that repository over and over with
+the real `go` command and git, which takes longer than every other
+package of `test/go` together — 75 s on four cores — so they are a
+package, a CI job (`test-release`) and a commit-gate lane of their own:
+the gate runs them when a release script or the tests changed, and the
+lanes that were there keep their times. The lane runs the tests every
+time (`-count=1`), and a test holds it to that: the `go` command's test
+cache does not see a file outside a test's own module change, and the
+scripts are outside it, so a changed script would be answered by the
+result of the old one. And they run the scripts with no heartbeat
+(`HEARTBEAT=0`), but for the heartbeat's own test: they read the error
+stream to its last byte, and at the default a "still running" line is
+there or not by how fast the machine is — the review's other finding.
+
+Left for the second slice: the library lane, the check that the public
+proxy and the checksum database answer for each tag, and the API diff.
+The notes of step 5 are written by hand.
 
 **sdkgen** (ruling 14). Until the release, its generated Go CLI is
 built against this working tree with `replace` lines as the acceptance
@@ -5261,7 +5348,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `tabnas` | tabnas upgrade under the parser, and the format kinds with it (done) | corpus and coverage gate green; throughput not worse |
 | `daily-build` | What failed the daily build from 2026-12-10 to 2026-12-25 (fixed). Five tests read Unix into Windows. Two failed every run they were in: a directory compared as the text `/work`, which the host writes `\work` there, and one send expected to wait, which Windows takes whole. Three failed now and then, in four of those runs: a timing of a thousand calls, shorter than the ticks a Windows program's clock moves by; a suite that opened its files under `/tmp` and did not make it, which on Windows is a `\tmp` that some other suite had to have made first; and a server's answer, lost when the server closed over input it had not read, which the system answers with a reset. The survival lane's children hold a ceiling of their own on memory, and the lane run again from those days' seeds found NUR571 and the cost of a signal inside a group (§6.2); the fuzz script echoes its progress, and the real-programs gate names the cases that failed. A macOS job that GitHub gave no runner ends `cancelled` after fifteen minutes with nothing run, in nine of the twenty-one runs from 2026-12-05: such a run's failed jobs are run again by hand (AGENTS.md) | the daily build's run on `main` concludes success |
 | `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability runs (done, §9) | first grouped PR opened by the bot |
-| `release-tools` | Release machinery (§10) | a dry run prints fourteen modules; the library lane passes against a local proxy |
+| `release-tools` | Release machinery (§10). In slices: the release itself — the module list as data, the release built and checked in a scratch repository and pushed whole, main left on its own `go.mod` files, and a rehearsal of it on every pull request (done); the library lane, the public routes and the API diff | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |
 | `sdkgen` | sdkgen onto the tags and `host` | its generated CLI builds with no pseudo-version |
 

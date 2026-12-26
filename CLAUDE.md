@@ -71,9 +71,10 @@ the no-copy ratchet on them (`make vet-copies`: every module's copies of a
 `tools/vetcopies/ceilings.tsv`, zero everywhere and only going down; see
 `core/go/CLAUDE.md` "Values are not copied"), the touched modules' unit
 tests (the changed packages of `lang/go` and `cmd/go`), the langspec gates
-over a smoke corpus plus every spec file the change touched, the purity
-gate (`make purity-gate`) when a pure module, its gate or the kernel
-changed, the knowledge graph when docs, tooling or a `go.mod`
+over a smoke corpus plus every spec file the change touched, the release
+scripts' tests (`make test-release`) when a release script or those tests
+changed, the purity gate (`make purity-gate`) when a pure module, its gate
+or the kernel changed, the knowledge graph when docs, tooling or a `go.mod`
 changed — with the graph pipeline's own suite (`make -C kg check test`)
 when the pipeline's code did — and the dependency-update check
 (`scripts/updates.sh`: the update bot's module list, and every `go.mod`

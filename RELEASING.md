@@ -1,9 +1,16 @@
 # Releasing boru
 
-The `boru` CLI is distributed as a Go module. Once released, install it with:
+The `boru` CLI and the libraries under it are distributed as Go modules.
+Once released, the CLI installs with:
 
 ```bash
 go install github.com/boru-lang/boru/cmd/go/boru@latest
+```
+
+and a library is required by its module path, at its own version:
+
+```bash
+go get github.com/boru-lang/boru/host/go@latest
 ```
 
 ## How the modules fit together
@@ -27,34 +34,68 @@ This repo is a **multi-module** monorepo. Fourteen modules are published:
 | language | `github.com/boru-lang/boru/lang/go` | core/go, check/go, parser/go, basic/go, pure/go, pure/format/go, pure/query/go, praxis/go, praxis/sqlite/go, praxis/sdk/go |
 | CLI | `github.com/boru-lang/boru/cmd/go` | lang/go (and the pieces below it) |
 
-`calc/go`, `wpg`, `test/go`, `test/specfix`, `test/solardemo` and
-`tools/vetcopies` are development-only and are not published.
+`examples/go`, `calc/go`, `wpg`, `test/go`, `test/specfix`, `test/solardemo`
+and `tools/vetcopies` are development-only and are not published.
 
-### Local development uses `go.work`
+**The list is data.** The published modules are the Makefile's
+`PUBLISHED_MODULES`, one line, each module after the ones it requires.
+The release script reads that line from the commit it releases, and each
+module's siblings from the module's own `go.mod`; it refuses a list that is
+out of order and a module that requires a sibling the list does not hold. A
+new published module is a word on that line.
 
-`go.work` (at the repo root) lists every module so a checkout builds against
-its **in-tree** sibling source. Because of the workspace, the module `go.mod`
-files can pin **real released versions** of their siblings without local
-`replace ../…` directives — the workspace supplies the local source on top.
+### On `main`, a module builds against the sibling beside it
 
-> Before the very first tagged release, the sibling `go.mod`s still carry local
-> `replace ../…` directives (which take precedence over the workspace). The
-> first `make release` strips them and pins real versions; from then on the
-> `go.mod`s are clean and `go.work` is what lets the checkout still build
-> locally.
+On `main` every module requires its siblings at `v0.0.0` and replaces each
+with the directory beside it (`replace … => ../../core/go`); `go.work`
+lists every module on top of that. This is how `main` stays, before a
+release and after one:
 
-### Why the replaces have to go
+- **One commit can change two modules.** A function added to `core/go` and
+  used in `pure/go` builds at once, in the workspace and on `pure/go`'s own
+  `go.mod`.
+- **The checks that build a module on its own `go.mod` see the tree.** The
+  tidy check (`scripts/updates.sh`), the module-cache lane
+  (`make test-modcache`) and the vulnerability gate each run with the
+  workspace off. A `go.mod` that pinned the last release instead would hand
+  them the released sibling, not the one in the commit: the first change
+  across two modules would fail them, and the tidy check fails on the pins
+  themselves, because the modules that are not published still replace
+  their siblings.
 
-`go install <pkg>@<version>` **refuses any module whose `go.mod` contains a
-`replace` directive**. So a published module must have **no replaces** and must
-pin **resolvable** versions of everything it requires. That is exactly what the
-release flow produces.
+So the version pins are **not on `main`**. They are on the release.
 
-The external `voxgig/udk` dependency, and the `voxgig/struct` it requires,
-used to force replaces too (their published modules declared mismatched/bare
-module paths). Both are now consumed by their canonical paths —
-`github.com/voxgig/udk/go`, and `github.com/voxgig/struct/go` as udk's own
-requirement — with no replace.
+### What a release tags
+
+`go install <pkg>@<version>` refuses a module whose `go.mod` has a `replace`
+directive, and whoever requires a library ignores the library's replaces.
+A published `go.mod` therefore has none, and requires each sibling at a
+version that exists. A release makes those `go.mod` files as a line of
+commits of its own, on top of the commit it releases:
+
+```
+main      … ── C ─────────────────────────── M ── …      M: the release merged in, as history
+                \                           /
+release          core ── parser ── … ── cmd              one commit a module, each tagged
+```
+
+- For each module, in order: a commit that drops the sibling `replace`
+  lines, requires each sibling at the version this release gives it, runs
+  `go mod tidy`, and — for the CLI — sets the version `boru -version` says.
+  The commit is tagged `<module>/vX.Y.Z`. Each module is tagged before the
+  next one pins it, so every published `go.mod` names versions that exist.
+  (A module with nothing to pin, the kernel, is tagged on `C` itself.)
+- The `release` branch moves to the last of those commits.
+- `main` takes the line by a merge that keeps `main`'s own files
+  (`git merge -s ours`): no file of `main` changes, so the merge cannot
+  conflict whatever `main` has gained since `C`. What it adds is ancestry —
+  every tag is an ancestor of `main`, so a later commit's pseudo-version
+  sorts after the release, and the next release finds the last one in its
+  history.
+
+A replace or an exclude of a module from elsewhere stops the release: the
+script drops only the sibling replaces, and publishes no `go.mod` that has
+either left.
 
 ## Cutting a release
 
@@ -62,61 +103,112 @@ Releases are cut by the **Release** workflow (`.github/workflows/release.yml`), 
 the last commit on `main` that the daily build passed:
 
 ```bash
-gh workflow run release.yml                    # a dry run: the plan, nothing pushed
+gh workflow run release.yml                    # a dry run: all of it but the push
 gh workflow run release.yml -f dry-run=false   # the release
 ```
 
 1. **The gate** (`scripts/release-gate.sh`). The commit — by default the head of the
    newest successful daily build on `main`, or the workflow's `commit` input — must
    be on `main`, and both CI (its push run) and the daily build must have passed it:
-   nothing ships that only Linux has seen. It must also contain the last release (see
-   below). To release something newer, run the daily build on `main` first
+   nothing ships that only Linux has seen. It must also contain the last release.
+   To release something newer, run the daily build on `main` first
    (`gh workflow run daily.yml`) and release once it is green.
-2. **The release** (`scripts/release.sh`), on a work branch at that commit. For
-   `core/go` → `parser/go` → `check/go` → `basic/go` → `pure/go` → `pure/format/go` →
-   `pure/query/go` → `host/go` → `host/term/go` → `praxis/go` → `praxis/sqlite/go` →
-   `praxis/sdk/go` → `lang/go` → `cmd/go`, in dependency order, it bumps the module's patch from its latest `<module>/vX.Y.Z`
-   tag (or `v0.0.1` for a first release), strips the local `replace` directives, pins
-   the sibling `require`s to the versions being released, runs `go mod tidy`, commits,
-   tags `<module>/vX.Y.Z` and pushes the tag. Because each module is tagged **before**
-   the next one pins it, every published `go.mod` references already-resolvable
-   versions.
-3. **The release branch** fast-forwards to the result, and the result is merged back
-   into `main` with a merge commit, never a squash, so `main` always contains the last
-   release.
-4. **Verification.** The workflow installs the new CLI from outside the repository,
-   the way a user does (`scripts/release-verify.sh`), then starts CI on `main`, because
-   the workflow's own push starts no workflow.
+2. **The release** (`scripts/release.sh`), in four steps, of which only the last
+   changes anything outside the run:
+   1. It reads the remote: `main`, the `release` branch, the tags. The next versions
+      come from the remote's tags, not from the checkout's.
+   2. It builds the release line in a **scratch repository** — the checkout's files,
+      branches and tags are not touched. There the `go` command reads this
+      repository's modules from the tags just made, by its own VCS code, into a
+      module cache of the run's own: a version that is never pushed must not be left
+      in the machine's module cache, where it would stand in for the real one.
+   3. It **checks the release as built** (`scripts/release-verify.sh`): the CLI is
+      installed from those tags by its version, the way a user installs it — an
+      install by version reads no `go.mod` or `go.work` around it, so nothing of a
+      checkout stands in for a published module — and must say the version released
+      and run.
+   4. It pushes the tags, the `release` branch and `main` in **one atomic push**:
+      all of them, or none.
+3. **Verification against GitHub.** The workflow installs the new CLI again, this
+   time from what GitHub serves, then starts CI on `main`, because the workflow's own
+   push starts no workflow.
+
+Whatever fails before the push leaves the remote as it was. A push that is refused —
+`main` moved while the release was being built, say — publishes nothing: run the
+workflow again. There is no half-made release to finish by hand.
+
+### A dry run, and a rehearsal
+
+- A **dry run** (`dry-run`, the workflow's default; `DRY_RUN=1` for the script) is
+  the release without step 4: the line is built and checked, and the run says what it
+  would push. The workflow's page lists the versions.
+- A **rehearsal** (`make release-rehearsal`, `scripts/release-rehearsal.sh [COMMIT]`)
+  is the release *with* its push — to a scratch remote on the machine, made for the
+  run and removed after it. It then installs the CLI from that remote and looks at
+  what the release put there: one new tag for every module and no other, each on the
+  release branch with no `replace`; the release among `main`'s ancestors; `main`'s
+  files as they were. (The new tags, not each module's highest: a pre-release tag in
+  the repository sorts above every release.) It releases any
+  commit, on `main` or not, so **CI rehearses the release of every pull request**
+  (the `release-rehearsal` job): a `go.mod` that cannot be pinned is found by the
+  change that causes it, not on the day of a release.
 
 Locally, `make release` (or `scripts/release.sh`) runs the same release from `HEAD`,
-gated instead by a full `make test`. `DRY_RUN=1 make release` previews it. Run it where
-the whole suite is green; some host-backend and clipboard vault tests only pass on a
-configured host.
+gated instead by a full `make test` — run in the scratch repository, on the commit
+released, not on what the checkout happens to hold. `DRY_RUN=1 make release` is the
+dry run. Run it where the whole suite is green; some host-backend and clipboard vault
+tests only pass on a configured host.
+
+The three scripts have tests of their own (`make test-release`, the `test-release`
+job; `test/go/release`): each runs on a made-up repository of three modules and a
+remote in the test's own directory, with the real `go` command and git. A change to
+a release script is tried there — a release cannot be tried where it counts.
+
+### Versions
+
+"Bump patch when publishing anything." Each module advances its own patch
+independently (they need not share a number): its next version is the patch after
+its last `<module>/vX.Y.Z` tag, or `v0.0.1` for a first release. `cmd/go`'s version
+is also what `boru -version` says.
+
+A version that is not the next patch — a minor step, the first `1.0.0` — is named:
+
+```bash
+gh workflow run release.yml -f versions='core/go=0.2.0 lang/go=0.2.0'
+RELEASE_VERSIONS='core/go=0.2.0 lang/go=0.2.0' DRY_RUN=1 make release
+```
+
+The modules not named get their next patch. A version named must be above the
+module's last, and below 2: Go wants a major version above 1 in the module's path as
+well, which the script does not write.
 
 ### The release branch
 
 `release` only ever moves forward, to a commit on `main` plus that release's version
-pins: a snapshot of `main`, not a separate line. A fix to a release is a fix on `main`
-(a pull request as usual) and a new release, which also ships everything else merged
-since. Nothing is cherry-picked onto `release`.
+pins. A fix to a release is a fix on `main` (a pull request as usual) and a new
+release, which also ships everything else merged since. Nothing is cherry-picked onto
+`release`.
 
-If the merge back into `main` conflicts — a `go.mod` changed on `main` while the
-release ran — the release itself is already out: the tags and `release` are pushed.
-Merge `release` into `main` by hand to finish. The next release refuses to start until
-that is done, because its gate checks that the last release is contained in the commit.
+### Between releases
 
-### Version scheme
+Consume the tags. On `main` a module requires its siblings at `v0.0.0`, a version
+nobody tagged, so:
 
-"Bump patch when publishing anything." Each module advances its own patch
-independently (they need not share a number). `cmd/go`'s version is also
-stamped into the `boru -version` string.
+- `go get <module>@main` fails for a module that requires a sibling
+  (`reading …/core/go/go.mod at revision core/go/v0.0.0: unknown revision`). Only a
+  program that already requires those siblings at their tags can take one module at
+  a commit of `main`, and it then builds that module with the released siblings, not
+  the ones the commit was tested with.
+- `go install …/cmd/go/boru@main` is refused, for the `replace` lines.
+
+A commit between two releases is built from a checkout.
 
 ## After a release
 
 The workflow verifies the install itself (`scripts/release-verify.sh`). By hand, from
-outside the repo:
+anywhere:
 
 ```bash
-cd /tmp && GOWORK=off go install github.com/boru-lang/boru/cmd/go/boru@latest
+go install github.com/boru-lang/boru/cmd/go/boru@latest
 boru -version
 ```

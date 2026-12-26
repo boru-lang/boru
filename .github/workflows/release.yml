@@ -5,16 +5,21 @@ name: Release
 # praxis/sdk, lang, cmd) and move the release branch to it. RELEASING.md is
 # the guide.
 #
-#   gh workflow run release.yml                    # a dry run: the plan, nothing pushed
+#   gh workflow run release.yml                    # a dry run: all of it but the push
 #   gh workflow run release.yml -f dry-run=false   # the release
 #
 # The commit is the last one the daily build passed on main, unless the
 # commit input names another, and scripts/release-gate.sh refuses any that
 # CI or the daily build has not passed, or that does not contain the last
-# release. scripts/release.sh then pins each module's siblings, tags it in
-# dependency order, fast-forwards the release branch, and merges the
-# release back into main, so release stays a snapshot of main. A fix to a
-# release is a fix on main and another run of this workflow.
+# release. scripts/release.sh then builds the release in a scratch
+# repository — for each module, in the order of the Makefile's
+# PUBLISHED_MODULES, a commit that pins its siblings, and its tag — checks
+# it there by installing the CLI from those tags, and pushes the tags, the
+# release branch and main in one atomic push: all of it, or nothing. main
+# takes the release as history and keeps its own files. A dry run does
+# everything but that push, and the run's page lists the versions either
+# way. A fix to a release is a fix on main and another run of this
+# workflow.
 
 on:
   workflow_dispatch:
@@ -23,13 +28,17 @@ on:
         description: the main commit to release (default the last one the daily build passed)
         required: false
         default: ''
+      versions:
+        description: "a module's version where it is not the next patch, e.g. 'core/go=0.2.0 lang/go=0.2.0' (default: every module's next patch)"
+        required: false
+        default: ''
       dry-run:
-        description: print every action and push nothing
+        description: make the release and check it, and push nothing
         type: boolean
         default: true
 
 permissions:
-  contents: write   # the pins, the tags, the release branch, the merge into main
+  contents: write   # the tags, the release branch, the merge into main
   actions: write    # read the CI and daily runs for the gate; start CI afterwards
 
 concurrency:
@@ -46,7 +55,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-          fetch-depth: 0   # every tag (the next versions) and the history the gate walks
+          fetch-depth: 0   # the history the gate and the release walk
       - uses: ./.github/actions/setup
       - name: Gate the commit
         id: gate
@@ -61,8 +70,11 @@ jobs:
         env:
           RELEASE_COMMIT: ${{ steps.gate.outputs.commit }}
           RELEASE_GATED: '1'
+          RELEASE_VERSIONS: ${{ inputs.versions }}
           DRY_RUN: ${{ inputs.dry-run && '1' || '0' }}
-      - name: Install the released CLI from outside the repository
+      # The release script has installed the CLI from the tags as it built
+      # them. This is the same check against what GitHub now serves.
+      - name: Install the released CLI from GitHub
         if: ${{ !inputs.dry-run }}
         run: scripts/release-verify.sh
       # This workflow's own pushes start no workflow (GitHub's rule for the

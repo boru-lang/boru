@@ -1,4 +1,4 @@
-.PHONY: build run install vet fmt test lint vuln clean publish tags
+.PHONY: build run install vet fmt test lint vuln clean tags
 
 # This module (github.com/boru-lang/boru/cmd/go) is the boru command-line
 # tool. The CLI implementation lives in this directory as a library
@@ -42,34 +42,8 @@ clean:
 	rm -rf bin/
 	go clean -testcache
 
-# Publish a new tagged release of the boru CLI.
-#   make publish V=0.1.0                          # lang+parser pinned to v0.1.0
-#   make publish V=0.1.0 LANG=0.1.0 PARSER=0.1.0  # explicit versions
-#
-# Updates require lines for lang/go and parser/go to the pinned versions
-# (so consumers resolve real tags), embeds Version into main.go,
-# commits, tags `cmd/go/v$(V)`, pushes. Wildcard `replace` directives
-# keep local development resolving to the workspace siblings.
-#
-# After publish, users install with:
-#   go install github.com/boru-lang/boru/cmd/go/boru@v$(V)
-# (the binary is named `boru`; the thin main package at ./boru is what
-# makes that work — installing the bare module produces a binary
-# named `go`, which is not what we want).
-publish: test
-	@test -n "$(V)" || (echo "Usage: make publish V=x.y.z [LANG=x.y.z PARSER=x.y.z]" && exit 1)
-	@LANG_VER=$${LANG:-$(V)}; \
-	 PARSER_VER=$${PARSER:-$(V)}; \
-	  perl -i -pe 's{(github\.com/boru-lang/boru/lang/go) v\S+}{$$1 v'$$LANG_VER'}' go.mod; \
-	  perl -i -pe 's{(github\.com/boru-lang/boru/parser/go) v\S+}{$$1 v'$$PARSER_VER'}' go.mod; \
-	  perl -i -pe 's{(^var Version = )"[^"]*"}{$$1"$(V)"}' main.go; \
-	  cd ../.. && git add cmd/go/go.mod cmd/go/main.go && \
-	  (git diff --cached --quiet || git commit -m "cmd/go: v$(V) (lang/go v'$$LANG_VER', parser/go v'$$PARSER_VER')") && \
-	  git tag cmd/go/v$(V) && \
-	  git push origin main cmd/go/v$(V)
-	@if command -v gh >/dev/null 2>&1; then \
-		cd ../.. && gh release create cmd/go/v$(V) --title "cmd/go (boru CLI) v$(V)" --notes "boru CLI v$(V)"; \
-	fi
+# This module is released with the others, by `make release` at the
+# repository's root (scripts/release.sh; RELEASING.md).
 
 # List recent cmd/go tags (newest first).
 tags:

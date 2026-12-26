@@ -1,4 +1,4 @@
-.PHONY: test vet fmt lint vuln lint-assertions clean publish tags
+.PHONY: test vet fmt lint vuln lint-assertions clean tags
 
 # This module (github.com/boru-lang/boru/basic/go) is the boru base
 # language layer: the fundamental words (stack, definition, control,
@@ -46,27 +46,8 @@ lint-assertions:
 clean:
 	go clean -testcache
 
-# Publish a new tagged release.
-#   make publish V=0.1.0                          # core/go and parser/go pinned to v0.1.0 as well
-#   make publish V=0.1.0 CORE=0.1.0 PARSER=0.1.0  # explicit sibling versions
-#
-# Updates the `require github.com/boru-lang/boru/core/go` and
-# `…/parser/go` lines to the pinned sibling versions (so consumers
-# resolve real tags), commits, tags `basic/go/v$(V)`, pushes. The
-# `replace` directives keep local development resolving to the in-tree
-# siblings regardless of the require versions.
-publish: test
-	@test -n "$(V)" || (echo "Usage: make publish V=x.y.z [CORE=x.y.z] [PARSER=x.y.z]" && exit 1)
-	@CORE_VER=$${CORE:-$(V)}; PARSER_VER=$${PARSER:-$(V)}; \
-	  perl -i -pe 's{(github\.com/boru-lang/boru/core/go) v\S+}{$$1 v'$$CORE_VER'}' go.mod; \
-	  perl -i -pe 's{(github\.com/boru-lang/boru/parser/go) v\S+}{$$1 v'$$PARSER_VER'}' go.mod; \
-	  cd ../.. && git add basic/go/go.mod && \
-	  (git diff --cached --quiet || git commit -m "basic/go: v$(V) (core/go v'$$CORE_VER', parser/go v'$$PARSER_VER')") && \
-	  git tag basic/go/v$(V) && \
-	  git push origin main basic/go/v$(V)
-	@if command -v gh >/dev/null 2>&1; then \
-		cd ../.. && gh release create basic/go/v$(V) --title "basic/go v$(V)" --notes "boru base language layer v$(V)"; \
-	fi
+# This module is released with the others, by `make release` at the
+# repository's root (scripts/release.sh; RELEASING.md).
 
 # List recent basic/go tags (newest first).
 tags:
