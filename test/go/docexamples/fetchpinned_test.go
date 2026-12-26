@@ -29,13 +29,14 @@ func sumOf(content string) string {
 }
 
 // pinnedScripts is a directory holding a copy of scripts/fetch-pinned.sh,
-// and of each other script named, beside a checksum list of the test's
-// own: the script reads the list that is beside it.
+// of the heartbeat it runs its fetch under, and of each other script
+// named, beside a checksum list of the test's own: the script reads the
+// list that is beside it.
 func pinnedScripts(t *testing.T, list string, others ...string) string {
 	t.Helper()
 	dir := t.TempDir()
 	files := map[string]string{"pinned-checksums.txt": "# a test's list\n" + list}
-	for _, name := range append([]string{"fetch-pinned.sh"}, others...) {
+	for _, name := range append([]string{"fetch-pinned.sh", "with-heartbeat.sh"}, others...) {
 		script, err := os.ReadFile(filepath.Join(docRoot(), "scripts", name))
 		if err != nil {
 			t.Fatal(err)
@@ -171,6 +172,25 @@ func TestFetchPinnedAsksABusyHostAgain(t *testing.T) {
 	run = fetchPinned(t, pinnedScripts(t, list(host+"/moved")), host+"/moved", file, "0")
 	if got, _ := os.ReadFile(file); run.exit != 0 || string(got) != "the tool\n" {
 		t.Errorf("moved: exit %d, the file holds %q\n%s", run.exit, got, quoted(run.stderr))
+	}
+}
+
+// Between two tries of a busy host curl says nothing, and the waits double
+// to a minute: the fetch runs under the heartbeat, which says that it
+// still runs (AGENTS.md, "Transient tasks report progress"). A host busy
+// twice is asked a third time three seconds in.
+func TestFetchPinnedSaysTheFetchStillRuns(t *testing.T) {
+	host, asked := flakyHost(t, 2)
+	file := filepath.Join(t.TempDir(), "tool")
+	scripts := pinnedScripts(t, sumOf("the tool\n")+"  "+host+"/tool\n")
+	needTools(t, "fetch-pinned.sh", "curl", "awk")
+	run := runScriptAt(t, filepath.Join(scripts, "fetch-pinned.sh"),
+		[]string{"PINNED_FETCH_RETRIES=2", "HEARTBEAT=1", "NO_PROXY=127.0.0.1", "no_proxy=127.0.0.1"}, host+"/tool", file)
+	if got, _ := os.ReadFile(file); run.exit != 0 || string(got) != "the tool\n" || asked.Load() != 3 {
+		t.Fatalf("busy twice: exit %d, asked %d times, the file holds %q\n%s", run.exit, asked.Load(), got, quoted(run.stderr))
+	}
+	if !regexp.MustCompile(`(?m)^==> fetch-pinned: fetching tool: still running, [0-9]+s elapsed$`).MatchString(run.stderr) {
+		t.Errorf("three seconds of waiting, and no line that says the fetch still runs:\n%s", quoted(run.stderr))
 	}
 }
 

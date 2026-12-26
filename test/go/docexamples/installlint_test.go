@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -71,13 +72,13 @@ func lintRelease(t *testing.T, binary string) (releases, line string) {
 
 // goThatBuilds puts a stand-in go command first on PATH. Asked to install,
 // it notes what it was asked — and the workspace and flags it was asked
-// under — and leaves binary in $GOBIN; with no binary it fails, as a proxy
-// that is down does.
+// under — takes $GO_TAKES seconds over it, and leaves binary in $GOBIN;
+// with no binary it fails, as a proxy that is down does.
 func goThatBuilds(t *testing.T, binary string) (pathEnv, asked string) {
 	t.Helper()
 	bin := t.TempDir()
 	asked = filepath.Join(t.TempDir(), "asked")
-	script := "#!/bin/sh\necho \"GOWORK=$GOWORK GOFLAGS=$GOFLAGS: $*\" >> \"$GO_ASKED\"\n"
+	script := "#!/bin/sh\necho \"GOWORK=$GOWORK GOFLAGS=$GOFLAGS: $*\" >> \"$GO_ASKED\"\nsleep \"${GO_TAKES:-0}\"\n"
 	if binary == "" {
 		script += "echo 'go: the proxy is down' >&2\nexit 1\n"
 	} else {
@@ -203,6 +204,23 @@ func TestInstallLintFallsBackToTheProxy(t *testing.T) {
 				t.Errorf("a tool was installed all the same: %s", toolSays(t, dir))
 			}
 		})
+	}
+}
+
+// With nothing of the tool built before, the build from source is over a
+// minute in which the go command says nothing: it runs under the
+// heartbeat, which says that it still runs — and its exit status is still
+// the build's (the proxy down is the case above).
+func TestInstallLintSaysTheBuildStillRuns(t *testing.T) {
+	path, asked := goThatBuilds(t, lintBinary(lintNumber, "the proxy"))
+	dir := filepath.Join(t.TempDir(), "lint")
+	run := installLint(t, "", dir, "LINT_RELEASES=file:///nowhere/at/all", path, "GO_ASKED="+asked, "GO_TAKES=2.5", "HEARTBEAT=1")
+	if run.exit != 0 || !strings.Contains(toolSays(t, dir), "(the proxy)") {
+		t.Fatalf("exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
+	}
+	beat := regexp.MustCompile(`(?m)^==> install-lint: building golangci-lint ` + regexp.QuoteMeta(lintVersion) + `: still running, [0-9]+s elapsed$`)
+	if !beat.MatchString(run.stderr) {
+		t.Errorf("a build of 2.5 seconds, and no line that says it still runs:\n%s", quoted(run.stderr))
 	}
 }
 

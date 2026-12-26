@@ -25,9 +25,9 @@
 #                         releases). The checksums are listed by URL, so
 #                         archives anywhere else need lines of their own.
 #
-# test/go/docexamples/installlint_test.go runs a copy of this script and
-# of fetch-pinned.sh beside a checksum list of its own, against a local
-# release.
+# test/go/docexamples/installlint_test.go runs a copy of this script, of
+# fetch-pinned.sh and of with-heartbeat.sh beside a checksum list of its
+# own, against a local release.
 set -uo pipefail
 
 if [ $# -ne 2 ]; then
@@ -79,11 +79,15 @@ from_release() {
   rm -rf -- "$tmp"
 }
 
-# from_proxy — built from source at the same version.
+# from_proxy — built from source at the same version. With nothing of it
+# built before, that is over a minute in which the go command says
+# nothing, so the heartbeat says the build still runs (AGENTS.md,
+# "Transient tasks report progress").
 from_proxy() {
   local bin
   mkdir -p "$dir" && bin=$(cd "$dir" && pwd) || return 1
   GOBIN=$bin GOFLAGS='' GOWORK=off \
+    bash "$(dirname "$0")/with-heartbeat.sh" "install-lint: building golangci-lint $version" \
     go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$version"
 }
 

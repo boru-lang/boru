@@ -22,8 +22,8 @@
 #                              the wait doubling from a second: two
 #                              minutes in all)
 #
-# test/go/docexamples/fetchpinned_test.go runs a copy of this script
-# beside a list of its own.
+# test/go/docexamples/fetchpinned_test.go runs a copy of this script and
+# of with-heartbeat.sh beside a list of its own.
 set -uo pipefail
 
 if [ $# -ne 2 ]; then
@@ -56,7 +56,10 @@ esac
 
 fetching=$file.fetching
 rm -f -- "$fetching"
-if ! curl -sSfL --connect-timeout 20 --max-time 120 \
+# A host that is busy is asked again after 1, 2, 4 … 64 seconds, and curl
+# says nothing between two tries: the heartbeat says the fetch still runs.
+if ! bash "$(dirname "$0")/with-heartbeat.sh" "fetch-pinned: fetching ${url##*/}" \
+     curl -sSfL --connect-timeout 20 --max-time 120 \
        --retry "${PINNED_FETCH_RETRIES:-7}" --retry-all-errors --retry-max-time 150 \
        -o "$fetching" "$url"; then
   echo "fetch-pinned: could not be fetched: $url" >&2
