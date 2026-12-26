@@ -66,9 +66,10 @@ import (
 //   - The mutex is not decoration: the race lane runs the tests under
 //     -race, ForkConcurrent shares the registry pointer, and a bufio.Reader
 //     is not safe for concurrent use.
-//   - A sub-engine (Vm.run / Vm.run-sandbox) gets a fresh capability
-//     registry and the default os.Stdin, so it never shares this holder.
-//     That is isolation by construction, not by arrangement.
+//   - A sandbox (boru:vm) reads the input of the registry that runs it,
+//     through that registry's holder (praxis/go/loader's Lend): a holder
+//     of its own over the same input would take bytes meant for its
+//     caller's reads, as a module body's would.
 
 // stdinLines is the single buffered reader over a registry's stdin, plus the
 // identity of the reader it wraps so a swapped r.Input is detected.

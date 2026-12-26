@@ -296,6 +296,21 @@ modules it lists and the registry it disassembles on are the host's.
   `moduleBody`), so each holds the program's policy. A registry that
   runs a program's code and is built any other way is outside the
   policy.
+  `Lend(sub, caller)` is the counterpart for a sandbox (`modules/vm`),
+  whose registry its host builds under a policy narrower than the
+  program's, as it builds a program's: with file operations, streams, a
+  clock and a transport of the host's own. `Lend` puts the caller's in
+  their place — `praxis.EffectiveFileOps(caller)` (the host's file
+  operations, a mount, the program's `__sys.fs` file system, or a
+  check's model) through `SetHostFileOps`, so wrapped under `sub`'s
+  policy; the clock, the HTTP transport and the reader over the input
+  by pointer, or none; and, by the code `Body` shares with it (`lend`),
+  the formats, the store's presence and the streams. It does not lend
+  the environment, the script's arguments, the terminal probe or the
+  terminal and vault hosts: a sandbox has of those what its host's
+  `Sandbox` installs, which in `lang` is none. A sandbox's registry
+  that reached the system by anything `Lend` does not replace would
+  reach past what its program was given.
   Without a `NewRegistry` a module body is refused and only data files
   are read. An import is refused when its file's import is still in
   progress (`import_cycle`, NUR537), past `MaxImportDepth` file imports
@@ -414,7 +429,10 @@ modules it lists and the registry it disassembles on are the host's.
   importer's own — offering the modules a sandbox may import. The module
   wires what it gets back to the importer (`sandbox`): the importer's
   parser, `NestUnder` the registry running the word (the count of
-  nested evaluations), the importer's observe hooks
+  nested evaluations), what that registry reaches in place of what the
+  host built the sandbox's with (`loader.Lend`: file access under the
+  sandbox's policy, streams, the input's reader, clock, transport,
+  formats, a store only where the caller has one), the importer's observe hooks
   (`InheritObserveHooks`, so a debugger or a coverage collector sees a
   sandbox's steps), then `MarkReady` — refusing a registry left with an
   error (`Err`) — and `InitRootContext`; a registry the host has readied

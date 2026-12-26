@@ -175,7 +175,11 @@ has twenty-six packages so far:
   that builder. A host gives it as well to each module that runs a
   program's code on a registry of its own — a home of `bodymod`'s,
   `Debug.disasm`, `boru:test`'s replay — so the code is held to the
-  program's policy there. An import of a
+  program's policy there. `Lend` is its counterpart for a sandbox
+  (`modules/vm`), whose registry the host builds under a policy of the
+  sandbox's own: it puts what the registry running the sandbox reaches
+  — file access, streams, clock, transport — in place of what that
+  registry was built with. An import of a
   file still being imported is refused (`import_cycle`), as is one past
   `MaxImportDepth` and one the policy refuses. `Resolve` loads a module
   without binding its exports, so a tool can describe it.
@@ -254,7 +258,18 @@ has twenty-six packages so far:
   with its importer's, so a sandbox cannot grant what its importer is
   denied; the module gives it the importer's parser and the hooks that
   observe the importer's run, and refuses a sandbox nested past the
-  composed `limits.maxSubEngineDepth`. The kernel holds the words a
+  composed `limits.maxSubEngineDepth`. A sandbox reaches what the
+  program that runs it reaches, less what its policy leaves out: in
+  place of the file operations, streams, clock and transport its
+  registry was built with, the module lends it those of the registry
+  running the word (`loader.Lend`) — its file access as it stands,
+  under the sandbox's policy; its streams and the one reader over its
+  input; its clock and HTTP transport; its formats; a table store only
+  where it has one. So the files a host gives a program, a mount, a
+  program's in-memory file system and the model a check runs a module
+  body's writes in are a sandbox's files too. The environment, the
+  script's arguments and the terminal are not lent: a sandbox has of
+  those what `Host.Sandbox` installs. The kernel holds the words a
   sandbox runs to its policy; its imports are its resolver's to admit,
   and a resolver that does not read the registry's policy, as
   `pure.NativeResolver` does not, admits every module it offers.
@@ -531,7 +546,10 @@ policy it is handed — a run's, already composed with the importer's, or
 for `Vm.check` the importer's own — in the host's language, offering the
 modules a sandbox may import. The policy goes in
 before the capabilities it guards, since a file system installed under a
-policy is installed behind its checks. `boru:repl`, written in boru,
+policy is installed behind its checks. What the registry is built with
+for reaching the system — file operations, streams, a clock, a
+transport — the module replaces with its caller's, under that policy,
+so a host need give a sandbox's registry none of them. `boru:repl`, written in boru,
 takes the host's language as the others do and imports `boru:net` and
 `boru:vm`:
 

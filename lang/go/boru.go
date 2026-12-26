@@ -383,7 +383,11 @@ func (a *Boru) Check(src string) (CheckResult, error) {
 	return CheckResult{Stack: stack, Diagnostics: diags, Summary: summary}, nil
 }
 
-// SetFileOps replaces the file operations implementation used by read/write.
+// SetFileOps replaces the file operations implementation used by
+// read/write. A module the program imports and a sandbox it runs
+// (boru:vm) read and write through it too; set it before the program
+// runs, since a module's registry takes the file operations when the
+// module is imported.
 func (a *Boru) SetFileOps(ops FileOps) {
 	native.SetHostFileOps(a.registry, ops)
 }
@@ -448,7 +452,9 @@ func (a *Boru) RegisterClientIdentity(name string, id ClientIdentity) {
 	netmod.RegisterClientIdentity(a.registry, name, id)
 }
 
-// SetOutput replaces the writer used by print, help, and other output words.
+// SetOutput replaces the writer used by print, help, and other output
+// words. A module the program imports and a sandbox it runs (boru:vm)
+// write there too.
 func (a *Boru) SetOutput(w io.Writer) {
 	a.registry.Output = w
 }

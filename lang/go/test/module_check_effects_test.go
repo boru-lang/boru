@@ -186,6 +186,55 @@ M.v`
 	}
 }
 
+// A sandbox a module body runs (boru:vm) is modelled with the body: it
+// reaches what the registry running it reaches, which under a check is the
+// overlay the body's writes land in and a stream that goes nowhere. So a
+// check writes no file and prints no line through a sandbox either, and
+// the same program run for real does both, once.
+func TestCheckModelsASandboxAModuleBodyRuns(t *testing.T) {
+	dir := filepath.ToSlash(t.TempDir()) // spliced into boru source, where `\` escapes
+	target := dir + "/written.txt"
+	mod := writeModule(t, dir, "m.boru", `
+import "boru:vm" end
+{scopes: {engine: {words: {default: "allow"}}}} 'import "boru:io" IO.write (make Pathon "`+target+`") "from a sandbox" print "the sandbox ran" 1' Vm.run-with drop
+export "M" {v: 1}
+`)
+	src := `import '` + mod + `' end
+M.v`
+
+	var checked bytes.Buffer
+	a, err := lang.New()
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	a.SetOutput(&checked)
+	if _, err := a.Check(src); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Errorf("check created %s through a sandbox a module body ran", target)
+	}
+	if checked.Len() != 0 {
+		t.Errorf("check printed %q through a sandbox a module body ran", checked.String())
+	}
+
+	var ran bytes.Buffer
+	b, err := lang.New()
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	b.SetOutput(&ran)
+	if _, err := runReference(t, b, src); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != "from a sandbox" {
+		t.Errorf("the run must still write %s: %q, %v", target, got, err)
+	}
+	if ran.String() != "the sandbox ran\n" {
+		t.Errorf("the run printed %q, want the sandbox's line once", ran.String())
+	}
+}
+
 // TestCheckModelledWriteIsReadableInSameBody is why the substitution is an
 // OVERLAY and not a black hole. A body that writes a file and reads it back —
 // a staging idiom — must still see its own bytes, or modelling would break

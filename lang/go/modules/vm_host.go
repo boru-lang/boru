@@ -18,7 +18,11 @@ func vmModule() pure.NativeModule {
 // builds a program's: a default registry under the policy
 // (newDefaultRegistryWithPolicy, read at each sandbox so a test's seam
 // reaches it), offering lang's modules (Resolve), its words noted for
-// `describe` as they are registered (describe.EnableDynamicHelp).
+// `describe` as they are registered (describe.EnableDynamicHelp). A
+// default registry reads and writes the operating system's files and the
+// process's streams; boru:vm puts in their place those of the registry
+// running the sandbox, under pol (praxis/go/loader's Lend), so a sandbox
+// reaches what its program reaches and no more.
 func vmSandbox(pol policy.Policy) (*native.Registry, error) {
 	r, err := newDefaultRegistryWithPolicy(pol)
 	if err != nil {

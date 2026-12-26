@@ -184,7 +184,9 @@ Language-agnostic content stays at the top of each component:
     `praxis/go/modules/vm`; `modules/vm_host.go` lends it the registry each
     sandbox runs on (`vmSandbox`: the default registry under the sandbox's
     policy, offering lang's modules through `Resolve`, which holds a
-    sandbox's imports to that policy). `boru:debug` is
+    sandbox's imports to that policy; boru:vm replaces the default
+    registry's file operations, streams, clock and transport with those
+    of the registry running the sandbox, `loader.Lend`). `boru:debug` is
     `praxis/go/modules/debug`; `modules/debug_host.go` lends it the
     language's module names, which `Debug.modules` lists, and the
     registry `Debug.disasm` compiles on (`moduleBody`, built for the

@@ -1003,6 +1003,17 @@ the imports its body makes are admitted (`praxis.LibraryLoad`), and the
 word, export and capability gates hold on its home during the load and
 after it.
 
+**Status update (2026-12-26): a sandbox reaches what its program
+reaches.** A `boru:vm` sandbox runs on a registry its host builds under
+the composed policy, as it builds a program's: with file operations,
+streams, a clock and a transport of the host's own. The module lends it
+those of the registry running the word in their place
+(`praxis/go/loader`'s `Lend`), its file access wrapped under the
+sandbox's policy, so the capabilities a host gives a program — and an
+in-memory file system or a mount the program gives itself — are the
+ones its sandboxes use, and a check's model of a module body's effects
+covers a sandbox the body runs.
+
 **Status: known defect (as of 2026-07).** The enforcement hooks in
 [Engine integration](#engine-integration) are correct for top-level code
 but do **not** reach code that runs *inside an imported module*. The

@@ -2888,7 +2888,7 @@ modules keep plain names.
 | `boru:rand` | `Rand` | Seeded random generators (drives `Test.check-prop`). |
 | `boru:query` | `Query` | SQL-flavoured query pipeline. |
 | `boru:report` | `Report` | Tabular result reporting. |
-| `boru:vm` | `Vm` | Run boru source in-memory — `run`, `run-with`, `run-sandbox`, `run-compute`. Sandboxes nest as deep as the policy's `limits.maxSubEngineDepth` allows (8 where it sets none). |
+| `boru:vm` | `Vm` | Run boru source in-memory — `run`, `run-with`, `run-sandbox`, `run-compute`. Sandboxes nest as deep as the policy's `limits.maxSubEngineDepth` allows (8 where it sets none). A sandbox reaches what the program that runs it reaches, less what its policy leaves out: it reads and writes the program's files (an in-memory file system the program switched to, a mount), prints where the program prints and reads the next line of the program's input; it has no environment and no script arguments. |
 
 > **`boru:io` filesystem surface.** File I/O is **Pathon-only**: every
 > target is a `Scalar/Micron/Pathon` built with `make Pathon "…"` — a bare

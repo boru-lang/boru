@@ -1,14 +1,18 @@
 package vm
 
 import (
+	"bytes"
 	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
@@ -142,6 +146,73 @@ func TestSandboxReadiedAndObservedAsItsImporter(t *testing.T) {
 	lent.Warn(lent, "from the sandbox")
 	if warned != "from the sandbox" {
 		t.Errorf("the importer's warning hook did not reach the sandbox (heard %q)", warned)
+	}
+}
+
+// A sandbox reaches what the registry running it reaches, in place of
+// what its host built its registry with: the host's registry here writes
+// nowhere and has no files, and the sandbox prints where its caller
+// prints, reads its caller's files under its own policy, and keeps its
+// caller's clock. A check's sandbox is lent the same.
+func TestSandboxIsLentWhatItsCallerReaches(t *testing.T) {
+	var lent *core.Registry
+	inner := host()
+	h := Host{Sandbox: func(pol policy.Policy) (*core.Registry, error) {
+		r, err := inner.Sandbox(pol)
+		lent = r
+		return r, err
+	}}
+	parent := languageUnder(t, h, nil)
+	var out bytes.Buffer
+	parent.Output = &out
+	frozen := capabilities.FixedClock{T: time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)}
+	praxis.SetHostClock(parent, frozen)
+	mem := capabilities.NewMem()
+	if err := mem.WriteFile("/data.txt", []byte("the caller's"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	praxis.SetHostFileOps(parent, mem)
+
+	answers(t, parent, `import "boru:vm" Vm.run "print \"from the sandbox\" 1"`, "1")
+	if out.String() != "from the sandbox\n" {
+		t.Errorf("the caller's output holds %q, want the sandbox's line", out.String())
+	}
+	if got := praxis.EffectiveClock(lent); got != capabilities.Clock(frozen) {
+		t.Errorf("the sandbox's clock is %v, want its caller's", got)
+	}
+	// Under the profile Vm.run runs under, the caller's files are refused…
+	if _, err := praxis.HostFileOps(lent).ReadFile("/data.txt"); err == nil || !strings.Contains(err.Error(), `policy "sandbox"`) {
+		t.Errorf("a read under the sandbox profile: %v, want that profile's refusal", err)
+	}
+	// …and under a policy that allows file access they are read.
+	answers(t, parent, `import "boru:vm" {scopes:{engine:{words:{default:"allow"}}}} "1" Vm.run-with`, "1")
+	if got, err := praxis.HostFileOps(lent).ReadFile("/data.txt"); err != nil || string(got) != "the caller's" {
+		t.Errorf("the sandbox read %q, %v, want its caller's file", got, err)
+	}
+
+	answers(t, parent, `import "boru:vm" (Vm.check "1") get "ok"`, "true")
+	if got, err := praxis.HostFileOps(lent).ReadFile("/data.txt"); err != nil || string(got) != "the caller's" {
+		t.Errorf("a check's sandbox read %q, %v, want its caller's file", got, err)
+	}
+	if lent.Output != parent.Output {
+		t.Error("a check's sandbox does not write where its caller does")
+	}
+}
+
+// The registry lent from is the one running the word, which is not always
+// the one that imported boru:vm: an `await` branch runs on a fork of it,
+// writing to a stream of its own, and a sandbox the branch runs writes
+// there.
+func TestSandboxIsLentFromTheRegistryRunningTheWord(t *testing.T) {
+	parent := newLanguage(t)
+	var importers, branchs bytes.Buffer
+	parent.Output = &importers
+	answers(t, parent, `import "boru:vm" 1`, "1")
+	branch := parent.ForkConcurrent()
+	branch.Output = &branchs
+	answers(t, branch, `Vm.run "print \"from the sandbox\" 1"`, "1")
+	if branchs.String() != "from the sandbox\n" || importers.Len() != 0 {
+		t.Errorf("the branch's output holds %q and the importer's %q, want the line in the branch's", branchs.String(), importers.String())
 	}
 }
 

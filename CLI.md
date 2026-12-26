@@ -1528,6 +1528,15 @@ doing, and runs under the program's profile: `Repl.serve` under a profile
 with no network is refused as `Net.listen` is, and a rule on an export of
 `boru:net` applies to the calls `boru:repl` makes.
 
+A sandbox (`boru:vm`) runs under its own profile composed with the
+program's, and reaches what the program reaches, less what that profile
+leaves out. Its files are the program's — the in-memory file system of a
+program that has switched to one (`context.__sys.fs`), a mount — it
+prints where the program prints, and a line it reads is the next line of
+the program's input. What `boru check` models for a module body it
+models for a sandbox the body runs: no file is written and nothing is
+printed. A sandbox has no environment and no script arguments.
+
 Under any profile, an aontu include — `@"path"` in a `parse aontu`
 source or a `boru:model` source — is refused (`permission_denied`, or
 `capability_not_installed` with `--no-install fileops`): aontu reads the
