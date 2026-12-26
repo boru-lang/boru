@@ -2,6 +2,7 @@ package rand
 
 import (
 	"testing"
+	"time"
 
 	core "github.com/boru-lang/boru/core/go"
 )
@@ -125,9 +126,9 @@ func TestRandWithSeedIsolated(t *testing.T) {
 }
 
 // TestRandTopLevelIsClockSeeded confirms the top-level `rand.*` is
-// non-deterministic by default — two fresh registries produce
-// different sequences (with extremely high probability — UnixNano
-// resolution).
+// non-deterministic by default — two fresh registries, built at two
+// readings of the clock, produce different sequences (two seeds agree
+// on a first draw of a million once in a million).
 func TestRandTopLevelIsClockSeeded(t *testing.T) {
 	draw := func() int64 {
 		r := randRegistry(t)
@@ -136,11 +137,15 @@ func TestRandTopLevelIsClockSeeded(t *testing.T) {
 		return n
 	}
 	a := draw()
+	// The seed is the clock's reading as the registry is built, so the
+	// second is built once the clock reads past what it read after the
+	// first. Back to back is not enough: a clock moves in ticks — on
+	// Windows up to some 15 ms apart — and two registries built within one
+	// tick have one seed, and draw alike.
+	for after := time.Now().UnixNano(); time.Now().UnixNano() == after; {
+		time.Sleep(time.Millisecond)
+	}
 	b := draw()
-	// Two fresh registries seeded from time.Now().UnixNano() should
-	// produce different draws. If they don't, the clock seeding is
-	// broken (or the test machine has nanosecond-resolution clock
-	// quantization — unlikely on modern hardware).
 	if a == b {
 		t.Errorf("two fresh registries gave identical top-level draws (%d, %d) — top-level rand may not be clock-seeded", a, b)
 	}
