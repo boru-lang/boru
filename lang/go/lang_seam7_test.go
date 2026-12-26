@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	host "github.com/boru-lang/boru/host/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // TestS7Lang_NewSeed drives New's Seed arm: a non-zero Options.Seed gives
@@ -57,15 +57,14 @@ func TestS7Lang_NewSeed(t *testing.T) {
 }
 
 // TestS7Lang_NewRegistryError drives New's registry-construction error arm
-// (boru.go:149-151) by swapping the newDefaultRegistryWithPolicy seam to
-// fail. The default construction cannot fail once the process is running,
-// so only the seam observes the propagation.
+// by swapping the newEngine seam to fail. The construction cannot fail
+// once the process is running, so only the seam observes the propagation.
 func TestS7Lang_NewRegistryError(t *testing.T) {
-	orig := newDefaultRegistryWithPolicy
-	t.Cleanup(func() { newDefaultRegistryWithPolicy = orig })
+	orig := newEngine
+	t.Cleanup(func() { newEngine = orig })
 
 	sentinel := errors.New("seam: registry construction failed")
-	newDefaultRegistryWithPolicy = func(_ policy.Policy, _ ...func(*native.Registry)) (*native.Registry, error) {
+	newEngine = func(host.Options) (*host.Engine, error) {
 		return nil, sentinel
 	}
 

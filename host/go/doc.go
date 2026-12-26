@@ -155,6 +155,15 @@
 // watches [Call.Context]. Memory has no bound of its own; a host that must
 // bound it runs programs in a process of its own, under the system's limit.
 //
+// Three more move the kernel's own guards, for a host whose programs need
+// more room or less: Limits.Stack, the stack that nested runs may hold
+// between them; Limits.ScopeSteps, the steps one scope of a program may
+// take; and Limits.Tape, the growth of a run's tape. Options.Warn hears the
+// kernel's warnings as a tape nears its ceiling. Every limit holds in a
+// module's body as in the program that imports it.
+//
+// With Options.Seed a program is given the same IDs on every run.
+//
 // # Nothing ambient
 //
 // An engine reads nothing from the environment and writes nothing to the

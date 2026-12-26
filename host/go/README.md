@@ -233,8 +233,15 @@ builds one tool at each level.
   (`Call.Modelled`).
 - **Limits and cancellation.** `Limits` bound one evaluation's steps, its
   nesting and its source's size; the context passed to `Eval` bounds it
-  in time. Memory has no bound of its own: a host that must bound it runs
-  programs in a process of its own.
+  in time. `Limits.Stack`, `ScopeSteps` and `Tape` move the kernel's own
+  guards — the stack nested runs may hold, the steps one scope may take,
+  the growth of a run's tape — and `Options.Warn` hears the kernel's
+  warnings as a tape nears its ceiling. Every limit holds in a module's
+  body as in the program. Memory has no bound of its own: a host that
+  must bound it runs programs in a process of its own.
+- **IDs that repeat.** With `Options.Seed`, a program is given the same
+  IDs — a process's, a timer's, a handle's, a symbol's — on every run,
+  for a test or a transcript that shows them.
 - **Modules in files.** Every registry an engine builds carries the
   engine's parser, so a loader of module files the host installs — praxis
   has one, which reads a file as the host's policy allows — finds it

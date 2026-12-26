@@ -26,7 +26,9 @@ type Set = func(*Registry) error
 
 // Limits bound what one evaluation may cost. The zero value sets none: the
 // kernel's own guards still hold (its nesting limits, its per-scope step
-// limit), and the run as a whole may take any number of steps.
+// limit, its tape's ceiling), and the run as a whole may take any number
+// of steps. Every registry the engine builds is under them: the program's,
+// the static check's and a module body's.
 type Limits struct {
 	// Steps is the most steps one Eval may take, every nested run and
 	// every module body it loads included. Past it the run ends with
@@ -41,6 +43,25 @@ type Limits struct {
 	// file, say. A longer one is refused with `evaluation_limit` before it
 	// is parsed. Zero or less sets no limit.
 	SourceBytes int
+	// Stack is the Go stack, in bytes as the kernel estimates it, that the
+	// runs in progress at once may hold between them: the other half of
+	// the guard Depth is one half of, for a nesting whose every level is
+	// large. Past it the run ends with `evaluation_limit`. Zero or less
+	// keeps the kernel's default (core.DefaultEvalStackLimit).
+	Stack int
+	// ScopeSteps is the most steps each scope of a run may take: its top
+	// level, and each argument group and body inside it, counted apart.
+	// It is the kernel's guard against a scope that never ends, and a
+	// host raises it for a program whose one loop is long by design. It
+	// does not bound a program — every group starts a count of its own —
+	// and Steps does. Zero or less keeps the kernel's defaults
+	// (core.DefaultStepLimit, core.DefaultSubStepLimit).
+	ScopeSteps int
+	// Tape bounds the growth of a run's tape, the room its program and
+	// its stack share: the size it starts at, the times it may grow and
+	// by how much. A run that needs more ends with `tape_exhausted`. The
+	// zero value keeps the kernel's defaults, field by field.
+	Tape core.TapeConfig
 }
 
 // Options say what an engine is built from. The zero value is the bottom
@@ -75,6 +96,22 @@ type Options struct {
 	// source the check refuses is not run: Eval returns the check's first
 	// error, marked ErrRefused.
 	Check bool
+	// Seed, when not zero, starts the engine's stream of IDs — the names
+	// the kernel mints for what a program can see: a process, a timer, a
+	// handle, a symbol. The same program under the same seed is then
+	// given the same IDs, whatever else runs in the process, and the
+	// engine moves no other's stream. A module body mints from its
+	// importer's. The static check has a stream of its own started at the
+	// same seed, so a check takes none of the run's IDs. Zero mints from
+	// the stream every unseeded registry of the process shares, which
+	// starts from the clock.
+	Seed int64
+	// Warn receives the kernel's warnings — a run's tape at 90, 95 and 99
+	// percent of its ceiling — with the registry of the run that warned.
+	// It is called in the middle of that run, so it must not evaluate on
+	// the engine, and a run may fork goroutines, so it must be safe to
+	// call from several at once. Nil drops them.
+	Warn func(r *Registry, msg string)
 }
 
 // engineSlot is the capability slot in which every registry an engine
@@ -185,6 +222,21 @@ func (e *Engine) equip(r *Registry, as role) error {
 	if n := e.opts.Limits.Depth; n > 0 {
 		r.SetRunDepthLimit(n)
 	}
+	if n := e.opts.Limits.Stack; n > 0 {
+		r.SetEvalStackLimit(n)
+	}
+	if n := e.opts.Limits.ScopeSteps; n > 0 {
+		r.StepLimit = n
+	}
+	r.TapeConfig = e.opts.Limits.Tape
+	// A module body mints from its importer's stream, which whoever gives
+	// the body to its importer hands it (core's InheritObserveHooks) —
+	// newBody, or a loader a set installed. The program's registry and
+	// the check's start one each.
+	if as != forBody && e.opts.Seed != 0 {
+		r.SeedIDs(e.opts.Seed)
+	}
+	r.Warn = e.opts.Warn
 	r.MarkReady()
 	r.InitRootContext()
 	return r.Err()
@@ -265,6 +317,16 @@ func BodyBuilder(r *Registry) func() (*Registry, error) {
 		}
 		return e.build(forBody)
 	}
+}
+
+// Built reports whether an engine built r — the program's registry, the
+// static check's or a module body's — which is when BodyBuilder(r) builds
+// one. A set that may also be installed on a registry no engine built, as
+// a language's own sets are, asks it before it hands a loader BodyBuilder,
+// and makes a body its own way where the answer is no.
+func Built(r *Registry) bool {
+	e, _, _ := core.Cap[*Engine](r, engineSlot)
+	return e != nil
 }
 
 // Registry is the registry the engine's programs run on: the way through

@@ -4,26 +4,23 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/bodymod"
-	"github.com/boru-lang/boru/praxis/go/loader"
 )
 
 // moduleBody builds the registry a module of the language's runs code of
 // parent's program on, where the code does not run on parent itself: a
 // module written in boru's home (bodyHost), the registry Debug.disasm
 // compiles on (debugModule) and the one boru:test replays a generator on.
-// It is the registry a module body of parent's runs on (praxis/go/loader's
-// Host.Body): a default registry (newDefaultRegistry, read at each call so
-// a test's seam reaches it) holding parent's policy, its file access, its
-// formats, its clock and HTTP transport, a table store where parent has
-// one, and the slots a module body inherits (native.ModuleInheritedCaps,
-// read at each call, so the terminal and vault slots tui_host.go and
-// vault_host.go add are among them) — what the program reaches, and no
-// more.
+// It is the registry a module body of parent's runs on (native.ModuleBody,
+// through newModuleBody, read at each call so a test's seam reaches it):
+// one built as parent was — by parent's engine where it has one, so a
+// host's own words are there — holding parent's policy, its file access,
+// its formats, its clock and HTTP transport, a table store where parent
+// has one, and the slots a module body inherits
+// (native.ModuleInheritedCaps, read at each call, so the terminal and
+// vault slots tui_host.go and vault_host.go add are among them) — what the
+// program reaches, and no more.
 func moduleBody(parent *native.Registry) (*native.Registry, error) {
-	return loader.Host{
-		NewRegistry: func() (*native.Registry, error) { return newDefaultRegistry() },
-		Inherited:   func() []string { return native.ModuleInheritedCaps },
-	}.Body(parent)
+	return newModuleBody(parent)
 }
 
 // homeSlots names the slots a module written in boru has only when it asks

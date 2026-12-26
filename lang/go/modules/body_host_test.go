@@ -84,13 +84,13 @@ func TestTestModuleReplaysOnTheLanguage(t *testing.T) {
 		return out
 	}
 	run(`import "boru:test"`) // the home is built once, here
-	orig := newDefaultRegistry
+	orig := newModuleBody
 	built := 0
-	newDefaultRegistry = func(providers ...func(*native.Registry)) (*native.Registry, error) {
+	newModuleBody = func(parent *native.Registry) (*native.Registry, error) {
 		built++
-		return orig(providers...)
+		return orig(parent)
 	}
-	t.Cleanup(func() { newDefaultRegistry = orig })
+	t.Cleanup(func() { newModuleBody = orig })
 	out := run(`import "boru:test"  (Test.check-prop "under 50" [r.int 0 100] [50 lt] 20 7 200) get "shrunk-input"`)
 	if got := native.Canon(out); got != "50" {
 		t.Errorf("shrunk-input = %s, want 50", got)

@@ -189,6 +189,10 @@ if err != nil {
 out, err := b.Run(`1 add 2`) // out is []any{int64(3)}
 ```
 
+An engine takes the whole language too, as three of its options —
+`Install: lang.Sets()`, `Grant: []host.Set{lang.Grant(p)}` and
+`Modules: lang.Modules` — and `lang.New` builds its own that way.
+
 With no policy, a program's file, network and database words run with
 the access the process has; give a program you did not write one
 (`lang.Options.Policy`, or `boru -perms sandbox`). Until the first release

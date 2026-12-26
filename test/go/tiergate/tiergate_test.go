@@ -73,9 +73,10 @@
 // — links the kernel and nothing else of boru. Every CLI built on it
 // requires and links what it does.
 //
-// And a sixth holds the examples to the engine: tiers 0 to 4 are built on
-// host, and take from the kernel its values and types and nothing else —
-// no registry, no word struct, no step loop, no parser (§4.1).
+// And a sixth holds the examples to the engine: every tier, 0 to 5, is
+// built on host, and takes from the kernel its values and types and
+// nothing else — no registry, no word struct, no step loop, no parser
+// (§4.1).
 //
 // A seventh holds the terminal module, host/term/go, to the one library
 // it is a module for (§3.2, rule 3): its go.mod requires boru's own
@@ -690,13 +691,15 @@ func fieldTypes(list *ast.FieldList) []string {
 	return out
 }
 
-// TestTierExamplesAreBuiltOnHost holds the examples of tiers 0 to 4 to the
+// TestTierExamplesAreBuiltOnHost holds the examples of every tier to the
 // engine (design/CLI-BASE-LAYER.0.md §4.1): each imports host, does not
 // import the parser, and names nothing of the kernel but values and types
 // (kernelValueNames). They are the code of the guide a builder copies
 // from, and the ritual they once spelled out — a registry built by hand, a
 // word as a struct of a struct, the parse and the step loop — is the
-// engine's now. Tier 5 is lang.New, which has its own.
+// engine's now. Tier 5 is the whole language as the engine takes it
+// (lang.Sets, lang.Grant, lang.Modules), so a builder who starts at tier 0
+// and ends at tier 5 changes a list of sets and no call.
 func TestTierExamplesAreBuiltOnHost(t *testing.T) {
 	const parserModule = boruPrefix + "parser/go"
 	const coreModule = boruPrefix + "core/go"
@@ -713,7 +716,7 @@ func TestTierExamplesAreBuiltOnHost(t *testing.T) {
 			t.Errorf("the kernel's values and types include core.%s", name)
 		}
 	}
-	for _, name := range []string{"tier0", "tier1", "tier2", "tier3", "tier4"} {
+	for _, name := range []string{"tier0", "tier1", "tier2", "tier3", "tier4", "tier5"} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join("..", "..", "..", "examples", "go", name, "main.go")
 			file, err := goparser.ParseFile(token.NewFileSet(), path, nil, goparser.SkipObjectResolution)
@@ -735,7 +738,7 @@ func TestTierExamplesAreBuiltOnHost(t *testing.T) {
 				}
 			}
 			if !onHost {
-				t.Errorf("%s does not import %s; the examples of tiers 0 to 4 are built on the engine", name, hostModule)
+				t.Errorf("%s does not import %s; the tier examples are built on the engine", name, hostModule)
 			}
 			ast.Inspect(file, func(n ast.Node) bool {
 				sel, ok := n.(*ast.SelectorExpr)

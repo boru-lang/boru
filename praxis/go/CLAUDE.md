@@ -318,8 +318,10 @@ modules it lists and the registry it disassembles on are the host's.
   named by its clean ref (`modules.import`; NUR079, NUR562).
   `Resolve(r, ref)` loads a module as `import` does without binding its
   exports, for `describe`. `lang` installs the loader on every registry
-  it builds (`lang/go/native/module_host.go`); its tests of the module
-  words through `lang.New()` stay there.
+  it builds, as the last of its sets (`lang/go/native/module_host.go`:
+  a body's registry is its importer's engine's, `host.BodyBuilder`, with
+  a table store of its own); its tests of the module words through
+  `lang.New()` stay there.
 - `describe/` — the `help` and `describe` words (`words.go`) and what
   they render with (`describe.go`, `help.go`), and the members a value
   of a type answers (`members.go`). `Install` installs the set
@@ -374,7 +376,9 @@ modules it lists and the registry it disassembles on are the host's.
   `<name>: init: …` (the host's refusal, wrapped), `<name>: run
   preamble: …`, and `<name>/export: value must be a concrete map`.
   `lang` hosts it (`lang/go/modules/body_host.go`: `moduleBody`, the
-  loader's `Body` over its default registry; `native.Register`;
+  loader's `Body` over the registry the importer's engine builds
+  (`native.ModuleBody`), or a default registry where no engine built
+  the importer's; `native.Register`;
   `homeSlots`, a module body's slots less the reader over the input,
   which every home shares with its importer; and `praxis.LibraryLoad`
   as the bracket, which admits the imports a body makes).

@@ -19,6 +19,27 @@
 // [Boru.DefineType] and its siblings a type, and [Boru.SetOutput] sets the
 // writer print writes to.
 //
+// # On a host engine
+//
+// A CLI built on github.com/boru-lang/boru/host/go takes the language as
+// three pieces, in the engine's options:
+//
+//	eng, err := host.New(host.Options{
+//		Install: lang.Sets(),
+//		Grant:   []host.Set{lang.Grant(p)},
+//		Modules: lang.Modules,
+//		In:      os.Stdin, Out: os.Stdout, Err: os.Stderr,
+//	})
+//
+// [Sets] are the language's words, and the loader of the modules a file
+// holds. [Grant] gives a program the process's files, the data formats, a
+// reader over its input and a table store, each under the policy p.
+// [Modules] resolves every module boru has, as the policy of the registry
+// that imports allows. The engine declares the host's own words, which a
+// module's body has as the program does, bounds a run, checks a program
+// before it runs and holds a session. [New] is the same construction in
+// one call, on the process's streams.
+//
 // # What a program can reach
 //
 // The language has words that read and write files, fetch over HTTP and
@@ -45,7 +66,8 @@
 // [RunOptions].Stack how deep its evaluations nest; [Options].Tape bounds how far the run's tape
 // grows (tape_exhausted); and the kernel's own counts — of nesting, of
 // recursion, of a value's depth — refuse a program past them with an
-// evaluation_limit error. Memory has no bound of its own: a host that
+// evaluation_limit error. Each of them holds in a module's body as in the
+// program that imports it. Memory has no bound of its own: a host that
 // must bound it runs programs in a process of its own, under the system's
 // limit.
 //

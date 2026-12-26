@@ -9,10 +9,11 @@ to `tier5`. Each is one `main.go` of 88 to 171 lines with its tests
 only by what its tier adds; `tier2` has a REPL besides, and `terminal` is
 that REPL with a line editor. This guide walks through them.
 
-Tiers 0 to 4 are built on [`host`](../host/go/README.md), the library a Go
+Every one is built on [`host`](../host/go/README.md), the library a Go
 program embeds boru with: an engine made from options, the host's own
-words declared in a line each, and every failure one error type. Tier 5 is
-[`lang`](../lang/go/README.md), which builds the whole language itself.
+words declared in a line each, and every failure one error type. A tier is
+what the options install; at tier 5 that is
+[`lang`](../lang/go/README.md), the whole language.
 
 Each example runs its arguments, joined with spaces, as one program, and
 prints each value the program leaves, one to a line. A failed program
@@ -74,7 +75,7 @@ with the rest of its effects.
 | 2 computation | arithmetic, comparison, logic, strings, lists, maps, access, types and conversion, sorting, the macro words, and the pure modules | `pure` | [`tier2`](go/tier2/main.go) | + pure |
 | 3 data | the formats and the query languages | `pure/format`, `pure/query` | [`tier3`](go/tier3/main.go) | + pure/format, pure/query |
 | 4 system | output, files, the environment, the clock, processes, the network, logging; SQLite; the API words — under a policy | `praxis`, `praxis/sqlite`, `praxis/sdk` | [`tier4`](go/tier4/main.go), with `print` and `boru:io` | + praxis |
-| 5 everything | the whole language | `lang` | [`tier5`](go/tier5/main.go) | all of them but host: + lang, praxis/sqlite, praxis/sdk |
+| 5 everything | the whole language | `lang` | [`tier5`](go/tier5/main.go) | all of them: + lang, praxis/sqlite, praxis/sdk |
 
 The tiers are presets over sets, not a ladder a host must climb
 ([design/CLI-BASE-LAYER.0.md](../design/CLI-BASE-LAYER.0.md) §3.4). Each
@@ -95,7 +96,7 @@ check, and nothing else of boru. And it holds the terminal module
 
 The binaries, built with `CGO_ENABLED=0 go build -trimpath -ldflags='-s -w'`
 by Go 1.27.5 for linux/amd64, come to about 6.4 MB (tier 0), 7.0 MB (1),
-9.6 MB (2), 14.3 MB (3), 17.5 MB (4) and 29.0 MB (5).
+9.6 MB (2), 14.3 MB (3), 17.5 MB (4) and 29.1 MB (5).
 
 ## Tier 0: commands
 
@@ -208,8 +209,9 @@ with a `check` command of its own.
 
 The check has a registry of its own, built as the program's is, so what
 it costs is a second registry and a pass over the program: on the machine
-that built the binaries above, 0.2 ms of a run at tier 1 and 0.5 to
-0.6 ms at tiers 2 to 4. A CLI whose every part of a millisecond matters
+that built the binaries above, 0.2 ms of a run at tier 1, 0.5 to
+0.6 ms at tiers 2 to 4, and 1.1 to 1.4 ms at tier 5, where the second
+registry is the whole language's. A CLI whose every part of a millisecond matters
 leaves `Check` out, and its programs fail where they fail.
 
 ### Host words
@@ -528,30 +530,50 @@ error: [boru/undefined_word]: undefined word: nosuch
 
 ## Tier 5: everything
 
-[`tier5`](go/tier5/main.go) is not built on `host`. It is one call of
-`lang`, which builds the whole language itself:
+[`tier5`](go/tier5/main.go) is tier 4 with the whole language: every word
+and every module boru has, the network, processes and services among
+them. [`lang`](../lang/go/README.md) offers the language to an engine in
+three pieces, and the example's engine is tier 4's with them in place of
+its own lists:
 
 ```go
-b, err = lang.New(lang.Options{
-	Policy: p,
-	Env:    capabilities.OSEnvOps{},
-	Run:    lang.RunOptions{Steps: maxSteps},
+eng, err := host.New(host.Options{
+	Install: sets, // lang.Sets()
+	Grant:   []host.Set{lang.Grant(p), environment},
+	Modules: lang.Modules,
+	In:      stdin,
+	Out:     stdout,
+	Err:     stderr,
+	Limits:  host.Limits{Steps: maxSteps},
+	Check:   true,
 })
-// …
-b.Register("greet", greet)
-b.SetOutput(stdout)
-r := b.NativeRegistry()
-r.Input, r.ErrOutput = stdin, stderr
 ```
 
-`lang.New` installs every word and offers every module, under the policy
-it is given, with the run bounded as `Run` says. It gives a program the
-process's file access and streams, and the environment only when it is
-given one (`Env`), which the policy then filters. With no policy, a
-program's file, network and database words run with the access the process
-has. `SetOutput` is the one stream a `lang.Boru` sets itself; the others
-are set on its registry. A host word here is a `core.NativeFunc`, a name
-and its signatures, which `b.Register` installs. The profile is tier 4's:
+- **`lang.Sets()`** are the language's words, as sets, and with them the
+  loader of the modules a file holds. A module's body runs on a registry
+  the engine builds as it built the program's, so it has the host's own
+  words, under the importer's policy and with what the importer reaches.
+- **`lang.Grant(p)`** gives a program the process's files, the data
+  formats, one reader over the program's input and a table store, each
+  under the policy `p`. With `nil` in place of a policy, a program's file,
+  network and database words run with the access the process has.
+- **`lang.Modules`** resolves every module boru has — those written in Go
+  and those written in boru — as the policy of the registry that imports
+  allows.
+
+`lang.Grant` leaves out the environment, the script's arguments and the
+terminal's probe, so a program has none of them unless the host grants
+them. The example grants the environment, in a set after `lang.Grant`,
+where the policy filters it:
+
+```go
+func environment(r *host.Registry) error {
+	praxis.SetHostEnvOps(r, capabilities.OSEnvOps{})
+	return nil
+}
+```
+
+The profile is tier 4's:
 
 ```
 $ tier5 'import "boru:rand"  def r (Rand.with-seed 42)  r.int 0 100'
@@ -563,23 +585,26 @@ error: [boru/capability_not_installed]: capability "network" is not installed (p
                          ^^^ capability "network" is not installed (policy "tier5": network.install=false)
 ```
 
-`b.Run(src)` and `b.RunContext(ctx, src)` answer Go values: an `int64`, a
-`string` as its raw text, and the printed text of any other value.
-`b.RunInterpValues(src)` answers the values themselves, which the example
-prints with `v.String()`, but takes no context. A CLI that wants both runs
-the program on the registry itself:
+A module in a file calls the host's `greet` as the program does
+([`testdata/hail.boru`](go/tier5/testdata/hail.boru)):
 
-```go
-r := b.NativeRegistry()
-program, err := parser.Parse(src)
-if err != nil {
-	return err
-}
-r.Source = src
-e := core.NewTop(r)
-e.SetSource(src)
-out, err := e.RunContext(ctx, program)
 ```
+$ tier5 'import "./testdata/hail.boru"  hail.twice "world"'
+'hello, hello, world'
+```
+
+A sandbox a program makes with `boru:vm` (`Vm.run-with`) is the one
+exception: it is given the language, and none of the host's own words.
+
+The rest of this guide holds at tier 5 as at the tiers below: the static
+check, the flags that bind, a session, the REPL and the terminal are the
+engine's, whatever its sets.
+
+`lang.New(lang.Options{…})` is the same construction in one call, on the
+process's own streams, and is how the `boru` command builds its language.
+It answers a `lang.Boru` in place of an engine, whose `Run(src)` and
+`RunContext(ctx, src)` give Go values: an `int64`, a `string` as its raw
+text, and the printed text of any other value.
 
 ## Data in, results out
 
@@ -957,7 +982,6 @@ err := eng.Bind("name", core.NewString(text)) // the program says: greet name
 
 `host.Flags` gives a CLI the flags that do it (`--arg name=text`; see
 [Data in, results out](#data-in-results-out)).
-At tier 5, `b.DefineValue("name", core.NewString(text))` does the same.
 Bound this way, text such as `x'] [drop] ['y` is one string, whatever it
 holds. For the rare source a CLI has to assemble from text all the same,
 `host.Quote(text)` writes the text as a string literal that reads back as
@@ -974,9 +998,9 @@ from nothing does not, and a scope a policy leaves out allows everything
 the refusals the CLI relies on, as the examples' tests test a write (tier 4)
 and the network (tier 5).
 
-**Bound the steps.** `host.Limits.Steps` — at tier 5,
-`lang.Options.Run.Steps` — ends a run that takes more than that many
-steps, counted across every nested run and every module body it loads:
+**Bound the steps.** `host.Limits.Steps` ends a run that takes more than
+that many steps, counted across every nested run and every module body it
+loads:
 
 ```
 $ tier2 'while [true] []'
@@ -992,8 +1016,8 @@ long a program goes on, not the work of each word in it.
 `host.Limits.Depth` bounds how deep a program's runs may nest, and
 `host.Limits.SourceBytes` how long a source may be before it is parsed.
 
-**Bound the time.** The context passed to `Eval` — at tier 5,
-`b.RunContext(ctx, src)` — is the run's: cancel it, or give it a deadline.
+**Bound the time.** The context passed to `Eval` is the run's: cancel it,
+or give it a deadline.
 The run looks at the context every 1,024 steps, wherever they are taken,
 and ends with a `cancelled` error, for which
 `errors.Is(err, context.Canceled)`, or `context.DeadlineExceeded`, holds.
@@ -1004,8 +1028,8 @@ ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 defer cancel()
 ```
 
-Tier 4's `main` has an interrupt end the run and not the process, so that
-the program fails as any other does and `run` returns:
+At tiers 4 and 5, `main` has an interrupt end the run and not the
+process, so that the program fails as any other does and `run` returns:
 
 ```go
 ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -1050,10 +1074,9 @@ running past it ends that process alone.
 **Escape what reaches a terminal.** `print` writes a string's text as it
 is, control characters and all (`print "a\u001bb"` writes the escape
 character itself): a program's output is the program's. So does a CLI
-that prints the strings `b.Run` answers. The examples echo values with
-`host.Print` (tier 5 with `v.String()`, which is what it writes) and
-write errors through `host.Report`, and neither lets a character through
-that a terminal acts on. `host.ToJSON` escapes the same characters. A CLI that runs programs it did
+that prints a string's own text (`core.AsString`). The examples echo
+values with `host.Print` and write errors through `host.Report`, and
+neither lets a character through that a terminal acts on. `host.ToJSON` escapes the same characters. A CLI that runs programs it did
 not write on someone's terminal can leave `print` out, or pass a writer
 that escapes as `Options.Out`.
 
@@ -1109,7 +1132,7 @@ in the clone.
 - Each module's README — its sets and packages, and what a host should
   know — linked from the [top-level README](../README.md#use-boru-from-go).
 - [`lang/go`](../lang/go/README.md), where every set and module is wired
-  together: the worked example for the parts of tier 4 the examples leave
-  out.
+  together (`lang.Sets`, `lang.Grant`, `lang.Modules`): the worked example
+  for the parts of tier 4 the examples leave out.
 - [design/CLI-BASE-LAYER.0.md](../design/CLI-BASE-LAYER.0.md), the plan
   the tiers come from, and what it does next for hosts.

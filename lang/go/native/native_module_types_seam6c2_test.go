@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
+	host "github.com/boru-lang/boru/host/go"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
@@ -33,9 +34,9 @@ func TestSeam6C2TypeInitErrRecordedAndSurfaced(t *testing.T) {
 }
 
 func TestSeam6C2DefaultRegistryEngRegistryError(t *testing.T) {
-	old := newEngRegistry
-	newEngRegistry = func() (*Registry, error) { return nil, errors.New("kernel boom") }
-	t.Cleanup(func() { newEngRegistry = old })
+	old := newEngine
+	newEngine = func(host.Options) (*host.Engine, error) { return nil, errors.New("kernel boom") }
+	t.Cleanup(func() { newEngine = old })
 	if _, err := DefaultRegistry(); err == nil || !strings.Contains(err.Error(), "kernel boom") {
 		t.Fatalf("expected kernel init error, got %v", err)
 	}

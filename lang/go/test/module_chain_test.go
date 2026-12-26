@@ -426,7 +426,9 @@ func TestImportFileNoParseFunc(t *testing.T) {
 	}
 	registerIOWords(reg)
 	native.SetHostFileOps(reg, mem)
-	// No ParseFunc.
+	// No ParseFunc: a default registry has its engine's, which is taken
+	// away here.
+	reg.SetParseFunc(nil)
 
 	vals, _ := parser.Parse(`import "./mod.boru"`)
 	eng := native.New(reg)
@@ -449,6 +451,7 @@ func TestImportFileRenameNoParseFunc(t *testing.T) {
 	}
 	registerIOWords(reg)
 	native.SetHostFileOps(reg, mem)
+	reg.SetParseFunc(nil)
 
 	vals, _ := parser.Parse(`import [M R] "./mod.boru"`)
 	eng := native.New(reg)

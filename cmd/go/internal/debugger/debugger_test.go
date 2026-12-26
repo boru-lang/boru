@@ -440,8 +440,10 @@ func TestRenderDefs(t *testing.T) {
 }
 
 func TestEvalExprArms(t *testing.T) {
-	// No parser configured (a bare registry): the guard reports, not panics.
+	// No parser configured: the guard reports, not panics. A default
+	// registry has its engine's parser, which is taken away here.
 	s, buf := testSession(t, "")
+	s.reg.SetParseFunc(nil)
 	s.evalExpr("1 add 2")
 	if !strings.Contains(buf.String(), "no parser configured") {
 		t.Errorf("out = %q", buf.String())

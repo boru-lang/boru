@@ -1,10 +1,9 @@
 package lang
 
-import "github.com/boru-lang/boru/lang/go/native"
+import host "github.com/boru-lang/boru/host/go"
 
-// newDefaultRegistryWithPolicy is a test seam (design/TEST-SEAMS.10.md):
-// tests swap it (with a t.Cleanup restore) to drive New's
-// registry-construction error arm, which is otherwise unreachable because
-// the default registry construction cannot fail once the process has
-// started.
-var newDefaultRegistryWithPolicy = native.DefaultRegistryWithPolicy
+// newEngine is a test seam (design/TEST-SEAMS.10.md): tests swap it (with
+// a t.Cleanup restore) to drive New's construction error arm, which is
+// otherwise unreachable because an engine fails to build only when a set
+// fails, and none of the language's does once the process has started.
+var newEngine = host.New

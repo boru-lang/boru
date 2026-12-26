@@ -127,8 +127,10 @@ Language-agnostic content stays at the top of each component:
     fundamental-word registration groups, handler internals, and
     Scalar/Time surface that moved to `basic/go` (ADR-013), under
     their historical package-local spellings.
-  - `register.go`, `setup.go` — `Register`/`DefaultRegistry` entry
-    points.
+  - `register.go`, `setup.go` — the language as a host engine takes it
+    (`Sets`, `Grant`) and the registries built from them
+    (`DefaultRegistry`, `Register`); see "The language is built on the
+    engine" below.
   - `native_*.go` — language-layer primitives (math, boolean,
     string, accessor, …). Each file exposes a
     `xxxNatives []NativeFunc` slice that `Register` iterates. The
@@ -298,6 +300,48 @@ Language-agnostic content stays at the top of each component:
   over String/List/Bytes, kin of `size`/`take`/`reverse`, which stay
   core for the same reason — NUR019.)
 - `test/` — integration tests and TSV spec runners.
+
+## The language is built on the engine
+
+Every registry of the language's is a host engine's (`host/go`). There
+is one construction path, and it is the one a host's CLI takes
+(`examples/go/tier5`).
+
+- `native.Sets()` is the language as sets: every word's set, in
+  `langSets` order, then `loads`, which seeds a native module's home
+  (`Modules.InitFunc`) and installs the loader of file modules.
+  `native.Grant(p)` is what a program reaches outside the run: the policy
+  first, because what is installed after it is wrapped in it, then the
+  OS files, the formats and extensions, the reader over the input and
+  the table store. `lang.Sets()` adds the help notes
+  (`describe.EnableDynamicHelp`); `lang.Grant` and `lang.Modules` are the
+  other two pieces, re-exported.
+- `native.DefaultRegistryWithPolicy` and `lang.New` call `host.New` with
+  those pieces (the seam `newEngine` in each package) and keep the
+  engine's registry. `lang.New` hands the engine its limits, its seed and
+  its warning hook (`host.Limits`, `Options.Seed`, `Options.Warn`), so
+  they hold on every registry the engine builds: the program's and each
+  module body's. `Options.Env`, `Streams` and `ScriptArgs` are a grant
+  of their own (`Options.grant`), after `Grant`.
+- A module body's registry is the engine's (`subRegistry`:
+  `host.BodyBuilder` where `host.Built(r)`, with a table store of its
+  own; a default registry where no engine built `r`, which is `Register`
+  on a `NewRegistry()`). `native.ModuleBody(parent)` builds one for an
+  importer, with what the loader lends it; a boru-written module's home,
+  `Debug.disasm`'s registry and boru:test's replay take it
+  (`modules.moduleBody`). So a body has every set the program has, a
+  provider's words (`DefaultRegistry(providers...)` installs each as a
+  set) and a host's declared commands among them.
+- A `boru:vm` sandbox is not the engine's: `vmSandbox` builds a default
+  registry under the sandbox's policy, so a sandbox has the language and
+  none of a host's own words.
+- A default registry has the engine's parser. A test that needs the
+  refusal of a registry with none takes it away (`SetParseFunc(nil)`).
+
+What to keep true: a new set of words goes in `langSets`; a capability
+every program has goes in `Grant`; a limit or a hook goes through
+`host.Options`. One set on the registry after it is built reaches no
+module body.
 
 ## ADRs — only on explicit instruction
 
@@ -1062,11 +1106,13 @@ so `typeof (module […]) → Module`. `AsModuleDesc` unwraps the
 The words are pure's (`pure/go/module.go`, `module_import.go`); what
 reaches outside the run is the host's, and the loader of the modules a
 file holds is praxis's (`praxis/go/loader`). `Register` installs it on
-the registry's module registry with `loader.Install(r, moduleHost())`
+the registry's module registry with `loader.Install(r, moduleHost(r))`
 (`native/module_host.go`), which sets both hooks. `Modules.NewBody`
-builds the registry a module body runs on: the whole language, from
-lang's constructor (`moduleHost`'s `NewRegistry`, which is
-`newSubRegistry`), with the importer's file operations, in-memory
+builds the registry a module body runs on: the one the importer's engine
+builds, with the same sets and the host's declared words under the
+engine's limits (`moduleHost`'s `NewRegistry`, which is `newSubRegistry`:
+`host.BodyBuilder`, or a default registry where no engine built the
+importer), with the importer's file operations, in-memory
 overlay, formats, extensions, policy, streams and observe hooks
 (`InheritObserveHooks`: the coverage hook, the warnings, the ID
 stream), and the capability slots lang names in
@@ -1437,7 +1483,9 @@ construction instead of panicking:
 - `pure`: the Bytes type's registration error is returned by
   `pure.InstallArithmetic`, so the registry that installs it records it
   (`Registry.Err`).
-- `basic`: `TypeInitError()` is checked by `DefaultRegistryWithPolicy`
+- `basic`: `TypeInitError()` is returned by the content types' set
+  (`content.Install`, one of `langSets`), so the engine a registry of the
+  language's is built by refuses to build
   (covers `RegisterTemporalType` and the
   `RegisterPatrunType`/`RegisterPidType`/`RegisterServiceType` handle
   registrations — the accumulator lives in `basic/go/typeinit.go` and

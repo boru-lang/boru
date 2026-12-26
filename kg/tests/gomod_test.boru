@@ -214,8 +214,9 @@ end
 "core/go depends on no sibling — the chain's base" Test.test end
 [(deps-of "check-go") ["core-go"] Assert.equal]
 "check/go depends on core/go" Test.test end
-[(deps-of "lang-go") ["basic-go" "check-go" "core-go" "parser-go" "praxis-go" "praxis-sdk-go" "praxis-sqlite-go" "pure-format-go" "pure-go" "pure-query-go"] Assert.equal]
-"lang/go depends on the ten modules below it" Test.test end
+[(deps-of "lang-go") ["basic-go" "check-go" "core-go" "host-go" "parser-go" "praxis-go" "praxis-sdk-go" "praxis-sqlite-go" "pure-format-go" "pure-go" "pure-query-go"] Assert.equal]
+"lang/go depends on the eleven modules below it — the language is built through the engine"
+Test.test end
 [((by-key "compiler-go") is None) true Assert.equal]
 "compiler/go is no longer a workspace member — the compiler lane was removed"
 Test.test end

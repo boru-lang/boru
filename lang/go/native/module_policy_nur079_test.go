@@ -33,8 +33,8 @@ func captureSubRegistry(t *testing.T) func() *Registry {
 	t.Helper()
 	var captured *Registry
 	old := newSubRegistry
-	newSubRegistry = func(opts ...func(*Registry)) (*Registry, error) {
-		r, err := old(opts...)
+	newSubRegistry = func(parent *Registry) (*Registry, error) {
+		r, err := old(parent)
 		captured = r
 		return r, err
 	}

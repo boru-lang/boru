@@ -39,7 +39,7 @@ func TestRegisterInstallsTheLoader(t *testing.T) {
 func TestModuleBodyRegistryError(t *testing.T) {
 	parent := seam5Reg(t)
 	old := newSubRegistry
-	newSubRegistry = func(_ ...func(*Registry)) (*Registry, error) {
+	newSubRegistry = func(*Registry) (*Registry, error) {
 		return nil, errors.New("subregistry boom")
 	}
 	t.Cleanup(func() { newSubRegistry = old })

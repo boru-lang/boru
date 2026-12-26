@@ -45,7 +45,9 @@ roles:
 | `Options.Grant`, in order | yes | yes | no |
 | `Options.Install`, in order | yes | yes | yes |
 | the words `Command` declared | yes | yes | yes |
-| `Limits.Steps` and `Limits.Depth` | yes | yes | yes |
+| `Limits`: `Steps`, `Depth`, `Stack`, `ScopeSteps`, `Tape` | yes | yes | yes |
+| `Options.Seed` | yes | yes: a stream of its own, started at the same seed | no: a body mints from its importer's stream |
+| `Options.Warn` | yes | yes | yes |
 | `MarkReady`, `InitRootContext`, `Err` | yes | yes | yes |
 
 - `wire` runs first so that a grant or a set may replace what it set: the
@@ -64,6 +66,14 @@ roles:
 - A grant is not installed on a body. A body gets what its importer's
   loader hands down, and installing a grant afresh would give a module
   the host's authority instead of its importer's.
+- The limits and the warning hook hold on a body as on the program: a
+  module's file is the program's code, and a guard that stopped at the
+  import would not be one. `SourceBytes` is the parser's, which every
+  role shares. `options_test.go` holds each of them on a module body.
+- `host.Built(r)` says whether an engine built `r`, in any of the three
+  roles. A set installed on registries of both kinds — `lang`'s are, on
+  the engine's and on one a caller made itself — asks it before it hands
+  a loader `BodyBuilder(r)`, whose builder fails where there is no engine.
 - A new option is a decision for each of the three columns. Write the
   decision in the option's comment.
 

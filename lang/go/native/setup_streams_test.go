@@ -71,7 +71,7 @@ func TestWarningsReachTheWarningRegistrysErrorStream(t *testing.T) {
 	}
 	// A registry whose error stream a host took away prints nothing.
 	r.ErrOutput = nil
-	writeWarning(r, "dropped")
+	WriteWarning(r, "dropped")
 	if parentErr.Len() != 0 {
 		t.Errorf("a registry with no error stream printed: %q", parentErr.String())
 	}

@@ -21,7 +21,7 @@ import (
 // each.
 func buildFromSets(t *testing.T, sets []func(*Registry) error, readyAt int) *Registry {
 	t.Helper()
-	r, err := newEngRegistry()
+	r, err := NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}

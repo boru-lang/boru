@@ -21,15 +21,15 @@ package basic
 // def's keyword forms (`def f fn […]`) are a finishing step: they are made
 // when the host marks the registry ready, from the constructors installed
 // by then. It returns the first registration failure, or nil. Both channels a
-// failure can arrive on are folded in, because a host on the kernel has
-// no DefaultRegistryWithPolicy above it to check them: the init-time
-// type-registration accumulator (typeinit.go) and the registry's own
-// error list, which RegisterNativeFunc appends to rather than raising.
+// failure can arrive on are folded in, so that a host that installs
+// basic alone has both checked: the init-time type-registration
+// accumulator (typeinit.go) and the registry's own error list, which
+// RegisterNativeFunc appends to rather than raising.
 func Register(r *Registry) error {
 	// An init-time external-type failure means the type table these words
-	// close over is already wrong, so decline before installing anything —
-	// the early return lang's DefaultRegistryWithPolicy makes for its
-	// own layer.
+	// close over is already wrong, so decline before installing anything,
+	// as the content types' set does (content.Install), which is where
+	// lang's registries decline.
 	if err := TypeInitError(); err != nil {
 		return err
 	}
