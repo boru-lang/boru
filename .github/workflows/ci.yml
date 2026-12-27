@@ -294,12 +294,16 @@ jobs:
 
   # The release of this commit, rehearsed: scripts/release.sh pins, tags
   # and pushes every published module — to a scratch remote on the runner —
-  # and the CLI is then installed from that remote, as after a release
-  # (scripts/release-rehearsal.sh). A go.mod that cannot be pinned, a
-  # published module missing from the list or out of its order, a command
-  # that does not install from its tags: the pull request that causes it
-  # finds it, not the day of the release, when a tag pushed is a tag for
-  # good. Nothing leaves the runner.
+  # and the release is then checked from that remote, as after a release
+  # (scripts/release-rehearsal.sh; scripts/release-verify.sh is the
+  # check: the CLI installed, every module fetched and built by a module
+  # that requires it alone, the examples run on the modules as published).
+  # A go.mod that cannot be pinned, a published module missing from the
+  # list or out of its order, a command that does not install from its
+  # tags, a library that does not build from its own, an example that
+  # needs what is not published: the pull request that causes it finds
+  # it, not the day of the release, when a tag pushed is a tag for good.
+  # Nothing leaves the runner.
   release-rehearsal:
     runs-on: ubuntu-latest
     steps:

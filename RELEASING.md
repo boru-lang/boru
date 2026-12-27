@@ -36,6 +36,8 @@ This repo is a **multi-module** monorepo. Fourteen modules are published:
 
 `examples/go`, `calc/go`, `wpg`, `test/go`, `test/specfix`, `test/solardemo`
 and `tools/vetcopies` are development-only and are not published.
+(`examples/go` is what a release is tried with, all the same: see
+[what a release is checked for](#what-a-release-is-checked-for).)
 
 **The list is data.** The published modules are the Makefile's
 `PUBLISHED_MODULES`, one line, each module after the ones it requires.
@@ -113,7 +115,14 @@ gh workflow run release.yml -f dry-run=false   # the release
    nothing ships that only Linux has seen. It must also contain the last release.
    To release something newer, run the daily build on `main` first
    (`gh workflow run daily.yml`) and release once it is green.
-2. **The release** (`scripts/release.sh`), in four steps, of which only the last
+2. **The vulnerability gate, on the day** (`scripts/ci-steps.sh vuln-commit`). The
+   commit passed the gate when CI and the daily build ran on it, and a
+   vulnerability published since would be in the release for good. So the gate
+   (`scripts/vuln.sh`) runs once more, with the day's database, over the commit's
+   own files: a module that reaches a known vulnerability in a dependency stops
+   the release, and the fix is a pull request that raises the requirement. A dry
+   run is held to it too.
+3. **The release** (`scripts/release.sh`), in four steps, of which only the last
    changes anything outside the run:
    1. It reads the remote: `main`, the `release` branch, the tags. The next versions
       come from the remote's tags, not from the checkout's.
@@ -122,36 +131,72 @@ gh workflow run release.yml -f dry-run=false   # the release
       repository's modules from the tags just made, by its own VCS code, into a
       module cache of the run's own: a version that is never pushed must not be left
       in the machine's module cache, where it would stand in for the real one.
-   3. It **checks the release as built** (`scripts/release-verify.sh`): the CLI is
-      installed from those tags by its version, the way a user installs it — an
-      install by version reads no `go.mod` or `go.work` around it, so nothing of a
-      checkout stands in for a published module — and must say the version released
-      and run.
+   3. It **checks the release as built** (`scripts/release-verify.sh`,
+      [below](#what-a-release-is-checked-for)): the command, every module, and the
+      examples, each from outside the repository.
    4. It pushes the tags, the `release` branch and `main` in **one atomic push**:
       all of them, or none.
-3. **Verification against GitHub.** The workflow installs the new CLI again, this
-   time from what GitHub serves, then starts CI on `main`, because the workflow's own
-   push starts no workflow.
+4. **The same check against GitHub.** The workflow runs the check again, this time
+   on what GitHub serves, then starts CI on `main`, because the workflow's own push
+   starts no workflow.
 
 Whatever fails before the push leaves the remote as it was. A push that is refused —
 `main` moved while the release was being built, say — publishes nothing: run the
 workflow again. There is no half-made release to finish by hand.
 
+### What a release is checked for
+
+`scripts/release-verify.sh [VERSION]` checks a release from outside the repository,
+as the people who use it meet it. Each step runs in a directory with no `go.mod` and
+no workspace around it but what the check puts there, so nothing of a checkout
+stands in for a published module.
+
+- **The command.** Installed by its version, the way a user installs it
+  (`go install …/cmd/go/boru@vX.Y.Z`), and run: it says the version released.
+- **Every module.** Fetched at the tag this release gave it, and there with its
+  `LICENSE` file: the `go` command gives a module in a subdirectory the
+  repository's, by that name alone, and pkg.go.dev shows no documentation for a
+  module without one. Then required by a module that has nothing else, and every
+  package of it built there — the ones no command of the repository's uses among
+  them. A library whose `go.mod` names a sibling version nobody tagged builds for
+  nobody, and the install of the command does not say so: the command requires
+  that sibling at its tag itself.
+- **The examples.** `examples/go` as the release has it — the programs a host is
+  written after — with each directory beside it replaced by the published module:
+  every one builds to a program, `go vet` passes them, and their own tests pass. A
+  replace or an exclude of the examples' own stops the check, and so does a
+  sibling that is not published: a host written after the examples has none of
+  them.
+
+Which tags are the release's: the command's is the one named (by default the newest
+`cmd/go/vX.Y.Z` where the release is), and a module's is its highest among the
+commits since the release before. A release tags every module, so a module's tag
+from an earlier release is not this one's, and neither is one somebody made by hand
+on `main` since.
+
+This repository's modules are read straight from the repository — the release as
+built, or GitHub — by the `go` command's own VCS code, and not through the public
+proxy or the checksum database: each fetches a version on its first request, and may
+not have a tag just pushed. (That the two answer for each tag is a check of its own,
+which is not written yet.)
+
 ### A dry run, and a rehearsal
 
 - A **dry run** (`dry-run`, the workflow's default; `DRY_RUN=1` for the script) is
-  the release without step 4: the line is built and checked, and the run says what it
-  would push. The workflow's page lists the versions.
+  the release without its push: the line is built and checked, and the run says what
+  it would push. The workflow's page lists the versions.
 - A **rehearsal** (`make release-rehearsal`, `scripts/release-rehearsal.sh [COMMIT]`)
   is the release *with* its push — to a scratch remote on the machine, made for the
-  run and removed after it. It then installs the CLI from that remote and looks at
-  what the release put there: one new tag for every module and no other, each on the
-  release branch with no `replace`; the release among `main`'s ancestors; `main`'s
-  files as they were. (The new tags, not each module's highest: a pre-release tag in
-  the repository sorts above every release.) It releases any
-  commit, on `main` or not, so **CI rehearses the release of every pull request**
-  (the `release-rehearsal` job): a `go.mod` that cannot be pinned is found by the
-  change that causes it, not on the day of a release.
+  run and removed after it. It then looks at what the release put there: one new tag
+  for every module and no other, each on the release branch with no `replace`; the
+  release among `main`'s ancestors; `main`'s files as they were. (The new tags, not
+  each module's highest: a pre-release tag in the repository sorts above every
+  release.) And it runs the check from that remote, as the workflow does after a
+  release. It releases any commit, on `main` or not, so **CI rehearses the release
+  of every pull request** (the `release-rehearsal` job): a `go.mod` that cannot be
+  pinned, a module that does not build from its tag, an example that fails on the
+  published modules — each is found by the change that causes it, not on the day
+  of a release.
 
 Locally, `make release` (or `scripts/release.sh`) runs the same release from `HEAD`,
 gated instead by a full `make test` — run in the scratch repository, on the commit
@@ -160,9 +205,10 @@ dry run. Run it where the whole suite is green; some host-backend and clipboard 
 tests only pass on a configured host.
 
 The three scripts have tests of their own (`make test-release`, the `test-release`
-job; `test/go/release`): each runs on a made-up repository of three modules and a
-remote in the test's own directory, with the real `go` command and git. A change to
-a release script is tried there — a release cannot be tried where it counts.
+job; `test/go/release`): each runs on a made-up repository of three modules and
+their examples, and a remote in the test's own directory, with the real `go`
+command and git. A change to a release script is tried there — a release cannot be
+tried where it counts.
 
 ### Versions
 
@@ -205,8 +251,15 @@ A commit between two releases is built from a checkout.
 
 ## After a release
 
-The workflow verifies the install itself (`scripts/release-verify.sh`). By hand, from
-anywhere:
+The workflow checks the release itself (`scripts/release-verify.sh`). By hand, from a
+checkout:
+
+```bash
+scripts/release-verify.sh            # the newest release on origin
+scripts/release-verify.sh v0.0.1     # the release whose command is at that version
+```
+
+And from anywhere:
 
 ```bash
 go install github.com/boru-lang/boru/cmd/go/boru@latest

@@ -6,12 +6,13 @@
 #
 # Everything a release does, the push included: scripts/release.sh, with a
 # scratch repository on this machine for its remote — main is COMMIT there,
-# and the tags and the release branch are the ones this checkout has — and
-# then scripts/release-verify.sh from that remote, as it is run after a
-# release. Then the remote is looked at: the release made one tag for
-# every published module and no other, each with a go.mod a user can build
-# from; the release branch is among main's ancestors; and main's files are
-# COMMIT's.
+# and the tags and the release branch are the ones this checkout has. Then
+# the remote is looked at: the release made one tag for every published
+# module and no other, each with a go.mod a user can build from; the
+# release branch is among main's ancestors; and main's files are COMMIT's.
+# And then scripts/release-verify.sh runs from that remote, as it is run
+# after a release: the command installed, every module required and
+# built, the examples run against them.
 #
 # Nothing leaves the machine, and this checkout's files, branches and tags
 # are as they were. It is what a dry run of the Release workflow cannot
@@ -56,13 +57,12 @@ export GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
 echo "==> release-rehearsal: releasing ${commit:0:9} to a scratch remote"
 RELEASE_REMOTE="$remote" RELEASE_COMMIT="$commit" RELEASE_GATED=1 DRY_RUN=0 bash scripts/release.sh
 
-echo "==> release-rehearsal: installing from the scratch remote, as after a release"
-RELEASE_REPO="$remote" RELEASE_MODCACHE='' bash scripts/release-verify.sh
-
-# What the remote holds now. A module's tag is the one this release made:
-# the one the remote did not have before it. Not the module's highest — a
-# repository can hold a pre-release tag (v0.5.0-rc.1) of a commit of
-# main's, and it sorts above every release there has been.
+# What the remote holds now — looked at before anything is read from it,
+# and by other means: git and the text of each go.mod, where the check
+# after it asks the go command. A module's tag is the one this release
+# made: the one the remote did not have before it. Not the module's
+# highest — a repository can hold a pre-release tag (v0.5.0-rc.1) of a
+# commit of main's, and it sorts above every release there has been.
 git -C "$remote" for-each-ref --format='%(refname)' refs/tags | LC_ALL=C sort > "$work/tags-after"
 made=$(LC_ALL=C comm -13 "$work/tags-before" "$work/tags-after")
 published=$(git -C "$remote" show "$commit:Makefile" | sed -n 's/^PUBLISHED_MODULES := //p')
@@ -93,4 +93,8 @@ git -C "$remote" merge-base --is-ancestor refs/heads/release refs/heads/main \
   || fail "the release branch is not among main's ancestors"
 [ "$(git -C "$remote" rev-parse 'refs/heads/main^{tree}')" = "$(git rev-parse "$commit^{tree}")" ] \
   || fail "main's files are not ${commit:0:9}'s after the release"
-echo "==> release-rehearsal: $count modules released from ${commit:0:9} to a scratch remote and installed from it; main kept its files"
+
+echo "==> release-rehearsal: checking the release from the scratch remote, as after a release"
+RELEASE_REPO="$remote" RELEASE_MODCACHE='' bash scripts/release-verify.sh
+
+echo "==> release-rehearsal: $count modules released from ${commit:0:9} to a scratch remote and checked from it; main kept its files"

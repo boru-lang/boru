@@ -716,8 +716,11 @@ clean:
 # it, `go mod tidy` — and tags it <module>/vX.Y.Z; the `release` branch
 # moves to the last of them; main takes them as history and keeps its own
 # files. All of it is built in a scratch repository and checked there
-# (scripts/release-verify.sh installs the CLI from the tags as a user
-# would), and only then pushed, in one atomic push.
+# (scripts/release-verify.sh, from outside the repository as a user is:
+# the CLI installed from its tag; every module fetched at its tag, with
+# its LICENSE, and built by a module that requires it alone; examples/go
+# built and run on the modules as published), and only then pushed, in
+# one atomic push.
 #
 #   make release                the release, from HEAD, after `make test`
 #   DRY_RUN=1 make release      all of it but the push

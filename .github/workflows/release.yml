@@ -11,15 +11,19 @@ name: Release
 # The commit is the last one the daily build passed on main, unless the
 # commit input names another, and scripts/release-gate.sh refuses any that
 # CI or the daily build has not passed, or that does not contain the last
-# release. scripts/release.sh then builds the release in a scratch
-# repository — for each module, in the order of the Makefile's
+# release. The vulnerability gate then runs on that commit once more,
+# with the day's database. scripts/release.sh builds the release in a
+# scratch repository — for each module, in the order of the Makefile's
 # PUBLISHED_MODULES, a commit that pins its siblings, and its tag — checks
-# it there by installing the CLI from those tags, and pushes the tags, the
-# release branch and main in one atomic push: all of it, or nothing. main
-# takes the release as history and keeps its own files. A dry run does
-# everything but that push, and the run's page lists the versions either
-# way. A fix to a release is a fix on main and another run of this
-# workflow.
+# it there as the people who use it meet it (scripts/release-verify.sh:
+# the command installed from its tag; every module fetched at its tag,
+# with its LICENSE, and built by a module that requires it alone; the
+# examples built and run on the modules as published), and pushes the
+# tags, the release branch and main in one atomic push: all of it, or
+# nothing. main takes the release as history and keeps its own files. A
+# dry run does everything but that push, and the run's page lists the
+# versions either way. A fix to a release is a fix on main and another
+# run of this workflow.
 
 on:
   workflow_dispatch:
@@ -57,11 +61,24 @@ jobs:
           ref: main
           fetch-depth: 0   # the history the gate and the release walk
       - uses: ./.github/actions/setup
+        with:
+          tools: vuln
       - name: Gate the commit
         id: gate
         run: scripts/release-gate.sh "$COMMIT"
         env:
           COMMIT: ${{ inputs.commit }}
+      # The commit passed the vulnerability gate when CI and the daily build
+      # ran on it. A vulnerability published since is not in that, and it
+      # would be in the release for good: the gate runs again, with today's
+      # database, over the commit's own files — every module on its own
+      # go.mod, as whoever requires it resolves it (scripts/vuln.sh). A dry
+      # run is held to it too: it says whether a release would go through
+      # today.
+      - name: Vulnerabilities known today, in the commit
+        run: scripts/ci-steps.sh vuln-commit "$COMMIT"
+        env:
+          COMMIT: ${{ steps.gate.outputs.commit }}
       - name: Release
         run: |
           git config user.name 'github-actions[bot]'
@@ -72,9 +89,10 @@ jobs:
           RELEASE_GATED: '1'
           RELEASE_VERSIONS: ${{ inputs.versions }}
           DRY_RUN: ${{ inputs.dry-run && '1' || '0' }}
-      # The release script has installed the CLI from the tags as it built
-      # them. This is the same check against what GitHub now serves.
-      - name: Install the released CLI from GitHub
+      # The release script has checked the release as it built it: the
+      # command, every module, the examples. This is the same check
+      # against what GitHub now serves.
+      - name: Check the release from GitHub
         if: ${{ !inputs.dry-run }}
         run: scripts/release-verify.sh
       # This workflow's own pushes start no workflow (GitHub's rule for the

@@ -133,14 +133,20 @@ REPO_PATH=${path%/"$first"}
 # tags no remote has yet — and nothing of them kept in the machine's module
 # cache, where a version that is never pushed would stand in for the real
 # one for good. Other modules come from the machine's download cache where
-# it has them. The redirect is set for the go command alone: set for this
-# script, its own push would go to the scratch repository too.
+# it has them: it is named as a proxy, a file:// URL in a list. The list
+# is split at commas and bars, a URL's path ends at ? or #, and a %
+# begins an escape: a directory's name can hold any of them, and what
+# followed a comma would be read as the next proxy, a host to ask. The
+# redirect is set for the go command alone: set for this script, its own
+# push would go to the scratch repository too.
 #
 # go_release <label> <log> <arg…> — `go <arg…>`. It names every module it
 # reads and is otherwise silent, for as long as a cold machine takes to
 # fetch them: its words go to <log>, for a failure, and the heartbeat says
 # under <label> that it still runs.
-HAVE=$(go env GOMODCACHE)
+DOWNLOADS=$(go env GOMODCACHE)/cache/download
+DOWNLOADS=${DOWNLOADS//\%/%25}; DOWNLOADS=${DOWNLOADS//,/%2C}; DOWNLOADS=${DOWNLOADS//|/%7C}
+DOWNLOADS=${DOWNLOADS//\?/%3F}; DOWNLOADS=${DOWNLOADS//\#/%23}
 PROXY=$(go env GOPROXY)
 go_release() {
   local label=$1 log=$2
@@ -148,7 +154,7 @@ go_release() {
   # shellcheck disable=SC2016 # the inner shell expands its own arguments
   GOFLAGS=-modcacherw \
   GOPRIVATE="$REPO_PATH" GONOPROXY="$REPO_PATH" GONOSUMDB="$REPO_PATH" \
-  GOMODCACHE="$WORK/modcache" GOPROXY="file://$HAVE/cache/download,$PROXY" \
+  GOMODCACHE="$WORK/modcache" GOPROXY="file://$DOWNLOADS,$PROXY" \
   GIT_CONFIG_COUNT=1 \
   GIT_CONFIG_KEY_0="url.file://$WORK/repo.insteadOf" GIT_CONFIG_VALUE_0="https://$REPO_PATH" \
   bash "$ROOT/scripts/with-heartbeat.sh" "$label" sh -c 'exec "$@" 2> "$0"' "$log" go "$@"
