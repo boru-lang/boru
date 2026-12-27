@@ -221,9 +221,9 @@ unit_tests() {
       # The corpus is the smoke's, and the release scripts' tests are a
       # run of their own: they are longer than the module's other packages
       # together, and are for a change to the scripts or to them.
-      ( cd "$m" && go test -timeout 10m $(go list ./... | grep -v -e '/langspec$' -e '/release$') ) || rc=1
+      ( cd "$m" && go test -count=1 -timeout 10m $(go list ./... | grep -v -e '/langspec$' -e '/release$') ) || rc=1
     else
-      ( cd "$m" && go test -timeout 10m $pkgs ) || rc=1
+      ( cd "$m" && go test -count=1 -timeout 10m $pkgs ) || rc=1
     fi
   done
   return $rc
@@ -233,7 +233,7 @@ smoke_run() {
   local files=$smoke_files
   [ -z "$spec_touched" ] || files="$files,$spec_touched"
   echo "==> [commit-gate] langspec smoke over $files (skipping $smoke_skip)"
-  ( cd test/go && BORU_SPEC_FILES="$files" go test -timeout 10m ./langspec/ -skip "$smoke_skip" )
+  ( cd test/go && BORU_SPEC_FILES="$files" go test -count=1 -timeout 10m ./langspec/ -skip "$smoke_skip" )
 }
 
 release_tests() {

@@ -176,7 +176,9 @@ for m in $modules; do
   ( while sleep "${MODCACHE_HEARTBEAT:-20}" > /dev/null 2>&1; do progress "$now: testing"; done ) &
   beat=$!
   rc=0
-  ( cd "$tmp/consumer" && go test ${1+"$@"} "$pattern" ) || rc=$?
+  # -count=1, as on every lane's go test (the Makefile says why, at `test`):
+  # the tests are run, whatever result the go command has kept.
+  ( cd "$tmp/consumer" && go test -count=1 ${1+"$@"} "$pattern" ) || rc=$?
   kill "$beat" 2> /dev/null; wait "$beat" 2> /dev/null; beat=""
   done_n=$((done_n + 1))
   if [ "$rc" = 0 ]; then

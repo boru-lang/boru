@@ -49,10 +49,10 @@ report=$out/report.md
 # and iteration alone, so its command runs that one program.
 repro() { # repro <test> <seed> <iter>
   if [ "$1" = TestSurvival ]; then
-    echo "cd test/go && BORU_SURVIVAL_REPLAY=$2:$3 go test ./langspec/ -run '^TestSurvival\$' -v"
+    echo "cd test/go && BORU_SURVIVAL_REPLAY=$2:$3 go test -count=1 ./langspec/ -run '^TestSurvival\$' -v"
     return
   fi
-  echo "cd test/go && BORU_FUZZ_SEED_BASE=$(($2 - 1)) BORU_FUZZ_SEEDS=1 BORU_FUZZ_ITERS=$(($3 + 1)) go test ./langspec/ -run '^$1\$' -v"
+  echo "cd test/go && BORU_FUZZ_SEED_BASE=$(($2 - 1)) BORU_FUZZ_SEEDS=1 BORU_FUZZ_ITERS=$(($3 + 1)) go test -count=1 ./langspec/ -run '^$1\$' -v"
 }
 
 render() { # render <go test exit status> — writes $report, returns the verdict

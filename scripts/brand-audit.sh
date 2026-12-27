@@ -55,6 +55,6 @@ cat <<'NOTE'
      that covers older readers and mixed-version writes, plus fixtures.
   3. For each MIGRATABLE surface, ship the new spelling reading BOTH, and
      keep the old one working for at least one release.
-  4. Run: make test && go test ./cmd/go/internal/wire/...
+  4. Run: make test && go test -count=1 ./cmd/go/internal/wire/...
      See design/WIRE-IDENTITY.0.md for scope and compatibility details.
 NOTE

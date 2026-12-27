@@ -93,8 +93,12 @@ runs:
     # state (actions/cache saves only on an exact-key miss, and only when
     # the job reaches its post step, so a red job seeds nothing). Measured
     # on the one-job layout this replaced: tool installs 72s -> 7s, the
-    # CLI build 38s -> 2s, vet 21s -> 6s. Test results are never reused
-    # across runs (checkout rewrites every mtime). golangci-lint's own
+    # CLI build 38s -> 2s, vet 21s -> 6s. Test results are not reused
+    # across runs: every lane's go test passes -count=1 (the Makefile
+    # says why, at `test`). They were reused — checkout rewriting every
+    # file's time stopped it only for a package that opens a file inside
+    # its own module, and main's run of 2026-12-26 answered 31 of
+    # test-cmd's 52 packages from this cache. golangci-lint's own
     # cache rides along: a warm one turns a 127 s lint into seconds.
     # Each save supersedes the entry the job restored, which nothing
     # restores again; cache-cleanup.yml (scripts/prune-caches.sh) deletes

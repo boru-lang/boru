@@ -138,9 +138,24 @@ spec-gen:
 # SPECGEN_SHARD slices); the default samples the large length-5 buckets. A longer test
 # timeout is supplied because the exhaustive mode exceeds the 10-min default.
 spec-test:
-	cd test/go && go test -tags specgen -timeout 40m ./specgen/
+	cd test/go && go test -count=1 -tags specgen -timeout 40m ./specgen/
 
 # ---- per-module fan-out -------------------------------------------------
+
+# -count=1, on every go test of every lane — here, in the modules' own
+# Makefiles, in scripts/ and in the workflows: the tests are run, never
+# answered from the go command's test cache. The cache knows a test by its
+# binary, the environment it read and the files it opened inside its own
+# module, and by nothing else. A module's spec corpus is beside the module
+# here (core/spec beside core/go, lang/spec beside test/go), and the tests
+# of documents, scripts and workflows read those from the root: with a
+# spec row, a script or a document changed and the Go code not, a lane
+# answered "ok (cached)" — by the result from before the change. CI
+# restores each job's build cache, results and all, from the job's last
+# run, so a job passed that way too.
+# test/go/docexamples/testcache_test.go fails a lane without the flag. A
+# go test typed by hand has no such guard: after an edit to a spec file, a
+# script or a document, pass -count=1 there too.
 
 # The per-module timeout is a CEILING for the slowest package on the
 # slowest supported machine, not a target: test/go's langspec corpus
@@ -152,7 +167,7 @@ spec-test:
 test:
 	@set -e; for m in $(MODULES); do \
 	  echo "==> test $$m"; \
-	  ( cd $$m && go test -timeout 35m ./... ); \
+	  ( cd $$m && go test -count=1 -timeout 35m ./... ); \
 	done
 
 # ---- two lanes, shards, and CI parity -----------------------------------
@@ -201,23 +216,19 @@ test-module:
 	@test -n "$(M)" || { echo "usage: make test-module M=<dir> [ONLY=root|rest]"; exit 2; }
 	@echo "==> test $(M) $(ONLY)"
 	@$(if $(COVER),mkdir -p $(COVER_CI_DIR) &&) cd $(M) && case "$(ONLY)" in \
-	  root) go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M)).root) . ;; \
-	  rest) go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M)).rest) $$(go list ./... | grep -v "^$$(go list .)$$") ;; \
-	  *) if [ "$(M)" = "test/go" ]; then go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M))) $$(go list ./... | grep -v -e '/langspec$$' -e '/release$$'); else go test -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M))) ./...; fi ;; \
+	  root) go test -count=1 -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M)).root) . ;; \
+	  rest) go test -count=1 -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M)).rest) $$(go list ./... | grep -v "^$$(go list .)$$") ;; \
+	  *) if [ "$(M)" = "test/go" ]; then go test -count=1 -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M))) $$(go list ./... | grep -v -e '/langspec$$' -e '/release$$'); else go test -count=1 -timeout 35m $(call cover_ci_flags,$(subst /,_,$(M))) ./...; fi ;; \
 	esac
 
 # The release scripts' tests (test/go/release): scripts/release.sh and the
 # two beside it, run on a made-up repository with the real go command and
 # git, release after release — longer than every other package of test/go
 # together. So they are a lane of their own, in CI and in the commit gate,
-# which runs them when the scripts or the tests changed.
-#
-# -count=1: never a result from the go command's test cache. The cache
-# knows a test by its binary, its environment and the files it opens
-# inside its own module, and the scripts are outside this one: a changed
-# script with unchanged tests would be answered "(cached)" — by the result
-# of the script as it was. (CI restores a job's build cache, results and
-# all, from its last run.)
+# which runs them when the scripts or the tests changed. (-count=1, as on
+# every lane's go test — the note at `test` says why — is what this lane
+# cannot do without: the scripts are outside the tests' module, so a
+# changed script with unchanged tests was answered "(cached)".)
 test-release:
 	@echo "==> test-release"
 	@cd test/go && go test -count=1 -timeout 35m ./release/
@@ -227,22 +238,22 @@ test-langspec:
 	@re="^($$(awk -F'\t' -v s='$(SHARD)' '!/^#/ && $$1==s {printf "%s%s", sep, $$2; sep="|"}' $(LANGSPEC_DIR)/shards.tsv))$$"; \
 	  [ "$$re" != '^()$$' ] || { echo "no tests in shard $(SHARD)"; exit 2; }; \
 	  echo "==> test-langspec shard $(SHARD): $$re"; \
-	  $(if $(COVER),mkdir -p $(COVER_CI_DIR) &&) cd test/go && go test -timeout 35m $(call cover_ci_flags,test_go.langspec-$(SHARD)) ./langspec/ -run "$$re"
+	  $(if $(COVER),mkdir -p $(COVER_CI_DIR) &&) cd test/go && go test -count=1 -timeout 35m $(call cover_ci_flags,test_go.langspec-$(SHARD)) ./langspec/ -run "$$re"
 
 test-direction:
 	@rm -f $(LANGSPEC_DIR)/GATE_STATUS.md
-	cd test/go && BORU_DIRECTION_GATES=1 BORU_GATE_SUMMARY=$(abspath $(LANGSPEC_DIR))/GATE_STATUS.md go test -timeout 35m ./langspec/ -run '^($(DIRECTION_TESTS))$$'
+	cd test/go && BORU_DIRECTION_GATES=1 BORU_GATE_SUMMARY=$(abspath $(LANGSPEC_DIR))/GATE_STATUS.md go test -count=1 -timeout 35m ./langspec/ -run '^($(DIRECTION_TESTS))$$'
 
 gate-status:
 	@rm -f $(LANGSPEC_DIR)/GATE_STATUS.md
 	@echo "==> gate-status: running the direction tests in report mode (a few minutes)"
-	@cd test/go && BORU_GATE_SUMMARY=$(abspath $(LANGSPEC_DIR))/GATE_STATUS.md go test -timeout 35m ./langspec/ -run '^($(DIRECTION_TESTS))$$' > /dev/null || true
+	@cd test/go && BORU_GATE_SUMMARY=$(abspath $(LANGSPEC_DIR))/GATE_STATUS.md go test -count=1 -timeout 35m ./langspec/ -run '^($(DIRECTION_TESTS))$$' > /dev/null || true
 	@sort -o $(LANGSPEC_DIR)/GATE_STATUS.md $(LANGSPEC_DIR)/GATE_STATUS.md
 	@scripts/ci-steps.sh gate-table $(LANGSPEC_DIR)/GATE_STATUS.md
 	@$(MAKE) --no-print-directory status-static
 
 status-static:
-	@cd test/go && go test ./sentinelgate/ -run 'TestSentinelGate$$' -v 2>&1 | grep -E "sites|markers" | sed 's/^ *//' || true
+	@cd test/go && go test -count=1 ./sentinelgate/ -run 'TestSentinelGate$$' -v 2>&1 | grep -E "sites|markers" | sed 's/^ *//' || true
 
 ci-local:
 	scripts/ci-steps.sh all
@@ -269,7 +280,7 @@ RACE_MODULES := core/go check/go parser/go basic/go pure/go pure/format/go pure/
 test-race:
 	@set -e; for m in $(RACE_MODULES); do \
 	  echo "==> test-race $$m"; \
-	  ( cd $$m && go test -race -short -timeout 25m ./... ); \
+	  ( cd $$m && go test -count=1 -race -short -timeout 25m ./... ); \
 	done
 
 # The kernel's modules on 32-bit platforms (design/CLI-BASE-LAYER.0.md §8):
@@ -288,7 +299,7 @@ test-32bit:
 	  ( cd $$m && GOOS=linux GOARCH=386 go vet -copylocks=false ./... ) & p386=$$!; \
 	  ( cd $$m && GOOS=linux GOARCH=arm go vet -copylocks=false ./... ) & parm=$$!; \
 	  wait $$p386; wait $$parm; \
-	  ( cd $$m && GOOS=linux GOARCH=386 go test -timeout 10m ./... ); \
+	  ( cd $$m && GOOS=linux GOARCH=386 go test -count=1 -timeout 10m ./... ); \
 	done
 
 # vet and lint run in every module in parallel (scripts/each-module.sh;
@@ -327,9 +338,9 @@ vet-copies:
 # come out static.
 .PHONY: purity-gate
 purity-gate:
-	cd tools/puritygate && go test ./...
+	cd tools/puritygate && go test -count=1 ./...
 	cd tools/puritygate && go run . -root ../..
-	cd test/go && go test ./tiergate/
+	cd test/go && go test -count=1 ./tiergate/
 
 fmt:
 	@set -e; for m in $(MODULES); do \
@@ -609,7 +620,7 @@ test-ts-basic:
 # divergence (both engines produce a value but the values differ). Requires `node`.
 crossdiff:
 	@echo "==> cross-engine differential (Go kernel vs TS engine; value + check)"
-	cd test/go && go test ./engspec/ -run TestCrossEngineDifferential -v
+	cd test/go && go test -count=1 ./engspec/ -run TestCrossEngineDifferential -v
 
 # ---- parser-level cross-engine differential -----------------------------
 #
@@ -634,7 +645,7 @@ parser-crossdiff:
 	@echo "==> parser differential (parser/go vs parser/ts over eng/spec)"
 	@mkdir -p "$(abspath $(COVER_DIR))"
 	@cd parser/go && STREAMDUMP_FILE="$(abspath $(COVER_DIR))/go-streams.tsv" \
-	  go test -run TestStreamDump >/dev/null
+	  go test -count=1 -run TestStreamDump >/dev/null
 	@cd parser/ts && npm run --silent streamdump \
 	  > "$(abspath $(COVER_DIR))/ts-streams.tsv"
 	@diff -u "$(abspath $(COVER_DIR))/go-streams.tsv" "$(abspath $(COVER_DIR))/ts-streams.tsv" \
@@ -675,7 +686,7 @@ FUZZ_ITERS ?= 5000
 fuzz:
 	@echo "==> property fuzz ($(FUZZ_SEEDS) seeds x $(FUZZ_ITERS) iters)"
 	cd test/go && BORU_FUZZ_SEEDS=$(FUZZ_SEEDS) BORU_FUZZ_ITERS=$(FUZZ_ITERS) \
-	  go test ./langspec/ -run 'TestPropertyRobustness' -timeout 60m -v
+	  go test -count=1 ./langspec/ -run 'TestPropertyRobustness' -timeout 60m -v
 	@echo "==> property fuzz: PASSED"
 
 # fuzz-daily — the daily build's fuzz run, locally: both property fuzzers at
@@ -813,7 +824,7 @@ cover-profile:
 	  fi; \
 	  echo "==> cover-profile $$m [$$n/$$total, $$((100 * (n - 1) / total))% done, $$((tm - t0))s elapsed]"; \
 	  rm -f "$$out.key"; \
-	  if ( cd $$m && go test -timeout 45m -coverpkg="$(GATE_PKGS)" -coverprofile=$$out ./... > "$$out.log" 2>&1 ); then \
+	  if ( cd $$m && go test -count=1 -timeout 45m -coverpkg="$(GATE_PKGS)" -coverprofile=$$out ./... > "$$out.log" 2>&1 ); then \
 	    echo "$$key" > "$$out.key"; \
 	  else \
 	    echo "==> cover-profile $$m FAILED — last lines of $$out.log:"; tail -40 "$$out.log"; failed="$$failed $$m"; \
@@ -888,7 +899,7 @@ cover-gate-core:
 	@mkdir -p $(COVER_DIR)
 	@rm -f $(COVER_DIR)/core_standalone.engout
 	@echo "==> [cover-gate-core] START — stage 1/2: profile core/go by its own suite (floor $(CORE_GATE_FLOOR)%)"
-	@t0=$$(date +%s); ( cd core/go && go test -timeout 25m \
+	@t0=$$(date +%s); ( cd core/go && go test -count=1 -timeout 25m \
 	  -coverpkg=github.com/boru-lang/boru/core/go/... \
 	  -coverprofile=$(abspath $(COVER_DIR))/core_standalone.engout ./... > $(abspath $(COVER_DIR))/core_standalone.log 2>&1 ) \
 	  || { echo "==> [cover-gate-core] FAILED at stage 1/2 (test run):"; tail -30 $(abspath $(COVER_DIR))/core_standalone.log; exit 1; }; \
@@ -943,7 +954,7 @@ cover-gate-parser:
 	@mkdir -p $(COVER_DIR)
 	@rm -f $(COVER_DIR)/parser_standalone.engout
 	@echo "==> cover-gate-parser (standalone, floor $(PARSER_GATE_FLOOR)%)"
-	@( cd parser/go && go test -timeout 25m \
+	@( cd parser/go && go test -count=1 -timeout 25m \
 	  -coverpkg=github.com/boru-lang/boru/parser/go/... \
 	  -coverprofile=$(abspath $(COVER_DIR))/parser_standalone.engout ./... > $(abspath $(COVER_DIR))/parser_standalone.log 2>&1 ) \
 	  || { echo "==> cover-gate-parser test run FAILED:"; tail -30 $(abspath $(COVER_DIR))/parser_standalone.log; exit 1; }
@@ -953,7 +964,7 @@ cover-gate-check:
 	@mkdir -p $(COVER_DIR)
 	@rm -f $(COVER_DIR)/check_standalone.engout
 	@echo "==> cover-gate-check (standalone, floor $(CHECK_GATE_FLOOR)%)"
-	@( cd check/go && go test -timeout 25m \
+	@( cd check/go && go test -count=1 -timeout 25m \
 	  -coverpkg=github.com/boru-lang/boru/check/go/... \
 	  -coverprofile=$(abspath $(COVER_DIR))/check_standalone.engout ./... > $(abspath $(COVER_DIR))/check_standalone.log 2>&1 ) \
 	  || { echo "==> cover-gate-check test run FAILED:"; tail -30 $(abspath $(COVER_DIR))/check_standalone.log; exit 1; }
@@ -964,7 +975,7 @@ cover:
 	@set -e; for m in $(MODULES); do \
 	  echo "==> cover $$m"; \
 	  out="$(abspath $(COVER_DIR))/$$(echo $$m | tr '/' '_').out"; \
-	  ( cd $$m && go test -coverprofile=$$out ./... ); \
+	  ( cd $$m && go test -count=1 -coverprofile=$$out ./... ); \
 	  ( cd $$m && go tool cover -func=$$out 2>/dev/null | tail -1 ) \
 	    > "$(abspath $(COVER_DIR))/$$(echo $$m | tr '/' '_').total" 2>/dev/null || true; \
 	done

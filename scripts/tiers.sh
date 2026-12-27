@@ -90,7 +90,7 @@ group() {
     native)
       make --no-print-directory test-module M=examples/go
       echo "==> [tiers] linux/386: test tier0 to tier4 and the terminal example"
-      (cd examples/go && GOOS=linux GOARCH=386 go test -timeout 10m ./tier0 ./tier1 ./tier2 ./tier3 ./tier4 ./terminal)
+      (cd examples/go && GOOS=linux GOARCH=386 go test -count=1 -timeout 10m ./tier0 ./tier1 ./tier2 ./tier3 ./tier4 ./terminal)
       for p in linux/386 linux/arm; do build "$p"; done ;;
     darwin-windows)
       for p in darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do build "$p"; done ;;
