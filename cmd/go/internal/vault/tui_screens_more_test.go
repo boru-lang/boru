@@ -270,11 +270,32 @@ func TestTableScreenCursorAndReload(t *testing.T) {
 	if v := s.View(60, 20); !strings.Contains(v, "r1") {
 		t.Errorf("view missing data: %q", v)
 	}
-	// Shrinking the data clamps the cursor.
+	// A reload over the same rows leaves the cursor on its row.
+	s.reload()
+	if s.tbl.Cursor() != 2 || s.rows[2][0] != "▸" || s.rows[0][0] != " " {
+		t.Errorf("reload over the same rows: cursor=%d rows=%v, want row 2 and the marker on it", s.tbl.Cursor(), s.rows)
+	}
+	// Fewer rows than before, the cursor past them: it is on the last one.
+	current = rows[:2]
+	s.reload()
+	if s.count != 2 || s.tbl.Cursor() != 1 || s.rows[1][0] != "▸" || s.rows[0][0] != " " {
+		t.Errorf("reload over fewer rows: count=%d cursor=%d rows=%v, want row 1 and the marker on it", s.count, s.tbl.Cursor(), s.rows)
+	}
+	// Fewer rows, the cursor still on one of them: it stays.
+	s.Update(tea.KeyMsg{Type: tea.KeyUp})
+	current = rows
+	s.reload()
+	current = rows[:2]
+	s.reload()
+	if s.tbl.Cursor() != 0 || s.rows[0][0] != "▸" || s.rows[1][0] != " " {
+		t.Errorf("reload with the cursor on a row that is still there: cursor=%d rows=%v, want row 0", s.tbl.Cursor(), s.rows)
+	}
+	// Down to one row from the last of two.
+	s.Update(tea.KeyMsg{Type: tea.KeyDown})
 	current = rows[:1]
 	s.reload()
-	if s.count != 1 || s.tbl.Cursor() != 0 {
-		t.Errorf("reload clamp: count=%d cursor=%d", s.count, s.tbl.Cursor())
+	if s.count != 1 || s.tbl.Cursor() != 0 || s.rows[0][0] != "▸" {
+		t.Errorf("reload clamp: count=%d cursor=%d rows=%v", s.count, s.tbl.Cursor(), s.rows)
 	}
 }
 

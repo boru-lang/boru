@@ -314,12 +314,13 @@ func (s *tableScreen) reload() tea.Cmd {
 		// over none it lands on -1, where it stayed when rows came back, no
 		// row marked or selected until an arrow key moved it.
 		s.tbl.SetRows(s.rows)
-		switch cur := s.tbl.Cursor(); {
-		case cur >= s.count: // fewer rows than before: the last one
-			s.tbl.SetCursor(maxInt(0, s.count-1))
-		case cur < 0: // rows again after none: the first
-			s.tbl.SetCursor(0)
-		}
+		// Then the cursor, set again where it is. The component places a
+		// cursor it is given on a row the table holds: the last one where
+		// there are fewer rows than before, the first where rows are back
+		// after none, and its own row where it is on one. Which of those
+		// SetRows has already done differs between the component's
+		// releases; this is all of them in each.
+		s.tbl.SetCursor(s.tbl.Cursor())
 		s.applyCursor()
 	}
 	return nil
