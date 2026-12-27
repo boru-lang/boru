@@ -69,7 +69,7 @@ wasm:
 	@echo "Built: $(WASM_DIR)/index.html ($$(du -h $(WASM_DIR)/index.html | cut -f1))"
 
 test:
-	go test ./...
+	go test -count=1 ./...
 
 # Browser e2e for the boru:tui playground backend. Opt-in: needs the
 # bundle (make wasm), node, playwright, and a chromium. See

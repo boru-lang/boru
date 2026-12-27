@@ -67,10 +67,10 @@ last_action=""
 # The command that regenerates a finding (the same as scripts/fuzz-daily.sh's).
 repro() { # repro <test> <seed> <iter>
   if [ "$1" = TestSurvival ]; then
-    echo "cd test/go && BORU_SURVIVAL_REPLAY=$2:$3 go test ./langspec/ -run '^TestSurvival\$' -v"
+    echo "cd test/go && BORU_SURVIVAL_REPLAY=$2:$3 go test -count=1 ./langspec/ -run '^TestSurvival\$' -v"
     return
   fi
-  echo "cd test/go && BORU_FUZZ_SEED_BASE=$(($2 - 1)) BORU_FUZZ_SEEDS=1 BORU_FUZZ_ITERS=$(($3 + 1)) go test ./langspec/ -run '^$1\$' -v"
+  echo "cd test/go && BORU_FUZZ_SEED_BASE=$(($2 - 1)) BORU_FUZZ_SEEDS=1 BORU_FUZZ_ITERS=$(($3 + 1)) go test -count=1 ./langspec/ -run '^$1\$' -v"
 }
 
 # What a finding's program did, by its record's outcome (the survival lane

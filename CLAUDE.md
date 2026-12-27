@@ -94,6 +94,12 @@ ceilings and is what blocks). `make gate-status` prints every gate's live
 value against both numbers; CI renders the same table into every run's
 summary from the langspec shards.
 
+Every lane runs `go test` with `-count=1`. **By hand, pass it too after an
+edit to a spec file, a script or a document**: Go's test cache does not
+see a change outside the test's own module — and the spec corpora are
+outside — so without the flag the answer is `ok (cached)`, from before
+the edit (AGENTS.md, *Build, test, verify*).
+
 `make cover-gate` enforces **ADR-008**: 100% unit-test coverage of every
 reachable Go statement (the sole exclusions are provably-unreachable guards
 marked with a proof-carrying `//covergate:allow <reason>` comment on the

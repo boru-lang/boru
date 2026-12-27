@@ -194,8 +194,8 @@ case "$step" in
     # TestOneEnginePerGoroutine holds it to that. A session's Cancel is
     # the one call another goroutine may make while a line runs — a signal
     # handler's — and the TestCancel tests make it.
-    ( cd core/go && run go test . -run 'TestUnifyRegistryArmedConcurrentNoRace|TestOneRegistryPerGoroutine' -race )
-    ( cd host/go && run go test . -run 'TestOneEnginePerGoroutine|TestCancel' -race ) ;;
+    ( cd core/go && run go test -count=1 . -run 'TestUnifyRegistryArmedConcurrentNoRace|TestOneRegistryPerGoroutine' -race )
+    ( cd host/go && run go test -count=1 . -run 'TestOneEnginePerGoroutine|TestCancel' -race ) ;;
   wasm)             run make -C wpg wasm ;;
   test-32bit)       run make test-32bit ;;
   tiers)            run scripts/tiers.sh "$@" ;;
@@ -269,7 +269,7 @@ case "$step" in
     rc=0
     for m in $(sed -n 's/^MODULES := //p' Makefile); do
       echo "==> [ci] go test $m"
-      ( cd "$m" && go test -timeout 40m ./... ) || rc=1
+      ( cd "$m" && go test -count=1 -timeout 40m ./... ) || rc=1
     done
     exit $rc ;;
   all)

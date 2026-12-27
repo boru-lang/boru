@@ -179,6 +179,22 @@ test-direction`; the default lane asserts only the regression ceilings and
 is what blocks). `make gate-status` prints every gate's live value against
 both numbers.
 
+Every lane — a Makefile target, a script, a workflow step — runs `go test`
+with `-count=1`: the tests are run, never answered from the go command's
+test cache. The cache knows a test by its binary, the environment it read
+and the files it opened *inside its own module*, and by nothing else. A
+module's spec corpus is beside the module here (`core/spec` beside
+`core/go`, `lang/spec` beside `test/go`), and the tests of documents,
+scripts and workflows read those from the root. So after an edit to a spec
+file, a script or a document, a cached `ok` is the answer from before the
+edit. `test/go/docexamples/testcache_test.go` fails a lane that runs `go
+test` without the flag. **A `go test` typed by hand has no such guard:
+after such an edit, pass `-count=1`.**
+
+```bash
+cd test/go && BORU_SPEC_FILES=arithmetic.tsv go test -count=1 ./langspec/ -run 'TestSpecProd$'
+```
+
 `make cover-gate` enforces **ADR-008**: 100% unit-test coverage of every
 reachable Go statement, the sole exclusions being provably-unreachable
 guards carrying a proof-carrying `//covergate:allow <reason>` comment on the

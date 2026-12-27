@@ -14,8 +14,8 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '9185106703993141687');
-INSERT INTO input_files VALUES ('../AGENTS.md', '3736747064449124374', 37000);
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '1457602595251757710');
+INSERT INTO input_files VALUES ('../AGENTS.md', '6164029468989809702', 37872);
 INSERT INTO input_files VALUES ('../CLI.md', '5675905621995453574', 88431);
 INSERT INTO input_files VALUES ('../README.md', '3266068667091376605', 19463);
 INSERT INTO input_files VALUES ('../STYLE-GUIDE.md', '8760304484427580303', 16194);
