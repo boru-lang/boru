@@ -45,7 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Find the release
         id: release
@@ -55,7 +55,7 @@ jobs:
 
       # The release's tree beside main's tools: the gate, the setup action
       # and the Go release they choose are today's.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.release.outputs.ref != ''
         with:
           ref: ${{ steps.release.outputs.ref }}
@@ -82,7 +82,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Release watch health issue
         run: scripts/scheduled-issues.sh health 'Release watch is failing' "$NEEDS"
         env:

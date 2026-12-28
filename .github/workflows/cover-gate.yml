@@ -36,9 +36,9 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           # The directive itself — `go 1.27.0` installs 1.27.0 — where the
           # pull-request jobs build with the line's newest patch release
@@ -55,7 +55,7 @@ jobs:
       # (every run saves; setup-go would save once per go.sum and go
       # stale). Its own prefix: this job's cache is not a CI job's.
       - name: Go module and build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/go/pkg/mod
@@ -80,7 +80,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Coverage gate health issue
         run: scripts/scheduled-issues.sh health 'Merged coverage gate is failing' "$NEEDS"
         env:

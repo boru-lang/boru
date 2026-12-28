@@ -97,8 +97,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           # The directive itself — `go 1.27.0` installs 1.27.0: the whole
           # suite on the exact minimum, once a day (the pull-request jobs
@@ -111,7 +111,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           cache-name: race-modules
@@ -132,7 +132,7 @@ jobs:
     env:
       SPECGEN_SHARD: ${{ matrix.shard }}/6
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           cache-name: syntax-matrix
@@ -142,7 +142,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           cache-name: modcache-all
@@ -152,7 +152,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           tools: vuln
@@ -162,7 +162,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           node: 'true'
@@ -175,7 +175,7 @@ jobs:
     # 8 minutes.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The fuzzers live in the langspec package, so the shards' build
       # cache is this job's warm start.
       - uses: ./.github/actions/setup
@@ -188,7 +188,7 @@ jobs:
       - name: Report into the run summary
         if: always()
         run: cat fuzz-out/report.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: fuzz-report
@@ -210,10 +210,10 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       WORKFLOW: ${{ github.workflow }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The fuzz job may have died before it uploaded; the health issue
       # below still reports it.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: fuzz-report
