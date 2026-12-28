@@ -30,7 +30,7 @@ github.com/voxgig/struct/go v0.1.2 h1:/3Ay+oFjYBpiVMWd/OKaAPF07TV0A5nLanlV/vfft9
 github.com/voxgig/struct/go v0.1.2/go.mod h1:vcbv/BI8QZg8wp2x1kohHNC79WaMwyH5JqskOLgjk3Q=
 github.com/voxgig/udk/go v0.1.2 h1:8KpnFa4Ng4FZ/UOTiFNDln7ghhpub7KEdqExei9VzWk=
 github.com/voxgig/udk/go v0.1.2/go.mod h1:vgByiYA22B5e2cdZBAiW0NBhF7/p1dTqWfGWuQfUf7E=
-golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
-golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
-golang.org/x/term v0.48.0 h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk=
-golang.org/x/term v0.48.0/go.mod h1:BRDLHCZr2SUjIeBHHpRyQeC9xzSAVbzY2rvKgafnHf4=
+golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
+golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
+golang.org/x/term v0.49.0 h1:oW3KVlANijdXEC55bgoaNdUeP5RwPj3Wlfc+I41q3+U=
+golang.org/x/term v0.49.0/go.mod h1:98Ti7e/jKtf56IfbLHjzwo63eyvRZGwnEtVJcqzstEM=
