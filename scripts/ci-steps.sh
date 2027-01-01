@@ -44,8 +44,10 @@
 #   release-rehearsal    the release of HEAD, rehearsed
 #                        (scripts/release-rehearsal.sh): scripts/release.sh
 #                        pins, tags and pushes every published module to a
-#                        scratch remote on this machine, and the CLI is
-#                        installed from that remote as after a release
+#                        scratch remote on this machine, and the release is
+#                        checked from that remote as after a release — the
+#                        CLI installed, every module fetched and built, the
+#                        examples run (scripts/release-verify.sh)
 #   test-release         the release scripts' tests (make test-release):
 #                        the three scripts on a made-up repository
 #   test-langspec N      langspec shard N of $(make langspec-shard-count)
@@ -70,6 +72,10 @@
 #   vuln-release DIR     the same gate over another checkout — the last
 #                        release's, for the release watch
 #                        (.github/workflows/release-watch.yml)
+#   vuln-commit COMMIT   the same gate over a commit of this repository:
+#                        its own files, written out for the scan — the
+#                        commit the Release workflow is about to release
+#                        (.github/workflows/release.yml)
 #   release-ref [REF]    prints `ref=REF` when the remote has that branch
 #                        or tag (default `release`, the last release) and
 #                        `ref=` when there is no release yet: the release
@@ -210,6 +216,16 @@ case "$step" in
     fi ;;
   vuln)             run make vuln ;;
   vuln-release)     run env VULN_ROOT="${1:?the checkout to scan}" scripts/vuln.sh ;;
+  # The commit's files, and not the checkout's: a release is of a commit
+  # main may have moved past, and its modules are the ones that commit's
+  # Makefile lists. They are written out to a directory of the run's own,
+  # which goes with it.
+  vuln-commit)
+    commit=${1:?the commit to scan}
+    tree=$(mktemp -d "${TMPDIR:-/tmp}/boru-vuln-commit.XXXXXX")
+    trap 'rm -rf -- "$tree"' EXIT
+    git archive "$commit" | tar -xf - -C "$tree"
+    run env VULN_ROOT="$tree" scripts/vuln.sh ;;
   # The line a workflow step's output takes: `ref=<name>` when the remote
   # has the branch or tag. With none asked for, the last release — and
   # `ref=` with a notice while there is none. A name that was asked for

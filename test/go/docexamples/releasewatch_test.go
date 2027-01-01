@@ -1,7 +1,9 @@
 // releasewatch_test.go runs the two steps of the release watch
 // (.github/workflows/release-watch.yml) that are this repository's own:
 // finding the release on the remote, and handing its checkout to the
-// vulnerability gate.
+// vulnerability gate. And the step of the Release workflow
+// (.github/workflows/release.yml) that hands the gate the commit it is
+// about to release.
 //
 // The watch passes while there is no release. So a step that could not
 // find a release that IS there would pass too, every day, having scanned
@@ -10,6 +12,7 @@
 package docexamples
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -127,5 +130,107 @@ func TestReleaseWatchScansTheCheckout(t *testing.T) {
 	run = runRepoScript(t, "ci-steps.sh", env, "vuln-release")
 	if run.exit == 0 || !strings.Contains(run.stderr, "the checkout to scan") {
 		t.Errorf("no checkout named: exit %d, want a refusal\n%s", run.exit, quoted(run.stderr))
+	}
+}
+
+// The Release workflow scans the commit it is about to release: that
+// commit's own files, written out and scanned where they are. Not the
+// checkout's, which are main's — and main may list other modules by the
+// time a commit of it is released. What is written out goes with the run.
+func TestVulnGateOverACommit(t *testing.T) {
+	needTools(t, "scripts/ci-steps.sh", "jq", "git", "tar")
+	root, err := filepath.Abs(docRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, tmp := t.TempDir(), t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = repo
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	// A repository with the step and the gate in it, and two modules.
+	files := map[string]string{"Makefile": "MODULES := one two/go\n", "one/one.go": "package one\n", "two/go/two.go": "package two\n"}
+	for _, name := range []string{"ci-steps.sh", "vuln.sh"} {
+		script, err := os.ReadFile(filepath.Join(root, "scripts", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files["scripts/"+name] = string(script)
+	}
+	writeTree(t, repo, files)
+	// The step runs the gate as a program.
+	for _, name := range []string{"ci-steps.sh", "vuln.sh"} {
+		if err := os.Chmod(filepath.Join(repo, "scripts", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q")
+	git("add", "--all")
+	git("commit", "-q", "-m", "the commit to release")
+	commit := git("rev-parse", "HEAD")
+	// main since: another list of modules, and one of the commit's gone.
+	writeTree(t, repo, map[string]string{"Makefile": "MODULES := three\n", "three/three.go": "package three\n"})
+	git("rm", "-q", "-r", "two")
+	git("add", "--all")
+	git("commit", "-q", "-m", "main since")
+
+	step := filepath.Join(repo, "scripts", "ci-steps.sh")
+	where := filepath.Join(t.TempDir(), "where")
+	env := []string{"GITHUB_ACTIONS=", "GOFLAGS=", "GOWORK=", "GOPROXY=off", "GOTOOLCHAIN=local",
+		scannerOnPath(t), "VULNDB=", "VULN_ROOT=", "TMPDIR=" + tmp,
+		"VULN_TEST_STREAM=" + streamFile(t, scanStream(depFixed)), "VULN_TEST_WHERE=" + where}
+	stream := len(env) - 2
+	nothingLeft := func(when string) {
+		t.Helper()
+		if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+			t.Errorf("%s: the step left %d entries in its temporary directory (%v)", when, len(left), err)
+		}
+	}
+
+	run := runScriptAt(t, step, env, "vuln-commit", commit)
+	if run.exit != 1 {
+		t.Errorf("exit %d, want 1: each module of the commit reaches the finding\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
+	}
+	// The commit's two modules, in the files written out for the scan —
+	// under the temporary directory, and not in the repository.
+	scratch, err := filepath.EvalSymlinks(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanned := scannedDirs(t, where)
+	if len(scanned) != 2 || filepath.Dir(scanned[0]) != filepath.Dir(filepath.Dir(scanned[1])) ||
+		filepath.Dir(filepath.Dir(scanned[0])) != scratch ||
+		filepath.Base(scanned[0]) != "one" || !strings.HasSuffix(scanned[1], filepath.Join("two", "go")) {
+		t.Errorf("the scans ran in\n%s\nwant the commit's one and two/go, in one directory under %s", quoted(strings.Join(scanned, "\n")), scratch)
+	}
+	nothingLeft("a commit with a finding")
+
+	// A commit that is clean passes.
+	env[stream] = "VULN_TEST_STREAM=" + streamFile(t, scanStream())
+	if run := runScriptAt(t, step, env, "vuln-commit", commit); run.exit != 0 {
+		t.Errorf("a clean commit: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
+	}
+	nothingLeft("a clean commit")
+
+	// A commit nobody has is not scanned as some other.
+	if err := os.Remove(where); err != nil {
+		t.Fatal(err)
+	}
+	run = runScriptAt(t, step, env, "vuln-commit", "0123456789012345678901234567890123456789")
+	if _, err := os.Stat(where); run.exit == 0 || err == nil {
+		t.Errorf("a commit nobody has: exit %d, want a failure and no scan (%v)\n%s", run.exit, err, quoted(run.stderr))
+	}
+	nothingLeft("a commit nobody has")
+	// And with no commit named, the step refuses: it does not fall back
+	// to the checkout.
+	run = runScriptAt(t, step, env, "vuln-commit")
+	if _, err := os.Stat(where); run.exit == 0 || err == nil || !strings.Contains(run.stderr, "the commit to scan") {
+		t.Errorf("no commit named: exit %d, want a refusal and no scan (%v)\n%s", run.exit, err, quoted(run.stderr))
 	}
 }

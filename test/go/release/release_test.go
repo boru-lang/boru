@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -33,7 +34,9 @@ const releasePath = "github.com/made_up/boru"
 
 // releaseRepo is the made-up repository, as main has it: each module
 // requires its siblings at v0.0.0 and replaces them with the directory
-// beside it. %GO% is the go directive.
+// beside it. Three are published — a kernel, a library on it, and the
+// command — and one is not: the examples, the programs a host is written
+// after. %GO% is the go directive.
 var releaseRepo = map[string]string{
 	"Makefile": "PUBLISHED_MODULES := core/go lang/go cmd/go\n\n" +
 		"test:\n\t@echo \"the suite ran in $$(pwd -P)\" >> \"$(SUITE_RAN)\"\n" +
@@ -43,7 +46,7 @@ var releaseRepo = map[string]string{
 		"\t@mkdir -p lang/go/out && echo 'left by a test' > lang/go/out/left && echo 'a log' > suite.log\n" +
 		"\t@test -z \"$(SUITE_FAILS)\"\n",
 	"LICENSE": "A licence, at the repository's root.\n",
-	"go.work": "go %GO%\n\nuse (\n\t./cmd/go\n\t./core/go\n\t./lang/go\n)\n",
+	"go.work": "go %GO%\n\nuse (\n\t./cmd/go\n\t./core/go\n\t./examples/go\n\t./lang/go\n)\n",
 
 	"core/go/go.mod":     "module " + releasePath + "/core/go\n\ngo %GO%\n",
 	"core/go/core.go":    "package core\n\n// MadeUp is what the made-up kernel says.\nfunc MadeUp() string { return \"made up\" }\n",
@@ -84,6 +87,16 @@ func Main() {
 }
 `,
 	"cmd/go/boru/main.go": "package main\n\nimport cmd \"" + releasePath + "/cmd/go\"\n\nfunc main() { cmd.Main() }\n",
+
+	"examples/go/go.mod": "module " + releasePath + "/examples/go\n\ngo %GO%\n\n" +
+		"require " + releasePath + "/lang/go v0.0.0\n\n" +
+		"require (\n\texample.test/dep v1.0.0 // indirect\n\t" + releasePath + "/core/go v0.0.0 // indirect\n)\n\n" +
+		"replace (\n\t" + releasePath + "/core/go => ../../core/go\n\t" + releasePath + "/lang/go => ../../lang/go\n)\n",
+	"examples/go/tier0/main.go": "package main\n\nimport (\n\t\"fmt\"\n\n\tlang \"" + releasePath + "/lang/go\"\n)\n\n" +
+		"func says() string { return \"an example: \" + lang.Says() }\n\nfunc main() { fmt.Println(says()) }\n",
+	"examples/go/tier0/main_test.go": "package main\n\nimport (\n\t\"strings\"\n\t\"testing\"\n)\n\n" +
+		"func TestSays(t *testing.T) {\n\tif got := says(); !strings.HasPrefix(got, \"an example: made up\") {\n" +
+		"\t\tt.Errorf(\"says() = %q\", got)\n\t}\n}\n",
 }
 
 // releaseRig is a remote, a checkout of it, and the environment the
@@ -99,11 +112,34 @@ type releaseRig struct {
 	says     string   // if named: the file a run's error stream is, as it comes
 }
 
+// buildCache is the go command's build cache, as this test run has it.
+func buildCache(t *testing.T) string {
+	t.Helper()
+	buildCacheOnce.Do(func() {
+		out, err := exec.Command("go", "env", "GOCACHE").Output()
+		if err != nil {
+			buildCacheErr = err
+			return
+		}
+		buildCacheDir = strings.TrimSpace(string(out))
+	})
+	if buildCacheErr != nil || buildCacheDir == "" {
+		t.Fatalf("go env GOCACHE: %q, %v", buildCacheDir, buildCacheErr)
+	}
+	return buildCacheDir
+}
+
+var (
+	buildCacheOnce sync.Once
+	buildCacheDir  string
+	buildCacheErr  error
+)
+
 // newReleaseRig makes the remote and the checkout, with the made-up
 // repository and the real scripts committed and pushed as main.
 func newReleaseRig(t *testing.T) *releaseRig {
 	t.Helper()
-	needTools(t, "scripts/release.sh", "git", "go", "make", "awk", "sed")
+	needTools(t, "scripts/release.sh", "git", "go", "make", "awk", "sed", "tar")
 	root, err := filepath.Abs(repoRoot())
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +170,10 @@ func newReleaseRig(t *testing.T) *releaseRig {
 	})
 	r := &releaseRig{
 		dir: dir, remote: filepath.Join(dir, "hub", "boru"), checkout: filepath.Join(dir, "checkout"),
-		tmp: filepath.Join(dir, "tmp"), machine: filepath.Join(dir, "machine-modcache"), floor: floor[1],
+		// The machine's module cache is in a directory named as few are:
+		// the release names it to the go command in a list that is split
+		// at commas and bars, as a URL.
+		tmp: filepath.Join(dir, "tmp"), machine: filepath.Join(dir, "module cache, 100% the machine|s #1?"), floor: floor[1],
 	}
 	home := filepath.Join(dir, "home")
 	for _, d := range []string{home, r.tmp, filepath.Dir(r.remote)} {
@@ -171,13 +210,21 @@ func newReleaseRig(t *testing.T) *releaseRig {
 		// and the machine's module cache is the rig's.
 		"GOPROXY=off", "GOSUMDB=off", "GOFLAGS=", "GOWORK=", "GOTOOLCHAIN=local",
 		"GOPRIVATE=", "GONOPROXY=", "GONOSUMDB=", "GOMODCACHE="+r.machine,
+		// Its build cache is the machine's own, named: by default it is
+		// under HOME, which is the rig's, and every rig would compile the
+		// standard library again — three quarters of this suite's time.
+		"GOCACHE="+buildCache(t),
 		// The suite has passed, unless a test says otherwise.
 		"RELEASE_GATED=1", "SUITE_RAN="+filepath.Join(dir, "suite-ran"), "SUITE_FAILS=")
 
 	// The module from elsewhere is where such a module is on a machine
 	// that has built the repository: in the module cache's downloads. The
-	// release has no network to fetch it with.
-	outside := "module example.test/dep\n\ngo " + floor[1] + "\n"
+	// release has no network to fetch it with. It requires a module of its
+	// own that no package uses and this machine never fetched, as the
+	// modules far down a requirement graph are on a machine that built
+	// only what it needed: whatever reads more of the graph than a module
+	// of today does stops there.
+	outside := "module example.test/dep\n\ngo " + floor[1] + "\n\nrequire example.test/absent v1.0.0\n"
 	var zipped bytes.Buffer
 	archive := zip.NewWriter(&zipped)
 	for _, file := range [][2]string{
@@ -363,7 +410,20 @@ func releasePlan(commit, subject, version string) string {
 		"    cmd/go               " + version + "\n"
 }
 
-const releaseVerified = "release-verify: boru v0.0.1 installs from outside the repository and runs (boru 0.0.1)\n"
+// releaseChecked is what the check says of a release of the three
+// modules: the command, every module, the examples.
+func releaseChecked(core, lang, cmd string) string {
+	return "release-verify: boru v" + cmd + " installs from outside the repository and runs (boru " + cmd + ")\n" +
+		"release-verify: 3 modules, each with its LICENSE, are required and built from outside the repository: " +
+		"core/go v" + core + ", lang/go v" + lang + ", cmd/go v" + cmd + "\n" +
+		releaseExamplesPass
+}
+
+// releaseExamplesPass is the last thing a check that passes says.
+const releaseExamplesPass = "release-verify: examples/go builds on them, and passes go vet and its tests\n"
+
+// releaseVerified is the check of a first release.
+var releaseVerified = releaseChecked("0.0.1", "0.0.1", "0.0.1")
 
 // A dry run is the whole release but its push: it says what would be
 // tagged, and leaves the remote and the checkout as they were.
@@ -373,13 +433,15 @@ func TestReleaseDryRun(t *testing.T) {
 	commit := r.git(t, r.checkout, "rev-parse", "HEAD")
 	remote, mine := r.refs(t, r.remote), r.refs(t, r.checkout)
 	summary := filepath.Join(r.dir, "summary.md")
-	// The go command says which module cache each step is given, and
-	// after the last step which of its directories are not to be written.
+	// The go command says which module cache each step that reads modules
+	// is given, and after each which of its directories are not to be
+	// written. It reads its input to the end first, as a program may: what
+	// a step is given to read is not the list the check is going through.
 	caches, locked := filepath.Join(r.dir, "module-caches"), filepath.Join(r.dir, "locked")
 	r.standIn(t, "go", "telling", `case "$1 $2" in
-'mod tidy') echo "$1 $GOMODCACHE" >> '`+caches+`' ;;
-'install -trimpath')
-  echo "$1 $GOMODCACHE" >> '`+caches+`'
+'mod tidy'|'mod download'|'install -trimpath'|'build -mod=mod'|'build -trimpath'|'vet -trimpath'|'test -count=1')
+  echo "$1 $2 $GOMODCACHE" >> '`+caches+`'
+  cat > /dev/null
   "$real" "$@" || exit
   find "$GOMODCACHE" -type d ! -perm -200 >> '`+locked+`'
   exit 0 ;;
@@ -409,13 +471,24 @@ esac`)
 	}
 	r.nothingLeft(t)
 	// One module cache, the run's own, for the three modules pinned and
-	// for the check: what the pins unpacked is not unpacked again.
+	// for the check: what the pins unpacked is not unpacked again. And
+	// the check's steps, in their order: the command installed; each
+	// module fetched, then built by a module that requires it alone; the
+	// examples set on the modules, built, vetted and run.
 	told, _ := os.ReadFile(caches)
 	steps := strings.Split(strings.TrimSuffix(string(told), "\n"), "\n")
-	cache := strings.TrimPrefix(steps[0], "mod ")
-	if want := "mod " + cache + "\nmod " + cache + "\nmod " + cache + "\ninstall " + cache + "\n"; string(told) != want ||
-		!strings.HasPrefix(cache, r.tmp+string(filepath.Separator)) {
-		t.Errorf("the steps' module caches are\n%s\nwant one cache, under %s, for three pins and the check", quoted(string(told)), r.tmp)
+	cache := strings.TrimPrefix(steps[0], "mod tidy ")
+	want := ""
+	for _, step := range []string{
+		"mod tidy", "mod tidy", "mod tidy",
+		"install -trimpath",
+		"mod download", "build -mod=mod", "mod download", "build -mod=mod", "mod download", "build -mod=mod",
+		"mod tidy", "build -trimpath", "vet -trimpath", "test -count=1",
+	} {
+		want += step + " " + cache + "\n"
+	}
+	if string(told) != want || !strings.HasPrefix(cache, r.tmp+string(filepath.Separator)) {
+		t.Errorf("the steps and their module caches are\n%s\nwant one cache, under %s, for three pins and the check:\n%s", quoted(string(told)), r.tmp, quoted(want))
 	}
 	// And a cache its owner can remove. The go command leaves what it
 	// unpacks read-only unless told otherwise, and then only root clears
@@ -541,7 +614,8 @@ func TestReleasePublishesTheModules(t *testing.T) {
 	r.edit(t, "lang/go/lang.go", "return core.MadeUp()", "return core.MadeUp() + core.Newer()")
 	next := r.onMain(t, "a change across two modules")
 	run = r.run(t, "release.sh", nil)
-	if run.exit != 0 || !strings.Contains(run.stdout, releasePlan(next, "a change across two modules", "v0.0.2")) {
+	if run.exit != 0 || !strings.Contains(run.stdout, releasePlan(next, "a change across two modules", "v0.0.2")) ||
+		!strings.Contains(run.stdout, "\n"+releaseChecked("0.0.2", "0.0.2", "0.0.2")+"==> release: pushed to origin") {
 		t.Fatalf("the next release: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
 	if got := r.at(t, "lang/go/v0.0.2", "lang/go/go.mod"); !strings.Contains(got, "\t"+releasePath+"/core/go v0.0.2\n") {
@@ -635,6 +709,82 @@ func TestReleaseIsAllOrNothing(t *testing.T) {
 		{"a module that does not build from its tag", func(t *testing.T, r *releaseRig) {
 			r.edit(t, "lang/go/lang.go", "return core.MadeUp()", "return core.MadeUp() + core.Missing()")
 		}, nil, "release-verify: boru v0.0.1 does not install from %TMP%", "undefined: core.Missing"},
+		// What the install of the command does not see, and the check of
+		// the modules does: each is fetched and built by a module that
+		// requires it alone.
+		{"a package the command does not use, which does not build", func(t *testing.T, r *releaseRig) {
+			r.write(t, "lang/go/extra/extra.go", "package extra\n\nimport core \""+releasePath+"/core/go\"\n\n"+
+				"// Says is what no kernel says.\nfunc Says() string { return core.Missing() }\n")
+		}, nil, "release-verify: lang/go v0.0.1, required from outside the repository, does not build\n", "undefined: core.Missing"},
+		{"a library that requires a sibling at a version nobody tagged", func(t *testing.T, r *releaseRig) {
+			// A release script that leaves one module's go.mod as main has
+			// it. The command, which requires the kernel at its tag itself,
+			// installs.
+			r.edit(t, "scripts/release.sh", "  required=$(siblings \"$m\")\n  for s in $required; do\n    edits=",
+				"  required=$([ \"$m\" = lang/go ] || siblings \"$m\")\n  for s in $required; do\n    edits=")
+			r.edit(t, "scripts/release.sh", "  publishable \"$m\"\n", "  [ \"$m\" = lang/go ] || publishable \"$m\"\n")
+		}, nil, "release-verify: lang/go v0.0.1, required from outside the repository, does not build\n", "unknown revision core/go/v0.0.0"},
+		{"a module with a file no module can hold", func(t *testing.T, r *releaseRig) {
+			// A fourth module, which the command does not require.
+			r.write(t, "more/go/go.mod", "module "+releasePath+"/more/go\n\ngo "+r.floor+"\n")
+			r.write(t, "more/go/more.go", "package more\n")
+			r.write(t, "more/go/what?.txt", "a name the go command puts in no module\n")
+			r.edit(t, "Makefile", "core/go lang/go cmd/go", "core/go lang/go cmd/go more/go")
+		}, nil, "release-verify: more/go v0.0.1 cannot be fetched from %TMP%", "what?.txt"},
+		{"a fetch the go command gives up on", func(t *testing.T, r *releaseRig) {
+			// It says why on its error stream; of a module it cannot unpack,
+			// above, in what it prints.
+			r.standIn(t, "go", "no-download", "case \"$1 $2\" in 'mod download') echo 'go: nothing is fetched today' >&2; exit 1 ;; esac")
+		}, nil, "release-verify: core/go v0.0.1 cannot be fetched from %TMP%", "go: nothing is fetched today"},
+		{"a licence under another name", func(t *testing.T, r *releaseRig) {
+			// The go command gives a module the LICENSE of the repository's
+			// root, by that name alone.
+			r.git(t, r.checkout, "mv", "LICENSE", "LICENSE.md")
+		}, nil, "release-verify: core/go v0.0.1 is published without a LICENSE file: pkg.go.dev shows no documentation for it, and a licence scanner flags it\n", ""},
+		{"a licence with nothing in it", func(t *testing.T, r *releaseRig) {
+			r.write(t, "LICENSE", "")
+		}, nil, "release-verify: core/go v0.0.1 is published without a LICENSE file: pkg.go.dev shows no documentation for it, and a licence scanner flags it\n", ""},
+		// And what the examples show, set on the modules as published.
+		{"no examples", func(t *testing.T, r *releaseRig) {
+			r.git(t, r.checkout, "rm", "--quiet", "-r", "examples")
+			r.edit(t, "go.work", "\t./examples/go\n", "")
+		}, nil, "release-verify: the release of cmd/go/v0.0.1 has no examples/go to try its modules with\n", ""},
+		{"examples on a module that is not published", func(t *testing.T, r *releaseRig) {
+			r.write(t, "extra/go/go.mod", "module "+releasePath+"/extra/go\n\ngo "+r.floor+"\n")
+			r.edit(t, "examples/go/go.mod", "replace (", "require "+releasePath+"/extra/go v0.0.0\n\nreplace "+releasePath+"/extra/go => ../../extra/go\n\nreplace (")
+		}, nil, "release-verify: examples/go requires extra/go, which is not a published module: nobody outside the repository can build the examples\n", ""},
+		{"examples that replace a module from elsewhere", func(t *testing.T, r *releaseRig) {
+			r.edit(t, "examples/go/go.mod", "replace (", "replace example.test/dep => example.test/dep v1.0.0\n\nreplace (")
+		}, nil, "release-verify: examples/go/go.mod has a replace directive that is not of a sibling: the examples would not run on what a user gets\n", ""},
+		{"examples that exclude a version", func(t *testing.T, r *releaseRig) {
+			r.edit(t, "examples/go/go.mod", "replace (", "exclude example.test/dep v0.9.0\n\nreplace (")
+		}, nil, "release-verify: examples/go/go.mod has an exclude directive: the examples would not run on what a user gets\n", ""},
+		{"examples on a module nobody has", func(t *testing.T, r *releaseRig) {
+			r.write(t, "examples/go/tier0/more.go", "package main\n\nimport _ \"example.test/nowhere/pkg\"\n")
+		}, nil, "release-verify: examples/go cannot be set on the published modules\n", "example.test/nowhere/pkg"},
+		{"an example that does not build", func(t *testing.T, r *releaseRig) {
+			// It compiles, go vet passes it, and it has no test: nothing but
+			// the program being linked says that it names a function nobody
+			// has.
+			r.write(t, "examples/go/tier1/main.go", "package main\n\nimport _ \"unsafe\"\n\n"+
+				"//go:linkname missing runtime.noSuchFunction\nfunc missing() int\n\nfunc main() { println(missing()) }\n")
+		}, nil, "release-verify: examples/go does not build on the published modules\n", "runtime.noSuchFunction"},
+		{"an example go vet does not pass", func(t *testing.T, r *releaseRig) {
+			// It builds, and it has no test for go test to vet it with.
+			r.write(t, "examples/go/tier1/main.go", "package main\n\nfunc main() {\n\tn := len(\"an example\")\n\tn = n\n\tprintln(n)\n}\n")
+		}, nil, "release-verify: examples/go does not pass go vet on the published modules\n", "self-assignment of n"},
+		{"an example that passes only beside the modules", func(t *testing.T, r *releaseRig) {
+			r.write(t, "examples/go/tier0/beside_test.go", "package main\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"+
+				"func TestBeside(t *testing.T) {\n\tif _, err := os.Stat(\"../../../core/go/core.go\"); err != nil {\n"+
+				"\t\tt.Fatal(\"the kernel is not beside the examples\")\n\t}\n}\n")
+		}, nil, "release-verify: examples/go fails its tests on the published modules\n", "the kernel is not beside the examples"},
+		{"an example whose test does not build", func(t *testing.T, r *releaseRig) {
+			// go vet passes it, and the program builds without it. The go
+			// command says why on its error stream; what a test says, above,
+			// is on its output.
+			r.write(t, "examples/go/tier0/body_test.go", "package main\n\nimport \"testing\"\n\nfunc unwritten() int\n\n"+
+				"func TestUnwritten(t *testing.T) {\n\tif unwritten() != 0 {\n\t\tt.Fatal(\"unwritten\")\n\t}\n}\n")
+		}, nil, "release-verify: examples/go fails its tests on the published modules\n", "missing function body"},
 		{"a module the go command cannot tidy", func(t *testing.T, r *releaseRig) {
 			r.write(t, "lang/go/more.go", "package lang\n\nimport _ \"example.test/nowhere/pkg\"\n")
 		}, nil, "release: lang/go: its go.mod could not be pinned and tidied\n", "example.test/nowhere/pkg"},
@@ -822,13 +972,15 @@ func TestReleaseAtTheVersionsAskedFor(t *testing.T) {
 func TestReleaseSaysItStillRuns(t *testing.T) {
 	t.Parallel()
 	r := newReleaseRig(t)
-	// A go command that takes over each of the two steps until the release
-	// has said once more that it still runs — it reads what the run says —
-	// and no longer than ten seconds, for a release that says nothing.
+	// A go command that takes over each step that reads or builds modules
+	// until the release has said once more that it still runs — it reads
+	// what the run says — and no longer than ten seconds, for a release
+	// that says nothing.
 	// Waiting for the line, not for a time, is what a busy machine and a
 	// clock read in whole seconds cannot fail.
 	r.says = filepath.Join(r.dir, "says")
-	r.standIn(t, "go", "slow", `case "$1 $2" in 'mod tidy'|'install -trimpath')
+	r.standIn(t, "go", "slow", `case "$1 $2" in
+'mod tidy'|'mod download'|'install -trimpath'|'build -mod=mod'|'build -trimpath'|'vet -trimpath'|'test -count=1')
   said=$(grep -c ': still running, ' '`+r.says+`'); tries=0
   while [ "$(grep -c ': still running, ' '`+r.says+`')" = "$said" ] && [ "$tries" -lt 100 ]; do
     sleep 0.1; tries=$((tries + 1))
@@ -840,6 +992,10 @@ esac`)
 	}
 	for _, step := range []string{
 		"release: core/go, go mod tidy", "release: cmd/go, go mod tidy", "release-verify: installing boru v0.0.1",
+		"release-verify: fetching core/go v0.0.1", "release-verify: building core/go v0.0.1",
+		"release-verify: fetching cmd/go v0.0.1", "release-verify: building cmd/go v0.0.1",
+		"release-verify: examples/go, go mod tidy", "release-verify: examples/go, building",
+		"release-verify: examples/go, go vet", "release-verify: examples/go, its tests",
 	} {
 		if !regexp.MustCompile(`(?m)^==> ` + regexp.QuoteMeta(step) + `: still running, [1-9][0-9]*s elapsed$`).MatchString(run.stderr) {
 			t.Errorf("the release does not say that %s still runs\n%s", quoted(step), quoted(run.stderr))
@@ -904,54 +1060,149 @@ func TestReleaseRunsTheSuiteUnlessToldItPassed(t *testing.T) {
 	r.nothingLeft(t)
 }
 
-// The check on its own, as it runs after a release: the command installed
-// from where the release is, by the newest tag there or the one named.
+// The check on its own, as it runs after a release: of the newest release
+// where it is or of the one named — the command installed, every module
+// at the tag that release gave it, the examples on them.
 func TestReleaseVerify(t *testing.T) {
 	t.Parallel()
 	r := newReleaseRig(t)
-	verified := func(version string) string {
-		return "release-verify: boru v" + version + " installs from outside the repository and runs (boru " + version + ")\n"
+	// Every check here is run with a workspace named: this checkout's,
+	// where each module is the directory beside it. The check's own steps
+	// have none — no directory stands in for a published module.
+	check := func(env []string, args ...string) scriptRun {
+		t.Helper()
+		return r.run(t, "release-verify.sh", append([]string{"GOWORK=" + filepath.Join(r.checkout, "go.work")}, env...), args...)
 	}
-	none := r.run(t, "release-verify.sh", nil)
+	none := check(nil)
 	if want := "release-verify: no cmd/go tag to verify in origin\n"; none.exit != 1 || none.stderr != want {
 		t.Errorf("nothing released: exit %d\n%s\nwant\n%s", none.exit, quoted(none.stderr), quoted(want))
+	}
+	nowhere := check([]string{"RELEASE_REPO=../nowhere"})
+	if want := "release-verify: the tags of ../nowhere cannot be read\n"; nowhere.exit != 1 || !strings.HasSuffix(nowhere.stderr, want) {
+		t.Errorf("a repository that is not there: exit %d\n%s\nwant it to end\n%s", nowhere.exit, quoted(nowhere.stderr), quoted(want))
 	}
 	if run := r.run(t, "release.sh", []string{"RELEASE_VERSIONS=cmd/go=0.9.0"}); run.exit != 0 {
 		t.Fatalf("the release: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
+	// A tag that says who made it names its commit all the same: the
+	// kernel's, made again that way.
+	kernel := r.git(t, r.remote, "rev-parse", "core/go/v0.0.1")
+	r.git(t, r.checkout, "tag", "-a", "-m", "the kernel, v0.0.1", "core/go/v0.0.1", kernel)
+	r.git(t, r.checkout, "push", "--quiet", "--force", "origin", "core/go/v0.0.1")
+	r.git(t, r.checkout, "tag", "-d", "core/go/v0.0.1")
+	if got := r.git(t, r.remote, "cat-file", "-t", "core/go/v0.0.1"); got != "tag" {
+		t.Fatalf("core/go/v0.0.1 on the remote is a %s: want a tag that says who made it", got)
+	}
 
 	// From a repository on this machine, named from the checkout's root:
 	// its modules go into a module cache of the run's own.
-	run := r.run(t, "release-verify.sh", []string{"RELEASE_REPO=../hub/boru"})
-	if run.exit != 0 || run.stdout != verified("0.9.0") {
-		t.Errorf("from a repository on this machine: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
+	run := check([]string{"RELEASE_REPO=../hub/boru"})
+	if want := releaseChecked("0.0.1", "0.0.1", "0.9.0"); run.exit != 0 || run.stdout != want {
+		t.Errorf("from a repository on this machine: exit %d\n%s\n%s\nwant\n%s", run.exit, quoted(run.stdout), quoted(run.stderr), quoted(want))
 	}
 	r.nothingLeft(t)
 
 	// From the remote, as after a release: the newest release there, its
-	// version read as numbers, and one that is no release left aside.
+	// version read as numbers, and one that is no release left aside. A
+	// lower version tagged since, on main — which the newest release is not
+	// made of — is not the release before it. And a release named is that
+	// release: its modules are at the versions it gave them, not at their
+	// newest.
+	//
+	// The library is tagged by hand as well, twice, on commits of main's —
+	// where its go.mod builds for nobody outside the repository. Once
+	// between the releases: the next release's own tag for it is one patch
+	// on, and of a module's tags among a release's commits the highest is
+	// the release's. And once since, above that: a tag that is on no
+	// commit of the release is not its module's version.
+	//
+	// The examples are the release's too. The next release has an example
+	// on what only its library has, and this checkout is at it: the
+	// examples tried on the first release are that release's.
 	r.git(t, r.checkout, "pull", "--quiet", "--ff-only", "origin", "main")
+	r.edit(t, "lang/go/lang.go", "// Says is", "// Newer is what only this library says.\nfunc Newer() string { return \"newer\" }\n\n// Says is")
+	r.edit(t, "examples/go/tier0/main.go", "lang.Says() }", "lang.Says() + lang.Newer() }")
+	r.onMain(t, "an example on what only this library has")
+	r.git(t, r.checkout, "tag", "lang/go/v0.0.2")
+	r.git(t, r.checkout, "push", "--quiet", "origin", "lang/go/v0.0.2")
 	if run := r.run(t, "release.sh", []string{"RELEASE_VERSIONS=cmd/go=0.10.0"}); run.exit != 0 {
 		t.Fatalf("the next release: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
+	r.git(t, r.checkout, "pull", "--quiet", "--ff-only", "origin", "main")
 	r.git(t, r.checkout, "tag", "cmd/go/v0.11.0-rc.1")
-	r.git(t, r.checkout, "push", "--quiet", "origin", "cmd/go/v0.11.0-rc.1")
+	r.git(t, r.checkout, "tag", "cmd/go/v0.9.5")
+	r.git(t, r.checkout, "tag", "lang/go/v0.0.9")
+	r.git(t, r.checkout, "push", "--quiet", "origin", "cmd/go/v0.11.0-rc.1", "cmd/go/v0.9.5", "lang/go/v0.0.9")
+	// A checkout set to take every tag of its remote with whatever it
+	// fetches: what the check fetches brings none, and moves nothing.
+	r.git(t, r.checkout, "config", "remote.origin.tagOpt", "--tags")
+	mine := r.refs(t, r.checkout)
 	for _, tc := range []struct {
 		name string
 		args []string
 		says string
 	}{
-		{"the newest", nil, verified("0.10.0")},
-		{"the one named", []string{"v0.9.0"}, verified("0.9.0")},
+		{"the newest", nil, releaseChecked("0.0.2", "0.0.3", "0.10.0")},
+		{"the one named", []string{"v0.9.0"}, releaseChecked("0.0.1", "0.0.1", "0.9.0")},
+		{"the one named by its number", []string{"0.9.0"}, releaseChecked("0.0.1", "0.0.1", "0.9.0")},
 	} {
-		run := r.run(t, "release-verify.sh", nil, tc.args...)
+		run := check(nil, tc.args...)
 		if run.exit != 0 || run.stdout != tc.says {
-			t.Errorf("from the remote, %s: exit %d\n%s\n%s", tc.name, run.exit, quoted(run.stdout), quoted(run.stderr))
+			t.Errorf("from the remote, %s: exit %d\n%s\n%s\nwant\n%s", tc.name, run.exit, quoted(run.stdout), quoted(run.stderr), quoted(tc.says))
 		}
 	}
-	missing := r.run(t, "release-verify.sh", nil, "v0.0.7")
-	if want := "release-verify: boru v0.0.7 does not install from origin\n"; missing.exit != 1 || !strings.HasSuffix(missing.stderr, want) {
-		t.Errorf("a version nobody tagged: exit %d\n%s\nwant it to end\n%s", missing.exit, quoted(missing.stderr), quoted(want))
+	if got := r.refs(t, r.checkout); got != mine {
+		t.Errorf("the check changed the checkout's branches or tags:\n%s\nwas\n%s", got, mine)
+	}
+
+	// What is no release, and what is not a whole one.
+	for _, tc := range []struct {
+		name  string
+		setup func()
+		args  []string
+		says  string
+	}{
+		{"a version nobody tagged", func() {}, []string{"v0.0.7"},
+			"release-verify: origin has no release tagged cmd/go/v0.0.7\n"},
+		{"a tag that is no release", func() {}, []string{"v0.11.0-rc.1"},
+			"release-verify: origin has no release tagged cmd/go/v0.11.0-rc.1\n"},
+		// The command tagged alone, by hand, on main. The modules' tags
+		// of the release before are that release's.
+		{"the command tagged alone", func() {
+			r.git(t, r.checkout, "tag", "cmd/go/v0.10.1")
+			r.git(t, r.checkout, "push", "--quiet", "origin", "cmd/go/v0.10.1")
+		}, nil, "release-verify: core/go has no tag in the release of cmd/go/v0.10.1: a release tags every published module, on the commits since the release before\n"},
+		// The kernel is tagged there too, by hand, above every release's
+		// tag for it: the newest kernel there is has no licence.
+		{"a tag on a commit with no list of modules", func() {
+			r.edit(t, "Makefile", "PUBLISHED_MODULES := ", "MODULES := ")
+			r.git(t, r.checkout, "rm", "--quiet", "LICENSE")
+			r.commit(t, "no list of modules, and no licence")
+			r.git(t, r.checkout, "tag", "cmd/go/v0.12.0")
+			r.git(t, r.checkout, "tag", "core/go/v0.0.8")
+			r.git(t, r.checkout, "push", "--quiet", "origin", "cmd/go/v0.12.0", "core/go/v0.0.8")
+		}, nil, "release-verify: the Makefile of cmd/go/v0.12.0 has no PUBLISHED_MODULES line\n"},
+	} {
+		tc.setup()
+		run := check(nil, tc.args...)
+		if run.exit != 1 || run.stderr != tc.says || run.stdout != "" {
+			t.Errorf("%s: exit %d\n%s\n%s\nwant\n%s", tc.name, run.exit, quoted(run.stdout), quoted(run.stderr), quoted(tc.says))
+		}
+	}
+	// A release is checked on what it holds — its own list of modules, each
+	// fetched at the version it gave it — not on what the checkout does, or
+	// the newest tag: here neither has a list of modules or a licence.
+	run = check(nil, "v0.9.0")
+	if want := releaseChecked("0.0.1", "0.0.1", "0.9.0"); run.exit != 0 || run.stdout != want {
+		t.Errorf("from a checkout with no list of modules and no licence: exit %d\n%s\n%s\nwant\n%s", run.exit, quoted(run.stdout), quoted(run.stderr), quoted(want))
+	}
+	// A tag the remote lists and then does not give.
+	env := r.env
+	r.standIn(t, "git", "no-fetch", "case \"$1\" in fetch) echo 'fatal: nothing is fetched today' >&2; exit 128 ;; esac")
+	run = check(nil, "v0.10.0")
+	r.env = env
+	if want := "fatal: nothing is fetched today\nrelease-verify: cmd/go/v0.10.0 could not be fetched from origin\n"; run.exit != 1 || run.stderr != want {
+		t.Errorf("a tag that cannot be fetched: exit %d\n%s\nwant\n%s", run.exit, quoted(run.stderr), quoted(want))
 	}
 	if left, _ := os.ReadDir(r.tmp); len(left) != 0 {
 		t.Errorf("the check left %d entries in its temporary directory", len(left))
@@ -978,7 +1229,7 @@ func TestReleaseRehearsal(t *testing.T) {
 	local := r.commit(t, "not pushed")
 	remote, mine := r.refs(t, r.remote), r.refs(t, r.checkout)
 	rehearsed := func(commit string) string {
-		return "==> release-rehearsal: 3 modules released from " + commit[:9] + " to a scratch remote and installed from it; main kept its files\n"
+		return "==> release-rehearsal: 3 modules released from " + commit[:9] + " to a scratch remote and checked from it; main kept its files\n"
 	}
 
 	run := r.run(t, "release-rehearsal.sh", []string{"DRY_RUN=1", "RELEASE_GATED=", "RELEASE_REMOTE=origin", "RELEASE_COMMIT=no-such-commit", "RELEASE_REPO=" + r.remote})
@@ -986,7 +1237,8 @@ func TestReleaseRehearsal(t *testing.T) {
 		"    core/go              v0.2.1\n    lang/go              v0.0.1\n    cmd/go               v0.0.1\n"
 	if run.exit != 0 || run.stderr != "" || !strings.HasSuffix(run.stdout, rehearsed(local)) || !strings.Contains(run.stdout, plan) ||
 		!strings.HasPrefix(run.stdout, "==> release-rehearsal: releasing "+local[:9]+" to a scratch remote\n") ||
-		!strings.Contains(run.stdout, "\n==> release-rehearsal: installing from the scratch remote, as after a release\n"+releaseVerified) {
+		!strings.Contains(run.stdout, "\n==> release-rehearsal: checking the release from the scratch remote, as after a release\n"+
+			releaseChecked("0.2.1", "0.0.1", "0.0.1")+rehearsed(local)) {
 		t.Fatalf("exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, "suite-ran")); err == nil {
@@ -1088,11 +1340,12 @@ func TestReleaseRehearsalLooksAtWhatWasReleased(t *testing.T) {
 			commit := r.commit(t, "a release script that goes wrong")
 			run := r.run(t, "release-rehearsal.sh", nil)
 			want := "release-rehearsal: " + strings.ReplaceAll(tc.says, "%COMMIT%", commit[:9]) + "\n"
-			// The release went through, and the command installs from the
-			// remote: the look alone finds it.
+			// The release went through — it passed its check as built, once,
+			// and was pushed: the look alone finds it, before anything is
+			// read from the remote.
 			if run.exit != 1 || !strings.HasSuffix(run.stderr, want) ||
-				!strings.Contains(run.stdout, "\n==> release: pushed to ") || strings.Count(run.stdout, releaseVerified) != 2 {
-				t.Errorf("exit %d, want 1 with %s after a release that was pushed and installs\n%s\n%s", run.exit, quoted(want), quoted(run.stdout), quoted(run.stderr))
+				!strings.Contains(run.stdout, "\n==> release: pushed to ") || strings.Count(run.stdout, releaseExamplesPass) != 1 {
+				t.Errorf("exit %d, want 1 with %s after a release that passed its check and was pushed\n%s\n%s", run.exit, quoted(want), quoted(run.stdout), quoted(run.stderr))
 			}
 			r.nothingLeft(t)
 		})
@@ -1119,7 +1372,7 @@ func TestReleaseRehearsalAfterARelease(t *testing.T) {
 	merged := r.git(t, r.checkout, "rev-parse", "HEAD")
 	run = r.run(t, "release-rehearsal.sh", nil)
 	if run.exit != 0 || !strings.Contains(run.stdout, "    core/go              v0.0.2\n    lang/go              v0.0.2\n    cmd/go               v0.0.2\n") ||
-		!strings.HasSuffix(run.stdout, "==> release-rehearsal: 3 modules released from "+merged[:9]+" to a scratch remote and installed from it; main kept its files\n") {
+		!strings.HasSuffix(run.stdout, "==> release-rehearsal: 3 modules released from "+merged[:9]+" to a scratch remote and checked from it; main kept its files\n") {
 		t.Errorf("with the last release merged in: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
 	r.nothingLeft(t)
