@@ -25,8 +25,8 @@ require (
 	github.com/tabnas/parser/go v0.12.22 // indirect
 	github.com/tabnas/path/go v0.3.13 // indirect
 	github.com/voxgig/struct/go v0.1.2 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 )
 
 replace github.com/boru-lang/boru/core/go => ../../../core/go
