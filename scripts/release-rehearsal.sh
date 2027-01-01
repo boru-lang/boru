@@ -95,6 +95,6 @@ git -C "$remote" merge-base --is-ancestor refs/heads/release refs/heads/main \
   || fail "main's files are not ${commit:0:9}'s after the release"
 
 echo "==> release-rehearsal: checking the release from the scratch remote, as after a release"
-RELEASE_REPO="$remote" RELEASE_MODCACHE='' RELEASE_PUBLIC=0 bash scripts/release-verify.sh
+RELEASE_REPO="$remote" RELEASE_MODCACHE='' RELEASE_PUBLIC=0 RELEASE_API_REPORT='' bash scripts/release-verify.sh
 
 echo "==> release-rehearsal: $count modules released from ${commit:0:9} to a scratch remote and checked from it; main kept its files"
