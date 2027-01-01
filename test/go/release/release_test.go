@@ -20,6 +20,7 @@ package release
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -28,6 +29,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const releasePath = "github.com/made_up/boru"
@@ -102,14 +104,15 @@ func Main() {
 // releaseRig is a remote, a checkout of it, and the environment the
 // release runs in.
 type releaseRig struct {
-	dir      string   // the rig's own directory: everything is in it
-	remote   string   // the bare repository standing for the one on GitHub
-	checkout string   // a clone of it, where the release is run
-	tmp      string   // TMPDIR: where a run makes its scratch directories
-	machine  string   // GOMODCACHE: the machine's module cache
-	env      []string // the environment of every command
-	floor    string   // the Go release the repository's modules name
-	says     string   // if named: the file a run's error stream is, as it comes
+	dir      string    // the rig's own directory: everything is in it
+	remote   string    // the bare repository standing for the one on GitHub
+	checkout string    // a clone of it, where the release is run
+	tmp      string    // TMPDIR: where a run makes its scratch directories
+	machine  string    // GOMODCACHE: the machine's module cache
+	env      []string  // the environment of every command
+	floor    string    // the Go release the repository's modules name
+	says     string    // if named: the file a run's error stream is, as it comes
+	wire     *tripwire // what a command reaches that reaches for a network
 }
 
 // buildCache is the go command's build cache, as this test run has it.
@@ -216,6 +219,17 @@ func newReleaseRig(t *testing.T) *releaseRig {
 		"GOCACHE="+buildCache(t),
 		// The suite has passed, unless a test says otherwise.
 		"RELEASE_GATED=1", "SUITE_RAN="+filepath.Join(dir, "suite-ran"), "SUITE_FAILS=")
+	// And nothing reaches a network. The settings above keep the go
+	// command off it; a command that reaches for one all the same — under
+	// a setting a script got wrong — reaches the rig's tripwire, and
+	// fails the test (public_test.go).
+	r.wire = newTripwire(t)
+	r.env = append(r.env, r.wire.env()...)
+	t.Cleanup(func() {
+		for _, what := range r.wire.taken() {
+			t.Errorf("a command reached for the network: %s", what)
+		}
+	})
 
 	// The module from elsewhere is where such a module is on a machine
 	// that has built the repository: in the module cache's downloads. The
@@ -318,9 +332,21 @@ func (r *releaseRig) run(t *testing.T, script string, env []string, args ...stri
 	return r.runIn(t, r.checkout, script, env, args...)
 }
 
+// scriptCeiling is how long one run of a script may take. The longest
+// takes seconds. But the check of the public routes waits, for up to
+// thirty-five minutes by a clock the tests hold: a run that waits by the
+// real one, or does not end, is cut off here and fails its test, where it
+// would say nothing until the whole package's time was up.
+const scriptCeiling = 5 * time.Minute
+
 func (r *releaseRig) runIn(t *testing.T, checkout, script string, env []string, args ...string) scriptRun {
 	t.Helper()
-	cmd := exec.Command("bash", append([]string{filepath.Join(checkout, "scripts", script)}, args...)...)
+	ctx, cancel := context.WithTimeout(context.Background(), scriptCeiling)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", append([]string{filepath.Join(checkout, "scripts", script)}, args...)...)
+	// What a script started may outlive it by a moment, holding its output
+	// open.
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Env = append(append([]string{}, r.env...), env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -334,13 +360,7 @@ func (r *releaseRig) runIn(t *testing.T, checkout, script string, env []string, 
 		cmd.Stderr = said
 	}
 	run := scriptRun{}
-	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if !errors.As(err, &exitErr) {
-			t.Fatalf("running scripts/%s: %v", script, err)
-		}
-		run.exit = exitErr.ExitCode()
-	}
+	err := cmd.Run()
 	run.stdout, run.stderr = stdout.String(), stderr.String()
 	if r.says != "" {
 		said, err := os.ReadFile(r.says)
@@ -348,6 +368,16 @@ func (r *releaseRig) runIn(t *testing.T, checkout, script string, env []string, 
 			t.Fatal(err)
 		}
 		run.stderr = string(said)
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("scripts/%s did not end within %s, and was cut off\n%s\n%s", script, scriptCeiling, quoted(run.stdout), quoted(run.stderr))
+	}
+	if err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			t.Fatalf("running scripts/%s: %v", script, err)
+		}
+		run.exit = exitErr.ExitCode()
 	}
 	return run
 }
@@ -516,7 +546,10 @@ func TestReleasePublishesTheModules(t *testing.T) {
 	commit := r.git(t, r.checkout, "rev-parse", "HEAD")
 	summary := filepath.Join(r.dir, "summary.md")
 
-	run := r.run(t, "release.sh", []string{"GITHUB_STEP_SUMMARY=" + summary})
+	// The environment asks for the public proxy, as the step after the
+	// release does: the release's own check is of what is on this machine,
+	// which no proxy is asked for.
+	run := r.run(t, "release.sh", []string{"GITHUB_STEP_SUMMARY=" + summary, "RELEASE_PUBLIC=1"})
 	if run.exit != 0 || !strings.HasPrefix(run.stdout, releasePlan(commit, "the repository", "v0.0.1")+
 		"==> release: CI and the daily build passed "+commit[:9]+" (scripts/release-gate.sh)\n") {
 		t.Fatalf("exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
@@ -736,6 +769,15 @@ func TestReleaseIsAllOrNothing(t *testing.T) {
 			// above, in what it prints.
 			r.standIn(t, "go", "no-download", "case \"$1 $2\" in 'mod download') echo 'go: nothing is fetched today' >&2; exit 1 ;; esac")
 		}, nil, "release-verify: core/go v0.0.1 cannot be fetched from %TMP%", "go: nothing is fetched today"},
+		// A module's two hashes are what the public proxy is held to, once
+		// the release is out: a go command that does not say them is not
+		// one to release with.
+		{"a go command that says no hash of a module's files", func(t *testing.T, r *releaseRig) {
+			r.standIn(t, "go", "no-sum", "case \"$1 $2\" in 'mod download') \"$real\" \"$@\" | grep -v '\"Sum\"'; exit 0 ;; esac")
+		}, nil, "release-verify: the go command says no hashes for core/go v0.0.1: 'go mod download -json' gives Sum as '' and GoModSum as 'h1:", ""},
+		{"a go command that says no hash of a module's go.mod", func(t *testing.T, r *releaseRig) {
+			r.standIn(t, "go", "no-modsum", "case \"$1 $2\" in 'mod download') \"$real\" \"$@\" | grep -v '\"GoModSum\"'; exit 0 ;; esac")
+		}, nil, "release-verify: the go command says no hashes for core/go v0.0.1: 'go mod download -json' gives Sum as 'h1:", "' and GoModSum as ''\n"},
 		{"a licence under another name", func(t *testing.T, r *releaseRig) {
 			// The go command gives a module the LICENSE of the repository's
 			// root, by that name alone.
@@ -1154,6 +1196,10 @@ func TestReleaseVerify(t *testing.T) {
 	if got := r.refs(t, r.checkout); got != mine {
 		t.Errorf("the check changed the checkout's branches or tags:\n%s\nwas\n%s", got, mine)
 	}
+	// From the remote, too, the modules went into a module cache of the
+	// run's own: the machine's may have a version already, from wherever
+	// it first came, and would answer for the remote.
+	r.nothingLeft(t)
 
 	// What is no release, and what is not a whole one.
 	for _, tc := range []struct {
@@ -1204,9 +1250,7 @@ func TestReleaseVerify(t *testing.T) {
 	if want := "fatal: nothing is fetched today\nrelease-verify: cmd/go/v0.10.0 could not be fetched from origin\n"; run.exit != 1 || run.stderr != want {
 		t.Errorf("a tag that cannot be fetched: exit %d\n%s\nwant\n%s", run.exit, quoted(run.stderr), quoted(want))
 	}
-	if left, _ := os.ReadDir(r.tmp); len(left) != 0 {
-		t.Errorf("the check left %d entries in its temporary directory", len(left))
-	}
+	r.nothingLeft(t)
 }
 
 // The rehearsal releases a commit for real, to a remote of its own: the
@@ -1232,7 +1276,8 @@ func TestReleaseRehearsal(t *testing.T) {
 		return "==> release-rehearsal: 3 modules released from " + commit[:9] + " to a scratch remote and checked from it; main kept its files\n"
 	}
 
-	run := r.run(t, "release-rehearsal.sh", []string{"DRY_RUN=1", "RELEASE_GATED=", "RELEASE_REMOTE=origin", "RELEASE_COMMIT=no-such-commit", "RELEASE_REPO=" + r.remote})
+	run := r.run(t, "release-rehearsal.sh", []string{"DRY_RUN=1", "RELEASE_GATED=", "RELEASE_REMOTE=origin", "RELEASE_COMMIT=no-such-commit",
+		"RELEASE_REPO=" + r.remote, "RELEASE_PUBLIC=1"})
 	plan := "==> release: 3 modules from " + local[:9] + " (not pushed)\n" +
 		"    core/go              v0.2.1\n    lang/go              v0.0.1\n    cmd/go               v0.0.1\n"
 	if run.exit != 0 || run.stderr != "" || !strings.HasSuffix(run.stdout, rehearsed(local)) || !strings.Contains(run.stdout, plan) ||

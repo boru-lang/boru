@@ -136,9 +136,16 @@ gh workflow run release.yml -f dry-run=false   # the release
       examples, each from outside the repository.
    4. It pushes the tags, the `release` branch and `main` in **one atomic push**:
       all of them, or none.
-4. **The same check against GitHub.** The workflow runs the check again, this time
-   on what GitHub serves, then starts CI on `main`, because the workflow's own push
-   starts no workflow.
+4. **The same check against GitHub, and then the public routes.** The workflow
+   starts CI on `main`, because its own push starts no workflow, and runs the check
+   again, this time on what GitHub serves. Then it asks the **public proxy** and the
+   **checksum database** for every module of the release (`RELEASE_PUBLIC=1`): the
+   route most people get a module by. Each of the two fetches a version when it is
+   first asked for, so the step asks until they have every module — for up to
+   thirty-five minutes: the proxy may keep a "no such version" for half an hour —
+   and holds what they give to what the tags hold. If the time runs out, the
+   release is pushed all the same, and stands: the step fails, and says how to ask
+   again.
 
 Whatever fails before the push leaves the remote as it was. A push that is refused —
 `main` moved while the release was being built, say — publishes nothing: run the
@@ -167,6 +174,23 @@ stands in for a published module.
   replace or an exclude of the examples' own stops the check, and so does a
   sibling that is not published: a host written after the examples has none of
   them.
+- **The public routes**, where they are asked for (`RELEASE_PUBLIC=1`, of a release
+  that is on GitHub). Every module once more, as somebody gets it who has set
+  nothing: through the public proxy (`proxy.golang.org`), and held by the `go`
+  command to what the checksum database (`sum.golang.org`) has for it. The check
+  asks as that somebody would — with none of what the machine's owner has told the
+  `go` command (a `GOPRIVATE` that covers this repository, in the environment or
+  from `go env -w`, would send it to GitHub itself, past both), into a module cache
+  that holds nothing — and again every twenty seconds for what it was not given,
+  until the time is up (`RELEASE_PUBLIC_WAIT`, 2100 seconds). Each wait says what
+  the `go` command was told of the first module it did not get: a `404 Not Found`
+  is a version that one of the two does not have yet, and anything else is worth a
+  look. What the two give is then compared with what the tag holds, by the `go`
+  command's two hashes of a module: of its files, and of its `go.mod`. Neither of
+  the two ever takes other content for a version it has. A version that somebody
+  asked for before its tag was moved, or made again, is served as it was then, to
+  everybody: the check says so at once, and the remedy is another release, in
+  which every module gets a new version.
 
 Which tags are the release's: the command's is the one named (by default the newest
 `cmd/go/vX.Y.Z` where the release is), and a module's is its highest among the
@@ -174,11 +198,13 @@ commits since the release before. A release tags every module, so a module's tag
 from an earlier release is not this one's, and neither is one somebody made by hand
 on `main` since.
 
-This repository's modules are read straight from the repository — the release as
-built, or GitHub — by the `go` command's own VCS code, and not through the public
-proxy or the checksum database: each fetches a version on its first request, and may
-not have a tag just pushed. (That the two answer for each tag is a check of its own,
-which is not written yet.)
+For the first three checks this repository's modules are read straight from the
+repository — the release as built, or GitHub — by the `go` command's own VCS code,
+and not through the public proxy or the checksum database: each fetches a version on
+its first request, and may not have a tag just pushed. They go into a module cache
+of the run's own, wherever the release is: the machine's may hold a version already,
+from wherever it first came, and a check answered from there has read nothing. The
+public routes are asked last, when the three have passed.
 
 ### A dry run, and a rehearsal
 
@@ -208,7 +234,10 @@ The three scripts have tests of their own (`make test-release`, the `test-releas
 job; `test/go/release`): each runs on a made-up repository of three modules and
 their examples, and a remote in the test's own directory, with the real `go`
 command and git. A change to a release script is tried there — a release cannot be
-tried where it counts.
+tried where it counts. Nor can the public proxy be asked for a release that is on
+one machine: the tests stand in for it, and for the checksum database, with a
+server of their own — and every test names a listener as the proxy of all that
+leaves the machine, which fails the test that reaches it.
 
 ### Versions
 
@@ -255,9 +284,14 @@ The workflow checks the release itself (`scripts/release-verify.sh`). By hand, f
 checkout:
 
 ```bash
-scripts/release-verify.sh            # the newest release on origin
-scripts/release-verify.sh v0.0.1     # the release whose command is at that version
+scripts/release-verify.sh                    # the newest release on origin
+scripts/release-verify.sh v0.0.1             # the release whose command is at that version
+RELEASE_PUBLIC=1 scripts/release-verify.sh   # and what the public proxy and the checksum database give
 ```
+
+`go install …@latest` and `go list -m -versions` may lag behind a release for a
+while: the proxy does not renew its list of a module's versions at once. A version
+asked for by its number is there as soon as the check above has passed.
 
 And from anywhere:
 

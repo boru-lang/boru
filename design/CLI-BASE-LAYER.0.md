@@ -5167,7 +5167,9 @@ One release (ruling 1), of all fourteen modules, when §11 is done.
    and then pushes the tags, the `release` branch and main in one push.
    main takes the release as history and keeps its own files.
 4. The library check runs again, from outside the repository, on what
-   GitHub serves.
+   GitHub serves. Then the public proxy and the checksum database are
+   asked for every module, until they have it, and what they give is
+   held to what the tags hold.
 5. GitHub release with notes: the table of modules and versions, the Go
    floor, the behaviour changes of rulings 4 and 6.
 
@@ -5186,6 +5188,9 @@ copies of them are permanent.
   second slice, below, which says where it departs from this.)
 - An API diff against the previous tag is printed into the workflow
   summary.
+- After the push, the public proxy and the checksum database are asked
+  for every module. (Not in the plan as ruled: added with the item's
+  third slice, below.)
 
 **`release-tools`, the release itself.** Done, as the item's first
 slice. A rehearsal of the script as it stood — the real repository, a
@@ -5355,9 +5360,86 @@ switched off, so a step that would ask a network for a module fails
 there instead. The repositories of the tests share the machine's
 build cache now, and the package runs in 26 s where it took 75.
 
-Left for the third slice: the check that the public proxy and the
-checksum database answer for each tag, and the API diff. The notes of
-step 5 are written by hand.
+**`release-tools`, the public routes.** Done, as the item's third
+slice. Most people get a module through the public proxy, and the `go`
+command holds what it gets there to the checksum database. The three
+checks of the second slice read the repository itself, so a release
+could pass them and still reach nobody as it is. `scripts/
+release-verify.sh` has a fourth check, asked for with
+`RELEASE_PUBLIC=1`, which the Release workflow runs after the push:
+
+- **Every module is asked for**, as somebody asks who has set nothing:
+  `go mod download` with the public proxy alone, the checksum database
+  on, a module cache that holds nothing and no note of what the
+  database said before — and with `GOENV=off`. The `go` command takes
+  an empty variable for unset and then reads what `go env -w` wrote.
+  So on a machine whose owner has marked this repository private,
+  clearing `GOPRIVATE` in the environment is not enough: the `go`
+  command would fetch from GitHub, past the proxy and the database,
+  and the check would pass having asked neither. For the same reason
+  the check takes one proxy and a database, where other than the `go`
+  command's own are named: a list of proxies, `direct`, or a database
+  that is `off` is refused.
+- **Until they have it.** Each of the two fetches a version when it is
+  first asked for, so the asking is also what brings the release to
+  them; and the proxy may keep a "no such version" for half an hour
+  where somebody asked before the tag was there. The check asks again
+  every twenty seconds for what it was not given, for thirty-five
+  minutes, and then fails with the `go` command's last answer. Each
+  wait says why, in a line: what the `go` command was told of the
+  first module it did not get. The release stands either way: it is
+  pushed.
+- **What they give is what the tags hold**, by the `go` command's two
+  hashes of a module — of its files and of its `go.mod` — which the
+  check takes when it fetches each module from the repository.
+  Neither of the two takes other content for a version it has: a
+  version that somebody asked for before its tag was moved, or made
+  again, is served as it was then, to everybody, for good. The check
+  does not wait for that to change. It says so at once — whether the
+  proxy still gives the version as it was, or gives it as it is and
+  the database refuses it.
+- **From GitHub, too, the first three checks read into a module cache
+  of the run's own**, as they did for a release on this machine. The
+  machine's may hold a version already, from wherever it first came,
+  and a check answered from there has read nothing — and it is what
+  the tag holds that the public routes are compared with.
+- **In the workflow**, the step that checks the release from GitHub
+  asks for the public routes, after CI has been started on main: a
+  proxy that is late does not leave main untested. The job's time
+  limit went from 45 to 75 minutes, to hold the wait. The release's
+  own check, before the push, and the rehearsal's never ask: nobody
+  else can fetch a release that is on one machine, and the check
+  refuses to be asked for one.
+
+None of it can be tried on the real thing. The tags do not exist, and
+a version once asked of the public proxy is there for good. The tests
+stand in for both with one server on the machine: a module cache's
+downloads given out as a proxy, and beneath it the checksum database
+`golang.org/x/mod` has for its own tests, which reads a version from
+that proxy when it is first asked for it and keeps what it read,
+signing with a key made for the run. The made-up release is fetched
+into that cache as the proxy would fetch it. A tag is then moved with
+git, or a module held back for some askings, and the check runs
+against it with the real `go` command. A run's clock is the test's
+(`sleep` and `date` stood in), so thirty-five minutes take no time and
+end on the second they should — and a script's run in a test has a
+ceiling of five minutes by the real clock, so that a wait which is not
+held fails its test, and does not sit silent for the package's whole
+time. And every test of the release scripts now names a listener of
+its own as the proxy of everything that leaves the machine: a test in
+which a command reaches for a network fails, and says for what. One
+test uses it to see which proxy the check asks when none is named.
+
+What the check gives the `go` command was also tried by hand on the
+real proxy, with a public module of somebody else's: it answers as the
+stand-in does, both for a version it has and for one that does not
+exist.
+
+98 alterations of the scripts and the workflow are each failed by
+a test. The package runs in 40 s.
+
+Left for the fourth slice: the API diff. The notes of step 5 are
+written by hand.
 
 **sdkgen** (ruling 14). Until the release, its generated Go CLI is
 built against this working tree with `replace` lines as the acceptance
@@ -5438,7 +5520,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `tabnas` | tabnas upgrade under the parser, and the format kinds with it (done) | corpus and coverage gate green; throughput not worse |
 | `daily-build` | What failed the daily build from 2026-12-10 to 2026-12-25 (fixed). Five tests read Unix into Windows. Two failed every run they were in: a directory compared as the text `/work`, which the host writes `\work` there, and one send expected to wait, which Windows takes whole. Three failed now and then, in four of those runs: a timing of a thousand calls, shorter than the ticks a Windows program's clock moves by; a suite that opened its files under `/tmp` and did not make it, which on Windows is a `\tmp` that some other suite had to have made first; and a server's answer, lost when the server closed over input it had not read, which the system answers with a reset. The survival lane's children hold a ceiling of their own on memory, and the lane run again from those days' seeds found NUR571 and the cost of a signal inside a group (§6.2); the fuzz script echoes its progress, and the real-programs gate names the cases that failed. A macOS job that GitHub gave no runner ends `cancelled` after fifteen minutes with nothing run, in nine of the twenty-one runs from 2026-12-05: such a run's failed jobs are run again by hand (AGENTS.md) | the daily build's run on `main` concludes success |
 | `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability runs (done, §9) | first grouped PR opened by the bot |
-| `release-tools` | Release machinery (§10). In slices: the release itself — the module list as data, the release built and checked in a scratch repository and pushed whole, main left on its own `go.mod` files, and a rehearsal of it on every pull request (done); the library check — every module fetched at its tag with its `LICENSE` and built by a module that requires it alone, the examples built, vetted and tested on the published modules, the vulnerability gate over the commit on the day (done); the public routes and the API diff | a dry run prints fourteen modules; the library lane passes against a local proxy |
+| `release-tools` | Release machinery (§10). In slices: the release itself — the module list as data, the release built and checked in a scratch repository and pushed whole, main left on its own `go.mod` files, and a rehearsal of it on every pull request (done); the library check — every module fetched at its tag with its `LICENSE` and built by a module that requires it alone, the examples built, vetted and tested on the published modules, the vulnerability gate over the commit on the day (done); the public routes — the public proxy and the checksum database asked for every module after the push, and held to what the tags hold (done); the API diff | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |
 | `sdkgen` | sdkgen onto the tags and `host` | its generated CLI builds with no pseudo-version |
 

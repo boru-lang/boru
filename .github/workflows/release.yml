@@ -22,8 +22,10 @@ name: Release
 # tags, the release branch and main in one atomic push: all of it, or
 # nothing. main takes the release as history and keeps its own files. A
 # dry run does everything but that push, and the run's page lists the
-# versions either way. A fix to a release is a fix on main and another
-# run of this workflow.
+# versions either way. After the push the check runs once more, on what
+# GitHub serves, and then asks the public proxy and the checksum database
+# for every module: what most people get a release by. A fix to a release
+# is a fix on main and another run of this workflow.
 
 on:
   workflow_dispatch:
@@ -52,7 +54,9 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The last step waits on the public proxy, for as long as thirty-five
+    # minutes (scripts/release-verify.sh, RELEASE_PUBLIC_WAIT).
+    timeout-minutes: 75
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -89,15 +93,25 @@ jobs:
           RELEASE_GATED: '1'
           RELEASE_VERSIONS: ${{ inputs.versions }}
           DRY_RUN: ${{ inputs.dry-run && '1' || '0' }}
-      # The release script has checked the release as it built it: the
-      # command, every module, the examples. This is the same check
-      # against what GitHub now serves.
-      - name: Check the release from GitHub
-        if: ${{ !inputs.dry-run }}
-        run: scripts/release-verify.sh
       # This workflow's own pushes start no workflow (GitHub's rule for the
       # GITHUB_TOKEN), so the merge into main would go untested until the
-      # next push.
+      # next push. Started before the check below, which may wait on the
+      # public proxy, and whatever that check then says.
       - name: CI on main after the merge back
         if: ${{ !inputs.dry-run }}
         run: gh workflow run ci.yml --ref main
+      # The release script has checked the release as it built it: the
+      # command, every module, the examples. This is the same check
+      # against what GitHub now serves — and then of the route most people
+      # get a module by: the public proxy and the checksum database are
+      # asked for every module, until they have it, and what they give is
+      # held to what the tags hold (RELEASE_PUBLIC). Each fetches a version
+      # when it is first asked for, so this is also what brings the release
+      # to them. If they do not give it in the time, the release is pushed
+      # all the same, and stands: the step fails, and says how to ask
+      # again.
+      - name: Check the release from GitHub, the public proxy and the checksum database
+        if: ${{ !inputs.dry-run }}
+        run: scripts/release-verify.sh
+        env:
+          RELEASE_PUBLIC: '1'

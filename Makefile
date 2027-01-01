@@ -730,6 +730,9 @@ clean:
 #
 # The Release workflow (.github/workflows/release.yml) is how a release is
 # cut: it runs the same script on a commit CI and the daily build passed.
+# After the push it runs the check once more, on what GitHub serves, and
+# asks the public proxy and the checksum database for every module
+# (RELEASE_PUBLIC=1 scripts/release-verify.sh).
 #
 # There is one way to publish. (Each of basic/go, lang/go and cmd/go once
 # had a `publish` target of its own. It pinned the module on main, left its
