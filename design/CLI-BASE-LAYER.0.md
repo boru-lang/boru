@@ -106,8 +106,10 @@ pseudo-version from August. Ported to this tree it needs two import
 paths (`eng/go` → `core/go`, `eng/go/parser` → `parser/go`) and three
 edits (`v.Parent` is now a method). Twenty-four command lines then
 behave as before, except that maps print their keys in a different
-order from run to run (NUR532). The old pin also dragged `lib/pq` and
-`tabnas/debug` into the consumer; the new modules do not.
+order from run to run (NUR532). The old pin's hand-kept `go.sum` names
+`lib/pq` and `tabnas/debug`. No build of the consumer fetched or linked
+either, and a tidy `go.sum` for the new modules names them still
+(§10, **sdkgen**).
 
 ### 2.2 The sizes there are today
 
@@ -5530,14 +5532,87 @@ test. The package runs in 60 s.
 The item's four slices are done. The notes of step 5 are written by
 hand.
 
+**After the item: a switch is 1 or 0.** The release script read
+`DRY_RUN` as "1, or not", so `DRY_RUN=true make release` ran the suite
+and then pushed the release. It now refuses a `DRY_RUN` or a
+`RELEASE_GATED` that is neither `1` nor `0` — and an empty `DRY_RUN`
+with them, which is what `DRY_RUN=$dry` gives where nothing set `dry` —
+and a `RELEASE_REMOTE` that is set and empty, which was origin. Each is
+refused before the remote is read. `scripts/scheduled-issues.sh`, whose
+`DRY_RUN` stands before every write to the tracker, refuses the same.
+17 alterations of the two checks are each failed by a test.
+
+**And the commit released is main's head.** The push is made with the
+workflow's token, which GitHub gives no permission to add or change a
+workflow file; what it documents is that such a file needs none where
+the same file is on another branch. A release changes no workflow
+file, but its branch and its tags hold those of the commit released:
+main's, until main changes one. A dry run pushes nothing, and so
+cannot say what GitHub does with a commit whose workflow files are no
+longer main's. Step 2 is therefore done on main's head, and that
+commit is the one released (RELEASING.md, *Cutting a release*).
+
 **sdkgen** (ruling 14). Until the release, its generated Go CLI is
-built against this working tree with `replace` lines as the acceptance
-test of each stage, and nothing is pushed there. After the release, one
-pull request: `Main_go-cli.ts` requires the tagged modules instead of
-the pinned `eng/go` pseudo-version and its hand-kept `go.sum` lines;
-the generated `go.mod` says `go 1.27`; the `main` and `words` fragments
-are rewritten on `host`, so the ritual, the REPL (`bufio.Scanner` with
+built against this working tree as the acceptance test of each stage,
+and nothing is pushed there. After the release, one pull request:
+`Main_go-cli.ts` requires the tagged modules instead of the pinned
+`eng/go` pseudo-version and its hand-kept `go.sum` lines; the generated
+`go.mod` says `go 1.27.0`; the `main` and `words` fragments are
+rewritten on `host`, so the ritual, the REPL (`bufio.Scanner` with
 `/help` and `/quit`) and the output formatting become the library's.
+
+The local stage is done, and against more than `replace` lines: a
+rehearsal's fourteen tags of this tree, `v0.0.1` each, read by the
+build as a module proxy from a directory on the machine. The generated
+`go.mod` is then the one the pull request will carry — no `replace` of
+a boru module, no workspace over one, no pseudo-version — and the tags
+never left the machine.
+
+- **What is generated.** `go.mod` requires `host/go` and `core/go` and
+  lists what they require: `check/go`, `parser/go`, apd and three
+  tabnas modules. `go.sum` is what `go mod tidy` writes. A build from
+  an empty module cache fetches those eight modules and no other. The
+  binary is 19.6 MB where it was 20.0 MB, and an evaluation still
+  takes about 10 ms from start to exit.
+- **The port.** An engine with no options — the kernel's values, and no
+  word but the SDK's — and one `Command` for each operation, its query
+  the optional first argument. Values go through `host.Print` and
+  errors through `host.Report`; the REPL is `host/go/repl` with the
+  CLI's own `/help`. The variable a refusal names is read from the
+  run's error, which unwraps to the SDK's.
+- **What its users see change**, each in sdkgen's upgrade guide. An
+  error is the engine's report — code, message, place — where it was
+  one line, and in the REPL it goes to the error stream. A value prints
+  escaped, and a map's keys sorted. An expression goes on over lines.
+  `/stack` and `/describe` are new; the aliases of `/quit` and `/help`
+  are gone. The Go floor is 1.27.
+- **Checked by sdkgen's own tests.** Its six build-and-run tests of the
+  Go CLI pass as they were written, and so does its pull-request
+  suite, but for its list of the templates' hashes, which is written
+  again for the four files the port changes. Two new tests hold the
+  port: one on the requirements and their `go.sum` lines, and one that
+  builds with no workspace — which is what refuses a `go` line below
+  boru's, where a workspace written by the running Go lets it
+  through — and then holds a session of the REPL. Seven alterations of
+  the port are each failed by one of the two.
+- **What it showed of `host`**, none of it in the way of the release. A
+  host that adds to `/help` writes the loop's list of commands again,
+  for want of an exported writer of it. There is one form of report,
+  the full one, where a command line of one line would take a brief
+  one. And an error that names its operation says it twice,
+  `list: DemoSDK: list: …`, once the engine has named the word.
+- **For the pull request.** The versions and the `go.sum` lines are the
+  release's own, so they are written again from the real tags. And
+  sdkgen's CI runs whatever Go its runner image has, with no toolchain
+  pinned: the `go 1.27.0` line needs that Go there, or a toolchain
+  download.
+
+A tidy `go.sum` for the new modules names `lib/pq`, `tabnas/debug` and
+`tabnas/support`, which the build neither fetches nor links: the `go`
+command keeps the sums of what the tests of an imported package need —
+apd's for the first, jsonic's for the other two — as it keeps
+`basic/go` and `pure/go` for `host`'s. The old `go.sum` named the first
+two as well (§2.1).
 
 ---
 
@@ -5611,7 +5686,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability runs (done, §9) | first grouped PR opened by the bot |
 | `release-tools` | Release machinery (§10). In slices: the release itself — the module list as data, the release built and checked in a scratch repository and pushed whole, main left on its own `go.mod` files, and a rehearsal of it on every pull request (done); the library check — every module fetched at its tag with its `LICENSE` and built by a module that requires it alone, the examples built, vetted and tested on the published modules, the vulnerability gate over the commit on the day (done); the public routes — the public proxy and the checksum database asked for every module after the push, and held to what the tags hold (done); the API diff — what changed in each module's API since the release before, on the workflow's page: a report, which stops nothing (done) | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |
-| `sdkgen` | sdkgen onto the tags and `host` | its generated CLI builds with no pseudo-version |
+| `sdkgen` | sdkgen onto the tags and `host` (the local stage is done, §10: the port is built and tested against a stand-in for the release; the pull request follows the release) | its generated CLI builds with no pseudo-version |
 
 Later: the charm v2 migration in `cmd`.
 

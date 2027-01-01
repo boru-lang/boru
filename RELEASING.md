@@ -154,6 +154,21 @@ Whatever fails before the push leaves the remote as it was. A push that is refus
 `main` moved while the release was being built, say — publishes nothing: run the
 workflow again. There is no half-made release to finish by hand.
 
+**One refusal would be GitHub's own**, and whether a release meets it has not been
+seen. The push is made with the workflow's token, which cannot be given the
+permission to add or change a workflow file (a file of `.github/workflows`). What
+GitHub documents for the `workflow` scope, which gives a personal token that
+permission, is that a workflow file needs none where the same file, path and
+contents, is on another branch of the repository. A release changes no workflow
+file — its commits change `go.mod` and `go.sum` files, and `main` keeps its own — but
+the `release` branch and the tags hold the workflow files of the commit released,
+and those are on `main` only until `main` changes one. So where `main` has changed a
+workflow file since the commit the gate would take, **release `main`'s head**: run
+the daily build on `main` first, as in step 1. A push that GitHub refuses for this
+says `refusing to allow a GitHub App to create or update workflow` and names the
+file, and like any refused push it publishes nothing. A dry run cannot show it: it
+pushes nothing.
+
 ### What a release is checked for
 
 `scripts/release-verify.sh [VERSION]` checks a release from outside the repository,
@@ -277,6 +292,12 @@ gated instead by a full `make test` — run in the scratch repository, on the co
 released, not on what the checkout happens to hold. `DRY_RUN=1 make release` is the
 dry run. Run it where the whole suite is green; some host-backend and clipboard vault
 tests only pass on a configured host.
+
+`DRY_RUN` and `RELEASE_GATED` are `1` or `0`. The script refuses any other value
+before it reads the remote — `DRY_RUN=true` is not a dry run, and taken for "not `1`"
+it would be the release — and an empty `DRY_RUN` with them, which is what
+`DRY_RUN=$dry` gives where nothing set `dry`. It refuses a `RELEASE_REMOTE` that is
+set and empty the same way: that is not `origin`.
 
 The three scripts have tests of their own (`make test-release`, the `test-release`
 job; `test/go/release`): each runs on a made-up repository of three modules and

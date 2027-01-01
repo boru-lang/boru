@@ -36,11 +36,12 @@ case "$1 $2" in
 esac
 `
 
-// healthRun is one `health` call: what the script printed, the writes it
-// asked gh for (its reads and the label left out), and the body of the
-// issue it opened, if it opened one.
+// healthRun is one `health` call: what the script printed, everything it
+// asked gh for, the writes among that (its reads and the label left out),
+// and the body of the issue it opened, if it opened one.
 type healthRun struct {
 	scriptRun
+	asked  []string
 	writes []string
 	body   string
 }
@@ -57,11 +58,15 @@ func runHealth(t *testing.T, title, needs, open string, env ...string) healthRun
 	base := []string{
 		"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"GH_REPO=example/repo", "GH_TEST_CALLS=" + calls, "GH_TEST_BODY=" + body, "GH_TEST_OPEN=" + openFile,
-		"DRY_RUN=", "HEALTH_LABEL=", "HEALTH_ADVICE=", "RUN_URL=https://example.test/run/7", "WORKFLOW=Release watch",
+		"DRY_RUN=0", "HEALTH_LABEL=", "HEALTH_ADVICE=", "RUN_URL=https://example.test/run/7", "WORKFLOW=Release watch",
 	}
 	run := healthRun{scriptRun: runRepoScript(t, "scheduled-issues.sh", append(base, env...), "health", title, needs)}
 	noted, _ := os.ReadFile(calls)
 	for _, call := range strings.Split(strings.TrimSpace(string(noted)), "\n") {
+		if call == "" {
+			continue
+		}
+		run.asked = append(run.asked, call)
 		if strings.HasPrefix(call, "issue ") {
 			run.writes = append(run.writes, call)
 		}
@@ -153,5 +158,19 @@ func TestHealthIssueDryRun(t *testing.T) {
 	run := runHealth(t, watchTitle, vulnFailed, "", "DRY_RUN=1")
 	if run.exit != 0 || len(run.writes) != 0 || !strings.Contains(run.stderr, "[dry-run] open [ci-health] "+watchTitle) {
 		t.Errorf("exit %d, writes %v\n%s", run.exit, run.writes, quoted(run.stderr))
+	}
+}
+
+// DRY_RUN is 1 or 0. Any other value — an empty one with them — is refused
+// with nothing asked of gh: taken for "not 1", DRY_RUN=true would open the
+// issue.
+func TestHealthIssueRefusesADryRunItDoesNotKnow(t *testing.T) {
+	for _, value := range []string{"true", "", "10", "yes"} {
+		run := runHealth(t, watchTitle, vulnFailed, "", "DRY_RUN="+value)
+		says := "scheduled-issues: DRY_RUN is 1 or 0, not '" + value + "'\n"
+		if run.exit != 2 || len(run.asked) != 0 || run.stdout != "" || run.stderr != says {
+			t.Errorf("DRY_RUN=%s: exit %d, asked %v\n%s\n%s\nwant only\n%s",
+				value, run.exit, run.asked, quoted(run.stdout), quoted(run.stderr), quoted(says))
+		}
 	}
 }

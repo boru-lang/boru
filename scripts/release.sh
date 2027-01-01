@@ -57,16 +57,28 @@
 #                            next patch: a minor step, or the first 1.0.0.
 #                            It must be above the module's last version.
 #
+# DRY_RUN and RELEASE_GATED are 1 or 0, and any other value is refused
+# before anything is read: taken for "not 1", DRY_RUN=true would be the
+# release. So is a RELEASE_REMOTE that is set and empty, which is not
+# origin: whatever set it meant to name another.
+#
 # test/go/release/release_test.go runs this script on a repository made
 # for it; scripts/release-rehearsal.sh runs it on this one, against a
 # scratch remote.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
-DRY_RUN=${DRY_RUN:-0}
-REMOTE=${RELEASE_REMOTE:-origin}
-
 fail() { echo "release: $*" >&2; exit 1; }
+
+# An empty DRY_RUN is refused with the rest: it is what `DRY_RUN=$dry`
+# gives where nothing set `dry`, and it would be the release. An empty
+# RELEASE_GATED is 0, which runs the suite.
+DRY_RUN=${DRY_RUN-0}
+GATED=${RELEASE_GATED:-0}
+case "$DRY_RUN" in 0 | 1) ;; *) fail "DRY_RUN is 1 or 0, not '$DRY_RUN'" ;; esac
+case "$GATED" in 0 | 1) ;; *) fail "RELEASE_GATED is 1 or 0, not '$GATED'" ;; esac
+REMOTE=${RELEASE_REMOTE-origin}
+[ -n "$REMOTE" ] || fail "RELEASE_REMOTE is set and empty: name the remote, or leave it unset for origin"
 
 # ---- 1. the remote, and the commit --------------------------------------
 # The remote is asked, not this checkout's copy of it: a tag left here by
@@ -296,7 +308,7 @@ awk '{ note = ""; for (i = 3; i <= NF; i++) note = note " " $i
 
 if [ "$DRY_RUN" = 1 ]; then
   echo "==> release: a dry run does not run the suite"
-elif [ "${RELEASE_GATED:-0}" = 1 ]; then
+elif [ "$GATED" = 1 ]; then
   echo "==> release: CI and the daily build passed ${BASE:0:9} (scripts/release-gate.sh)"
 else
   echo "==> release: the full suite, on ${BASE:0:9}"

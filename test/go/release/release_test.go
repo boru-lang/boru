@@ -957,6 +957,44 @@ func TestReleaseOnlyOfMain(t *testing.T) {
 	r.nothingLeft(t)
 }
 
+// A switch is 1 or 0. Any other value is refused, before the remote is
+// read — one that cannot be read does not get to say so first — and with
+// nothing else said: taken for "not 1", DRY_RUN=true — or a DRY_RUN that
+// is set and empty — would be the release, pushed. A remote that is named
+// and empty is refused the same way: it is not origin, which here is the
+// remote these runs would otherwise release to.
+func TestReleaseRefusesAValueItDoesNotKnow(t *testing.T) {
+	t.Parallel()
+	r := newReleaseRig(t)
+	remote := r.refs(t, r.remote)
+	nowhere := filepath.Join(r.dir, "no-such-remote")
+	for _, tc := range []struct {
+		env  []string
+		says string
+	}{
+		{[]string{"DRY_RUN=true"}, "release: DRY_RUN is 1 or 0, not 'true'\n"},
+		{[]string{"DRY_RUN=true", "RELEASE_REMOTE=" + nowhere}, "release: DRY_RUN is 1 or 0, not 'true'\n"},
+		{[]string{"RELEASE_GATED=true", "RELEASE_REMOTE=" + nowhere}, "release: RELEASE_GATED is 1 or 0, not 'true'\n"},
+		{[]string{"DRY_RUN=01"}, "release: DRY_RUN is 1 or 0, not '01'\n"},
+		{[]string{"DRY_RUN="}, "release: DRY_RUN is 1 or 0, not ''\n"},
+		{[]string{"RELEASE_GATED=yes"}, "release: RELEASE_GATED is 1 or 0, not 'yes'\n"},
+		{[]string{"DRY_RUN=1", "RELEASE_GATED=10"}, "release: RELEASE_GATED is 1 or 0, not '10'\n"},
+		{[]string{"RELEASE_REMOTE="}, "release: RELEASE_REMOTE is set and empty: name the remote, or leave it unset for origin\n"},
+	} {
+		run := r.run(t, "release.sh", tc.env)
+		if run.exit != 1 || run.stdout != "" || run.stderr != tc.says {
+			t.Errorf("%v: exit %d\n%s\n%s\nwant only\n%s", tc.env, run.exit, quoted(run.stdout), quoted(run.stderr), quoted(tc.says))
+		}
+		if _, err := os.Stat(filepath.Join(r.dir, "suite-ran")); err == nil {
+			t.Errorf("%v: the suite ran", tc.env)
+		}
+	}
+	if got := r.refs(t, r.remote); got != remote {
+		t.Errorf("the remote changed:\n%s\nwas\n%s", got, remote)
+	}
+	r.nothingLeft(t)
+}
+
 // Each module's next version is the patch after its last vX.Y.Z tag on the
 // remote — read as numbers, and from the remote: a tag that is only in the
 // checkout, another module's, and one that is no release say nothing.
