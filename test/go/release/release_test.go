@@ -400,10 +400,11 @@ func (r *releaseRig) standIn(t *testing.T, tool, name, body string) {
 }
 
 // refs is every branch and tag of a repository, and what a run brings in
-// to push, with the commit each names.
+// — the remote's tags, to build the release beside, and the release, to
+// push it — with the commit each names.
 func (r *releaseRig) refs(t *testing.T, repo string) string {
 	t.Helper()
-	return r.git(t, repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags", "refs/release-out")
+	return r.git(t, repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags", "refs/release-in", "refs/release-out")
 }
 
 // at is a file of the remote at a revision.
@@ -530,8 +531,12 @@ esac`)
 	if want := "### Dry run: what a release would tag\n\nFrom `" + commit[:9] + "`. The release branch: `"; !strings.HasPrefix(string(page), want) {
 		t.Errorf("the workflow's page begins\n%s\nwant\n%s", quoted(string(page)), quoted(want))
 	}
-	if want := "`.\n\n| module | version |\n|---|---|\n| `core/go` | `v0.0.1` |\n| `lang/go` | `v0.0.1` |\n| `cmd/go` | `v0.0.1` |\n"; !strings.HasSuffix(string(page), want) {
+	if want := "`.\n\n| module | version |\n|---|---|\n| `core/go` | `v0.0.1` |\n| `lang/go` | `v0.0.1` |\n| `cmd/go` | `v0.0.1` |\n\n" + apiFirst; !strings.HasSuffix(string(page), want) {
 		t.Errorf("the workflow's page ends\n%s\nwant\n%s", quoted(string(page)), quoted(want))
+	}
+	// The page has the API, so what the run says does not.
+	if strings.Contains(run.stdout, "The API") || run.stderr != "" {
+		t.Errorf("a dry run with a page to write says of the API\n%s\n%s", quoted(run.stdout), quoted(run.stderr))
 	}
 }
 
@@ -625,7 +630,8 @@ func TestReleasePublishesTheModules(t *testing.T) {
 		t.Errorf("the release changed the checkout's files:\n%s", got)
 	}
 	r.nothingLeft(t)
-	if page, _ := os.ReadFile(summary); !strings.HasPrefix(string(page), "### Released\n\nFrom `"+commit[:9]+"`. The release branch: `"+release[:9]+"`.\n") {
+	if page, _ := os.ReadFile(summary); !strings.HasPrefix(string(page), "### Released\n\nFrom `"+commit[:9]+"`. The release branch: `"+release[:9]+"`.\n") ||
+		!strings.HasSuffix(string(page), "| `cmd/go` | `v0.0.1` |\n\n"+apiFirst) {
 		t.Errorf("the workflow's page is\n%s", quoted(string(page)))
 	}
 
@@ -646,10 +652,30 @@ func TestReleasePublishesTheModules(t *testing.T) {
 	r.write(t, "core/go/core.go", "package core\n\n// MadeUp is what the made-up kernel says.\nfunc MadeUp() string { return \"made up\" }\n\n// Newer is what only this kernel says.\nfunc Newer() string { return \"newer\" }\n")
 	r.edit(t, "lang/go/lang.go", "return core.MadeUp()", "return core.MadeUp() + core.Newer()")
 	next := r.onMain(t, "a change across two modules")
-	run = r.run(t, "release.sh", nil)
-	if run.exit != 0 || !strings.Contains(run.stdout, releasePlan(next, "a change across two modules", "v0.0.2")) ||
-		!strings.Contains(run.stdout, "\n"+releaseChecked("0.0.2", "0.0.2", "0.0.2")+"==> release: pushed to origin") {
+	// This release has one before it, and so an API to compare with. The
+	// machine has never built the tool that reads one, and has no network
+	// to fetch it with: the release says so — where there is no page to
+	// write, in what it prints — with the go command's words, and goes on.
+	// The API is no check.
+	run = r.run(t, "release.sh", []string{"RELEASE_API_REPORT=" + filepath.Join(r.dir, "mine.md")})
+	tool, version := apiPin(t)
+	unbuilt := "### The API\n\nNot compared with the release before (boru v0.0.1): `apidiff`, of `" + tool + "@" + version + "`, could not be built.\n\n"
+	before, rest, checked := strings.Cut(run.stdout, "\n"+releaseChecked("0.0.2", "0.0.2", "0.0.2")+unbuilt)
+	why, pushed, found := strings.Cut(rest, "==> release: pushed to origin")
+	if run.exit != 0 || !checked || !found || strings.Contains(pushed, "\n==>") ||
+		!strings.HasSuffix(before, "\n==> release: checking the release as built, before it is pushed") ||
+		!strings.Contains(before, releasePlan(next, "a change across two modules", "v0.0.2")) {
 		t.Fatalf("the next release: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
+	}
+	said := strings.ReplaceAll("\n"+strings.TrimSuffix(why, "\n"), "\n    ", "\n")[1:] + "\n"
+	if want := said + "release-verify: the API is not compared with the release before: apidiff, of " + tool + "@" + version +
+		", could not be built. The check does not depend on it\n"; run.stderr != want || !strings.Contains(said, "GOPROXY=off") || strings.Contains(said, "\n ") {
+		t.Errorf("of a tool it cannot build, the release says\n%s\nwant what the go command said, as the report has it, and then\n%s", quoted(run.stderr), quoted(want))
+	}
+	// The file is the release's own: one the environment names is not
+	// written.
+	if _, err := os.Stat(filepath.Join(r.dir, "mine.md")); err == nil {
+		t.Errorf("the release wrote the API to a file the environment named")
 	}
 	if got := r.at(t, "lang/go/v0.0.2", "lang/go/go.mod"); !strings.Contains(got, "\t"+releasePath+"/core/go v0.0.2\n") {
 		t.Errorf("lang/go/go.mod at v0.0.2:\n%s", got)
@@ -827,6 +853,10 @@ func TestReleaseIsAllOrNothing(t *testing.T) {
 			r.write(t, "examples/go/tier0/body_test.go", "package main\n\nimport \"testing\"\n\nfunc unwritten() int\n\n"+
 				"func TestUnwritten(t *testing.T) {\n\tif unwritten() != 0 {\n\t\tt.Fatal(\"unwritten\")\n\t}\n}\n")
 		}, nil, "release-verify: examples/go fails its tests on the published modules\n", "missing function body"},
+		// The tags the remote has are fetched to build the release beside.
+		{"tags the remote does not give", func(t *testing.T, r *releaseRig) {
+			r.standIn(t, "git", "no-tags", "case \"$*\" in *' fetch '*refs/release-in/tags/*) echo 'fatal: no tag is fetched today' >&2; exit 128 ;; esac")
+		}, nil, "release: the tags of the remote (origin) could not be fetched\n", "fatal: no tag is fetched today"},
 		{"a module the go command cannot tidy", func(t *testing.T, r *releaseRig) {
 			r.write(t, "lang/go/more.go", "package lang\n\nimport _ \"example.test/nowhere/pkg\"\n")
 		}, nil, "release: lang/go: its go.mod could not be pinned and tidied\n", "example.test/nowhere/pkg"},
@@ -1277,7 +1307,7 @@ func TestReleaseRehearsal(t *testing.T) {
 	}
 
 	run := r.run(t, "release-rehearsal.sh", []string{"DRY_RUN=1", "RELEASE_GATED=", "RELEASE_REMOTE=origin", "RELEASE_COMMIT=no-such-commit",
-		"RELEASE_REPO=" + r.remote, "RELEASE_PUBLIC=1"})
+		"RELEASE_REPO=" + r.remote, "RELEASE_PUBLIC=1", "RELEASE_API_REPORT=" + filepath.Join(r.dir, "api.md")})
 	plan := "==> release: 3 modules from " + local[:9] + " (not pushed)\n" +
 		"    core/go              v0.2.1\n    lang/go              v0.0.1\n    cmd/go               v0.0.1\n"
 	if run.exit != 0 || run.stderr != "" || !strings.HasSuffix(run.stdout, rehearsed(local)) || !strings.Contains(run.stdout, plan) ||
@@ -1288,6 +1318,14 @@ func TestReleaseRehearsal(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, "suite-ran")); err == nil {
 		t.Errorf("the rehearsal ran the suite: CI is what runs it")
+	}
+	// The API is said once, by the release; the check after it makes no
+	// report, whatever file the environment names for one.
+	if strings.Count(run.stdout, apiFirst) != 1 || !strings.Contains(run.stdout, releaseChecked("0.2.1", "0.0.1", "0.0.1")+apiFirst) {
+		t.Errorf("the rehearsal says of the API\n%s", quoted(run.stdout))
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, "api.md")); err == nil {
+		t.Errorf("the rehearsal's check wrote the API to the file the environment named")
 	}
 	if got := r.refs(t, r.remote); got != remote {
 		t.Errorf("the rehearsal changed the repository's remote:\n%s\nwas\n%s", got, remote)

@@ -127,13 +127,16 @@ gh workflow run release.yml -f dry-run=false   # the release
    1. It reads the remote: `main`, the `release` branch, the tags. The next versions
       come from the remote's tags, not from the checkout's.
    2. It builds the release line in a **scratch repository** — the checkout's files,
-      branches and tags are not touched. There the `go` command reads this
-      repository's modules from the tags just made, by its own VCS code, into a
-      module cache of the run's own: a version that is never pushed must not be left
-      in the machine's module cache, where it would stand in for the real one.
+      branches and tags are not touched — beside the tags the remote has of its
+      modules, as it will stand there. The `go` command reads this repository's
+      modules from the tags just made, by its own VCS code, into a module cache of
+      the run's own: a version that is never pushed must not be left in the
+      machine's module cache, where it would stand in for the real one.
    3. It **checks the release as built** (`scripts/release-verify.sh`,
       [below](#what-a-release-is-checked-for)): the command, every module, and the
-      examples, each from outside the repository.
+      examples, each from outside the repository. And it says
+      [what changed in each module's API](#what-changed-in-the-api) since the
+      release before, on the workflow's page.
    4. It pushes the tags, the `release` branch and `main` in **one atomic push**:
       all of them, or none.
 4. **The same check against GitHub, and then the public routes.** The workflow
@@ -206,11 +209,54 @@ of the run's own, wherever the release is: the machine's may hold a version alre
 from wherever it first came, and a check answered from there has read nothing. The
 public routes are asked last, when the three have passed.
 
+### What changed in the API
+
+A release says what changed in each module's API since the release before. The
+Release workflow's page has it below the versions, for a dry run too — which is
+where to read it *before* the release is made. Run by hand, with no such page,
+`scripts/release.sh` prints it.
+
+- **What is compared.** For each module, what another module can import of it — the
+  exported names of its packages that are not `internal` — at this release's
+  version, against the same at the version the release before gave it. A module
+  the release before did not have is said to be new; one that this release no
+  longer has, to be published no more.
+- **With what.** `apidiff`, the Go team's tool
+  (`golang.org/x/exp/cmd/apidiff`), at the version `scripts/release-verify.sh`
+  names (`APIDIFF`). The check builds it for the run: the `go` command takes the
+  tool's modules from the machine's module cache, or else from its proxy, and
+  holds them to the checksum database as it does any module. The tool lists a
+  module's changes under two headings. An **incompatible** change is one that a
+  program built on the version before may not build with: a name removed, a
+  signature changed, a constant given another value. A **compatible** one adds.
+- **What it reads.** The packages that the system it runs on builds: a release
+  made by the workflow reads what Linux builds. It reads a command's own package
+  like any other, though nobody imports one.
+- **It is a report, and no check.** Nothing in it stops a release, and no version
+  is chosen by it: a module with an incompatible change is released at the version
+  it was given (`RELEASE_VERSIONS`, or one patch on). If the tool cannot be built,
+  or a module cannot be read at one of its two versions, the report says so, with
+  what the `go` command or the tool said, and the release goes on.
+- **A first release** has nothing before it, and says so. So does every rehearsal
+  in CI, whose checkout has no tags.
+
+The same report for a release that is out, written after whatever the file holds:
+
+```bash
+RELEASE_API_REPORT="$PWD/api.md" scripts/release-verify.sh v0.3.0
+```
+
+`apidiff` reads what the Go release in use writes of a package it has compiled, so
+a new Go line may want a newer `apidiff`. The release tests run the real one
+(below) and fail where it cannot read: the remedy is a newer version in `APIDIFF`.
+No update bot sees that line.
+
 ### A dry run, and a rehearsal
 
 - A **dry run** (`dry-run`, the workflow's default; `DRY_RUN=1` for the script) is
   the release without its push: the line is built and checked, and the run says what
-  it would push. The workflow's page lists the versions.
+  it would push. The workflow's page lists the versions, and what changed in each
+  module's API.
 - A **rehearsal** (`make release-rehearsal`, `scripts/release-rehearsal.sh [COMMIT]`)
   is the release *with* its push — to a scratch remote on the machine, made for the
   run and removed after it. It then looks at what the release put there: one new tag
@@ -222,7 +268,9 @@ public routes are asked last, when the three have passed.
   of every pull request** (the `release-rehearsal` job): a `go.mod` that cannot be
   pinned, a module that does not build from its tag, an example that fails on the
   published modules — each is found by the change that causes it, not on the day
-  of a release.
+  of a release. The scratch remote starts with the tags and the release branch
+  that the checkout has: in a checkout that has the releases so far, the rehearsal
+  is of the next one, and says what it would change in each module's API.
 
 Locally, `make release` (or `scripts/release.sh`) runs the same release from `HEAD`,
 gated instead by a full `make test` — run in the scratch repository, on the commit
@@ -237,7 +285,9 @@ command and git. A change to a release script is tried there — a release canno
 tried where it counts. Nor can the public proxy be asked for a release that is on
 one machine: the tests stand in for it, and for the checksum database, with a
 server of their own — and every test names a listener as the proxy of all that
-leaves the machine, which fails the test that reaches it.
+leaves the machine, which fails the test that reaches it. One thing is fetched,
+by the tests themselves and not by a script under test: the modules `apidiff` is
+built from, once, where the machine's module cache does not have them.
 
 ### Versions
 
@@ -287,6 +337,7 @@ checkout:
 scripts/release-verify.sh                    # the newest release on origin
 scripts/release-verify.sh v0.0.1             # the release whose command is at that version
 RELEASE_PUBLIC=1 scripts/release-verify.sh   # and what the public proxy and the checksum database give
+RELEASE_API_REPORT="$PWD/api.md" scripts/release-verify.sh   # and what changed in each module's API, into the file
 ```
 
 `go install …@latest` and `go list -m -versions` may lag behind a release for a

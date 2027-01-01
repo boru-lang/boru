@@ -5187,7 +5187,7 @@ copies of them are permanent.
   `LICENSE`, run `go vet` and `govulncheck`. (Built as the item's
   second slice, below, which says where it departs from this.)
 - An API diff against the previous tag is printed into the workflow
-  summary.
+  summary. (Built as the item's fourth slice, below.)
 - After the push, the public proxy and the checksum database are asked
   for every module. (Not in the plan as ruled: added with the item's
   third slice, below.)
@@ -5441,6 +5441,95 @@ a test. The package runs in 40 s.
 Left for the fourth slice: the API diff. The notes of step 5 are
 written by hand.
 
+**`release-tools`, what changed in the API.** Done, as the item's
+fourth slice. A release says, for each of its modules, what another
+module can import of it against what it could at the release before:
+on the Release workflow's page, below the versions, and printed where
+a run has no page. A dry run has it too, which is where to read it
+before the release is made.
+
+- **With what.** `apidiff`, the Go team's tool
+  (`golang.org/x/exp/cmd/apidiff`), at one version that the check
+  names. It reads a module's exported names, in the packages that are
+  not `internal`, from what the Go release in use writes of a compiled
+  package, and lists the changes from one version to another under two
+  headings: incompatible — a program built on the version before may
+  not build — and compatible.
+- **Built for the run**, by a scratch module that requires the tool
+  and has nothing else, as the check builds a module it tries. (`go
+  install` of a package at a version was not usable: it asks the proxy
+  about the module even where the module cache has all of it, and so
+  cannot run without a network — which the tests do.) No module of
+  this repository requires the tool and no update bot sees its
+  version. It is raised by hand, when a new Go line writes what the
+  old tool cannot read; the tests run the real tool, and fail then.
+- **The release before** is the one the check already reads a
+  release's own commits against: the command's highest tag below this
+  release, among its commits. A module's version there is its highest
+  tag among that release's commits. A module with none is said to be
+  new; one the release before was made from and this one is not, to be
+  published no more.
+- **The release, as built, now stands beside the tags the remote
+  has.** To read the release before, the check that runs ahead of the
+  push needs it in the scratch repository, which until now held this
+  release alone — so that check took every release for a first one.
+  `scripts/release.sh` now fetches the remote's tags of the published
+  modules, and of the modules the last release was made from. They
+  pass through the checkout under a name of the run's own
+  (`refs/release-in`), cleared before the fetch and removed when the
+  run ends; the checkout's tags and branches are still not touched.
+- **A report, and no check.** The plan asked for a diff to be printed,
+  and that is what this is: nothing in it stops a release, and no
+  version is chosen by it — a module with an incompatible change goes
+  out at the version it was given. Where the tool cannot be built, or
+  a module cannot be fetched or read at one of its two versions, or
+  the tool says what the check cannot count, the report says so, with
+  what was said, and the release goes on. A report that could stop a
+  release would make the release depend on a tool that reads one Go
+  line's files; and the modules are at v0, where a change that breaks
+  a build is allowed and a reader of the page is the judge of it.
+  (Refusing an incompatible change at an unchanged minor version is a
+  rule that could be built on this, once there is a v1.)
+- **What it reads** is what the system it runs on builds — Linux, in
+  the workflow — and a command's own package like any other.
+- **In the workflow** the tool's modules come from the Go proxy, held
+  to the checksum database, in the job that can push: as the
+  vulnerability scanner's do, but at a version that is named.
+- **By hand**, for a release that is out: `RELEASE_API_REPORT=<file>
+  scripts/release-verify.sh vX.Y.Z` writes the same report after what
+  the file holds. The rehearsal's second check asks for none.
+
+The tests run the real tool on the made-up repository through three
+releases: a name removed, a constant given another value, a field
+removed, a name and a package added, an `internal` package changed
+(and not reported), a module added, and then a release that changes no
+API and no longer publishes a module. A stand-in for the tool covers
+what the real one does not do on demand: a version that cannot be
+fetched, a module it cannot read, a comparison that fails or says what
+cannot be counted, and a tool that cannot be built. Two more cover the
+release's side: names left under `refs/release-in` by a run that was
+killed, and a lower version of the command on a line of history the
+release is not made of. The tests fetch the tool's own modules, about
+4 MB, where the machine's module cache does not have them: the one
+thing in the package that comes from a network, and by the test
+process, not by a script under test — every script's run still names
+the listener that fails a test which reaches it.
+
+It was tried on the real repository, too: three releases of the tree
+to a scratch remote on one machine. The tool read all fourteen modules
+at both versions; a release took 44 s where a first one, which
+compares nothing, took 20 s. An exported function removed from the
+kernel and a constant given another value were listed as incompatible,
+a function added as compatible, and the thirteen other modules as
+unchanged. A rehearsal in a checkout that held those releases' tags
+was of the fourth, and listed what that one would change.
+
+170 alterations of the scripts and the workflow are each failed by a
+test. The package runs in 60 s.
+
+The item's four slices are done. The notes of step 5 are written by
+hand.
+
 **sdkgen** (ruling 14). Until the release, its generated Go CLI is
 built against this working tree with `replace` lines as the acceptance
 test of each stage, and nothing is pushed there. After the release, one
@@ -5520,7 +5609,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `tabnas` | tabnas upgrade under the parser, and the format kinds with it (done) | corpus and coverage gate green; throughput not worse |
 | `daily-build` | What failed the daily build from 2026-12-10 to 2026-12-25 (fixed). Five tests read Unix into Windows. Two failed every run they were in: a directory compared as the text `/work`, which the host writes `\work` there, and one send expected to wait, which Windows takes whole. Three failed now and then, in four of those runs: a timing of a thousand calls, shorter than the ticks a Windows program's clock moves by; a suite that opened its files under `/tmp` and did not make it, which on Windows is a `\tmp` that some other suite had to have made first; and a server's answer, lost when the server closed over input it had not read, which the system answers with a reset. The survival lane's children hold a ceiling of their own on memory, and the lane run again from those days' seeds found NUR571 and the cost of a signal inside a group (§6.2); the fuzz script echoes its progress, and the real-programs gate names the cases that failed. A macOS job that GitHub gave no runner ends `cancelled` after fifteen minutes with nothing run, in nine of the twenty-one runs from 2026-12-05: such a run's failed jobs are run again by hand (AGENTS.md) | the daily build's run on `main` concludes success |
 | `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability runs (done, §9) | first grouped PR opened by the bot |
-| `release-tools` | Release machinery (§10). In slices: the release itself — the module list as data, the release built and checked in a scratch repository and pushed whole, main left on its own `go.mod` files, and a rehearsal of it on every pull request (done); the library check — every module fetched at its tag with its `LICENSE` and built by a module that requires it alone, the examples built, vetted and tested on the published modules, the vulnerability gate over the commit on the day (done); the public routes — the public proxy and the checksum database asked for every module after the push, and held to what the tags hold (done); the API diff | a dry run prints fourteen modules; the library lane passes against a local proxy |
+| `release-tools` | Release machinery (§10). In slices: the release itself — the module list as data, the release built and checked in a scratch repository and pushed whole, main left on its own `go.mod` files, and a rehearsal of it on every pull request (done); the library check — every module fetched at its tag with its `LICENSE` and built by a module that requires it alone, the examples built, vetted and tested on the published modules, the vulnerability gate over the commit on the day (done); the public routes — the public proxy and the checksum database asked for every module after the push, and held to what the tags hold (done); the API diff — what changed in each module's API since the release before, on the workflow's page: a report, which stops nothing (done) | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |
 | `sdkgen` | sdkgen onto the tags and `host` | its generated CLI builds with no pseudo-version |
 

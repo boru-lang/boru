@@ -22,10 +22,13 @@ name: Release
 # tags, the release branch and main in one atomic push: all of it, or
 # nothing. main takes the release as history and keeps its own files. A
 # dry run does everything but that push, and the run's page lists the
-# versions either way. After the push the check runs once more, on what
-# GitHub serves, and then asks the public proxy and the checksum database
-# for every module: what most people get a release by. A fix to a release
-# is a fix on main and another run of this workflow.
+# versions either way, and below them what changed in each module's API
+# since the release before: a report, which stops nothing, and the reason
+# to read a dry run's page before the release. After the push the check
+# runs once more, on what GitHub serves, and then asks the public proxy
+# and the checksum database for every module: what most people get a
+# release by. A fix to a release is a fix on main and another run of this
+# workflow.
 
 on:
   workflow_dispatch:

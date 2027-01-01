@@ -30,6 +30,11 @@
 #                              command's own (https://proxy.golang.org,
 #                              sum.golang.org): one proxy, not a list,
 #                              and a database, not `off`.
+#   RELEASE_API_REPORT=<file>  the API too: what changed in each module's
+#                              since the release before, as Markdown,
+#                              added to the end of <file> — a file named
+#                              by its full path. scripts/release.sh asks
+#                              for it, for the Release workflow's page.
 #
 # Three checks, and a fourth where it is asked for:
 #
@@ -61,6 +66,26 @@
 #                  it has: one that was asked for before its tag was
 #                  moved is served as it was then, to everybody, for good.
 #
+# And, where a file is named for it, a report that is no check:
+#
+#   the API        what another module can import of each one — the
+#                  exported names of its packages that are not internal —
+#                  against the same of the module as the release before
+#                  had it, which is its highest tag among that release's
+#                  commits and the ones before them. apidiff says what
+#                  changed (golang.org/x/exp/cmd/apidiff, at the version
+#                  named below), and which of the changes a program built
+#                  on the old version may not build with. It reads the
+#                  packages the system it runs on builds. A module the
+#                  release before did not have is said to be new, and one
+#                  this release no longer has, to be published no more. A
+#                  first release has nothing to be compared with. The
+#                  report is for whoever reads the release, and the check
+#                  does not depend on it: a tool that cannot be built, or
+#                  a module it cannot read, is said in the report and on
+#                  the error stream, and the check passes or fails as it
+#                  would have.
+#
 # Each runs in a directory that has no go.mod and no workspace around it
 # but what the check puts there, so nothing in the checkout can stand in
 # for a published module, and a go.mod that still carries a replace, or
@@ -85,6 +110,12 @@ cd "$(dirname "$0")/.."
 ROOT=$PWD
 
 fail() { echo "release-verify: $*" >&2; exit 1; }
+
+# The API tool: apidiff, of this module at this version. It reads what the
+# Go release in use writes of a package it has compiled, so a new Go line
+# may want a newer one: test/go/release runs it, and fails where it cannot
+# read. (No update bot sees this line.)
+APIDIFF=golang.org/x/exp@v0.0.0-20261221221335-b60be12c2001
 
 # paths <directory> — every module path the go.mod there names, its own
 # first.
@@ -128,6 +159,16 @@ case "$public" in
     # As written in tens: 060 is sixty, and no number in eights.
     limit=$((10#$limit)) pause=$((10#$pause)) ;;
   *) fail "RELEASE_PUBLIC is 1 or 0, not '$public'" ;;
+esac
+
+# The API report goes to a file named by its full path — this script works
+# in the repository's root, which is not where its caller is — and one that
+# can be written to: said now, and not when the three checks have passed.
+api=${RELEASE_API_REPORT:-}
+case "$api" in
+  '') ;;
+  /*) { : >> "$api"; } 2> /dev/null || fail "RELEASE_API_REPORT names a file that cannot be written to: $api" ;;
+  *) fail "RELEASE_API_REPORT names a file by its full path, not '$api'" ;;
 esac
 
 # ---- the release ---------------------------------------------------------
@@ -180,12 +221,13 @@ released() { git -C "$repo" "$@"; }
 # The release before this one: the command's highest lower version among
 # this one's ancestors. (A tag of some other line of history is not a
 # release this one follows.)
-before="" passed=0
+before="" before_version="" aside=0 passed=0
 while read -r v commit; do
   if [ "$passed" = 1 ] && released merge-base --is-ancestor "$commit" "$at" 2> /dev/null; then
-    before=$commit
+    before=$commit before_version=v$v
     break
   fi
+  [ "$passed" = 0 ] || aside=1 # a lower version, left aside: the API report says so
   [ "v$v" != "$version" ] || passed=1
 done < <(versions cmd/go)
 # shellcheck disable=SC2086 # the release before is named only if there is one
@@ -309,6 +351,19 @@ go_as_a_user() { go_as as_a_user "$@"; }
 # JSON, a member a line: "Name": "value".
 field() { sed -n 's/^[[:space:]]*"'"$1"'": "\(.*\)",\{0,1\}$/\1/p' "$2"; }
 
+# requiring <module path> <version> <its directory> — the go.mod, in
+# $tmp/requires, of a module that requires that one and has nothing else.
+# It is on the Go release the module names, as a module of today is, and
+# so reads no more of the requirement graph than one does.
+requiring() {
+  { echo "module release-verify.invalid/requires"
+    echo
+    grep -E '^go[[:space:]]' "$3/go.mod" || true
+    echo
+    echo "require $1 $2"
+  } > "$tmp/requires/go.mod"
+}
+
 # ---- the command ----------------------------------------------------------
 # -trimpath: the build is the same, less the directories it was built in —
 # so that a second check, from another module cache, builds nothing again,
@@ -350,16 +405,9 @@ while read -r m v <&3; do
     *) fail "the go command says no hashes for $m v$v: 'go mod download -json' gives Sum as '$sum' and GoModSum as '$modsum'" ;;
   esac
   echo "$m $v $sum $modsum" >> "$tmp/hashes"
-  # Required, by a module that has nothing else — it is on the Go release
-  # the module names, as a module of today is, and so reads no more of the
-  # requirement graph than one does — and built there: every package, the
-  # ones no command of the repository's uses among them.
-  { echo "module release-verify.invalid/requires"
-    echo
-    grep -E '^go[[:space:]]' "$dir/go.mod" || true
-    echo
-    echo "require $module v$v"
-  } > "$tmp/requires/go.mod"
+  # Required, by a module that has nothing else, and built there: every
+  # package, the ones no command of the repository's uses among them.
+  requiring "$module" "v$v" "$dir"
   if ! go_as_a_user "$tmp/requires" "building $m v$v" build -mod=mod -trimpath "$module/..."; then
     cat "$tmp/go.log" >&2
     fail "$m v$v, required from outside the repository, does not build"
@@ -390,6 +438,147 @@ if ! go_as_a_user "$examples" "examples/go, its tests" test -count=1 -trimpath .
   fail "examples/go fails its tests on the published modules"
 fi
 echo "release-verify: examples/go builds on them, and passes go vet and its tests"
+
+# ---- the API ----------------------------------------------------------------
+# A report, and no check: from here to the public routes nothing fails the
+# script, and on a good day nothing is said but in the report. What cannot
+# be done is said there and on the error stream, and the three checks above
+# stand as they came out.
+
+# api_of <module> <version> <file> — what another module can import of it,
+# written to <file> in the tool's own form: the module fetched, required by
+# a module that has nothing else, and read there by the tool, which has the
+# go command list and compile its packages. Where that fails, the report
+# and the error stream get what the go command or the tool said.
+api_of() {
+  local m=$1 v=$2 file=$3 dir
+  if go_as_a_user "$tmp/empty" "fetching $m v$v" mod download -json "$repo_path/$m@v$v" > "$tmp/fetched"; then
+    dir=$(field Dir "$tmp/fetched")
+    requiring "$repo_path/$m" "v$v" "$dir"
+    : > "$tmp/fetched"
+    # shellcheck disable=SC2016 # the inner shell expands its own arguments
+    as_a_user "$tmp/requires" env GOFLAGS='-modcacherw -mod=mod -trimpath' \
+      bash "$ROOT/scripts/with-heartbeat.sh" "release-verify: reading the API of $m v$v" \
+      sh -c 'exec "$@" 2> "$0"' "$tmp/go.log" "$tmp/bin/apidiff" -m -w "$file" "$repo_path/$m" && return 0
+  fi
+  not_read "\`$m\` v$v could not be read:" "the API of $m v$v could not be read, and is not compared" \
+    "$tmp/go.log" "$tmp/fetched"
+  return 1
+}
+
+# not_read <heading> <sentence> <file…> — something of the API could not
+# be read: what the files hold of it, under <heading> in the report and
+# before <sentence> on the error stream.
+not_read() {
+  local heading=$1 sentence=$2
+  shift 2
+  { echo
+    echo "$heading"
+    echo
+    cat "$@" | sed 's/^/    /' || true
+  } >> "$tmp/api/lists"
+  cat "$@" >&2 || true
+  echo "release-verify: $sentence. The check does not depend on it" >&2
+}
+
+# was <module> — its version at the release before, less the v: its
+# highest tag among that release's commits and the ones before them.
+# Nothing, if it has none there.
+was() {
+  local o commit
+  while read -r o commit; do
+    if released merge-base --is-ancestor "$commit" "$before" 2> /dev/null; then
+      echo "$o"
+      return 0
+    fi
+  done < <(versions "$1")
+}
+
+if [ -n "$api" ] && [ -z "$before" ]; then
+  { echo "### The API"
+    echo
+    if [ "$aside" = 1 ]; then
+      echo "Not compared: the command has lower versions tagged, and none is among the commits of boru $version that this repository holds — another line of history, or a checkout that has part of it."
+    else
+      echo "boru $version is the first release: there is nothing before it to compare with."
+    fi
+  } >> "$api"
+elif [ -n "$api" ]; then
+  mkdir "$tmp/api" "$tmp/tool"
+  : > "$tmp/api/rows"
+  : > "$tmp/api/lists"
+  # The tool is built as a module is tried: by a module that requires its
+  # own and has nothing else, on the Go release in use.
+  { echo "module release-verify.invalid/tool"
+    echo
+    echo "go $(go env GOVERSION | sed 's/^go//')"
+    echo
+    echo "require ${APIDIFF%@*} ${APIDIFF#*@}"
+  } > "$tmp/tool/go.mod"
+  if ! go_as_a_user "$tmp/tool" "building the API tool" \
+         build -mod=mod -trimpath -o "$tmp/bin/apidiff" "${APIDIFF%@*}/cmd/apidiff"; then
+    { echo "### The API"
+      echo
+      echo "Not compared with the release before (boru $before_version): \`apidiff\`, of \`$APIDIFF\`, could not be built."
+      echo
+      sed 's/^/    /' "$tmp/go.log"
+    } >> "$api"
+    cat "$tmp/go.log" >&2
+    echo "release-verify: the API is not compared with the release before: apidiff, of $APIDIFF, could not be built. The check does not depend on it" >&2
+  else
+    while read -r m v <&3; do
+      old=$(was "$m")
+      if [ -z "$old" ]; then
+        echo "| \`$m\` | | \`v$v\` | a new module |" >> "$tmp/api/rows"
+        continue
+      fi
+      if ! api_of "$m" "$old" "$tmp/api/old" || ! api_of "$m" "$v" "$tmp/api/new"; then
+        echo "| \`$m\` | \`v$old\` | \`v$v\` | not read: see below |" >> "$tmp/api/rows"
+        continue
+      fi
+      # Compared. Of two that are the same the tool says nothing; of two
+      # that are not, a list under each of two headings, a change a line.
+      # Anything else is not a report this script can count.
+      if ! "$tmp/bin/apidiff" -m "$tmp/api/old" "$tmp/api/new" > "$tmp/api/diff" 2> "$tmp/go.log" \
+         || ! counts=$(awk '
+              /^Incompatible changes:$/ { kind = 1; next }
+              /^Compatible changes:$/ { kind = 2; next }
+              kind && /^- / { n[kind]++; next }
+              { other = 1 }
+              END { if (other) exit 1; print n[1] + 0, n[2] + 0 }' "$tmp/api/diff"); then
+        echo "| \`$m\` | \`v$old\` | \`v$v\` | not read: see below |" >> "$tmp/api/rows"
+        not_read "\`$m\`, v$old and v$v, could not be compared:" "the API of $m v$old and v$v could not be compared" \
+          "$tmp/go.log" "$tmp/api/diff"
+        continue
+      fi
+      if [ "$counts" = "0 0" ]; then
+        echo "| \`$m\` | \`v$old\` | \`v$v\` | nothing |" >> "$tmp/api/rows"
+        continue
+      fi
+      echo "| \`$m\` | \`v$old\` | \`v$v\` | ${counts% *} incompatible, ${counts#* } compatible |" >> "$tmp/api/rows"
+      { echo
+        echo "\`$m\`, v$old to v$v:"
+        echo
+        sed 's/^/    /' "$tmp/api/diff"
+      } >> "$tmp/api/lists"
+    done 3< "$tmp/release"
+    # And the modules the release before was made from that this one is
+    # not: whoever requires one gets no further version of it.
+    for m in $(released show "$before:Makefile" 2> /dev/null | sed -n 's/^PUBLISHED_MODULES := //p'); do
+      [ -z "$(version_of "$m")" ] || continue
+      old=$(was "$m")
+      echo "| \`$m\` | ${old:+\`v$old\`} | | no longer published |" >> "$tmp/api/rows"
+    done
+    { echo "### The API"
+      echo
+      echo "What another module can import of each one, against what it could at the release before (boru $before_version): as \`apidiff\` reads them, on $(go env GOOS)/$(go env GOARCH). An incompatible change is one that a program built on the version before may not build with."
+      echo
+      echo "| module | before | now | what changed |"
+      echo "|---|---|---|---|"
+      cat "$tmp/api/rows" "$tmp/api/lists"
+    } >> "$api"
+  fi
+fi
 
 # ---- the public routes ------------------------------------------------------
 [ "$public" = 1 ] || exit 0

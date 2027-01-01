@@ -29,7 +29,10 @@
 #      branches and tags are not touched — where the go command reads this
 #      repository's modules from the tags just made, by its own VCS code,
 #      into a module cache of the run's own;
-#   3. scripts/release-verify.sh checks it there the way a user would;
+#   3. scripts/release-verify.sh checks it there the way a user would,
+#      and says what changed in each module's API since the release
+#      before — on the Release workflow's page, below the versions, or
+#      here where there is no such page;
 #   4. the tags, the release branch and main go out in ONE atomic push:
 #      all of them, or none.
 #
@@ -87,15 +90,16 @@ if [ -n "$LAST" ]; then
 fi
 
 # ---- 2. the scratch repository ------------------------------------------
-# It borrows this repository's objects and has no refs of it: whatever the
-# run makes there — a branch, fourteen tags — is gone with the directory.
+# It borrows this repository's objects and has no branch or tag of it:
+# whatever the run makes there — a branch, fourteen tags — is gone with the
+# directory.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/boru-release.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
 # What the run did is how it ends: a scratch directory that cannot be
 # removed is said, and does not make a failure of a release that was
 # pushed.
 cleanup() {
-  git -C "$ROOT" for-each-ref --format='delete %(refname)' refs/release-out \
+  git -C "$ROOT" for-each-ref --format='delete %(refname)' refs/release-in refs/release-out \
     | git -C "$ROOT" update-ref --stdin 2> /dev/null || true
   rm -rf -- "$WORK" || echo "release: the scratch directory $WORK could not be removed" >&2
 }
@@ -204,6 +208,29 @@ for m in $PUBLISHED; do
   done
   seen="$seen $m"
 done
+
+# The tags the remote has of these modules come into the scratch repository
+# too, and of the modules the last release was made from: the release is
+# built beside the ones before it, as it will stand on the remote. The
+# check tells this release's tags from theirs, and reads each module as the
+# release before had it. They come by way of this repository — it has the
+# remote, and whatever credentials reach it — under names of their own: no
+# tag of this checkout is made or moved. (A run that was killed may have
+# left such names: they are not the remote's tags of today, and go first.)
+git -C "$ROOT" for-each-ref --format='delete %(refname)' refs/release-in \
+  | git -C "$ROOT" update-ref --stdin
+specs="" wanted="" theirs=""
+[ -z "$LAST" ] || theirs=$(git show "$LAST:Makefile" 2> /dev/null | sed -n 's/^PUBLISHED_MODULES := //p') || true
+for m in $PUBLISHED $theirs; do
+  case " $wanted " in *" $m "*) continue ;; esac
+  wanted="$wanted $m"
+  specs="$specs +refs/tags/$m/*:refs/release-in/tags/$m/*"
+done
+# shellcheck disable=SC2086 # one refspec a word
+git -C "$ROOT" fetch --quiet --no-tags "$REMOTE" $specs \
+  || fail "the tags of the remote ($REMOTE) could not be fetched"
+git -C "$ROOT" for-each-ref --format='create refs/tags/%(refname:lstrip=3) %(objectname)' refs/release-in/tags \
+  | git update-ref --stdin
 
 # last_version <module> — its last vX.Y.Z tag on the remote, less the v;
 # nothing for a module never tagged. The numbers are compared as numbers:
@@ -356,23 +383,27 @@ MERGED=$(git rev-parse HEAD)
 # is pushed, whatever the environment says — the Release workflow does.)
 echo "==> release: checking the release as built, before it is pushed"
 RELEASE_REPO="$WORK/repo" RELEASE_MODCACHE="$WORK/modcache" RELEASE_PUBLIC=0 \
-  bash "$ROOT/scripts/release-verify.sh"
+  RELEASE_API_REPORT="$WORK/api.md" bash "$ROOT/scripts/release-verify.sh"
+# What changed in each module's API since the release before, as the check
+# read it: on the workflow's page, below the versions (summary, below) —
+# or here, where there is no such page.
+[ -n "${GITHUB_STEP_SUMMARY:-}" ] || cat "$WORK/api.md"
 
 # ---- 4. the push ----------------------------------------------------------
 # The refs come into this repository under names of their own — no tag and
 # no branch of it changes — because this is the repository that can push:
 # it has the remote, and whatever credentials reach it.
 cd "$ROOT"
-git fetch --quiet --no-tags "$WORK/repo" \
-  '+refs/heads/release-work:refs/release-out/release' \
-  '+refs/heads/release-merge:refs/release-out/main' \
-  '+refs/tags/*:refs/release-out/tags/*'
+out="+refs/heads/release-work:refs/release-out/release +refs/heads/release-merge:refs/release-out/main"
 push="refs/release-out/release:refs/heads/release refs/release-out/main:refs/heads/main"
-for t in $tags; do
+for t in $tags; do # this release's: the scratch repository has the earlier ones too
+  out="$out +refs/tags/$t:refs/release-out/tags/$t"
   push="$push refs/release-out/tags/$t:refs/tags/$t"
 done
+# shellcheck disable=SC2086 # one refspec a word
+git fetch --quiet --no-tags "$WORK/repo" $out
 
-summary() { # summary <heading> — the versions, for the workflow's page
+summary() { # summary <heading> — the versions and the API, for the workflow's page
   [ -n "${GITHUB_STEP_SUMMARY:-}" ] || return 0
   { echo "### $1"
     echo
@@ -381,6 +412,8 @@ summary() { # summary <heading> — the versions, for the workflow's page
     echo "| module | version |"
     echo "|---|---|"
     awk '{ printf "| `%s` | `v%s` |\n", $1, $2 }' "$WORK/plan"
+    echo
+    cat "$WORK/api.md"
   } >> "$GITHUB_STEP_SUMMARY"
 }
 

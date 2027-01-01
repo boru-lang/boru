@@ -720,7 +720,9 @@ clean:
 # the CLI installed from its tag; every module fetched at its tag, with
 # its LICENSE, and built by a module that requires it alone; examples/go
 # built and run on the modules as published), and only then pushed, in
-# one atomic push.
+# one atomic push. The run also says what changed in each module's API
+# since the release before — a report, which stops nothing (RELEASING.md,
+# "What changed in the API").
 #
 #   make release                the release, from HEAD, after `make test`
 #   DRY_RUN=1 make release      all of it but the push
