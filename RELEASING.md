@@ -278,6 +278,12 @@ released, not on what the checkout happens to hold. `DRY_RUN=1 make release` is 
 dry run. Run it where the whole suite is green; some host-backend and clipboard vault
 tests only pass on a configured host.
 
+`DRY_RUN` and `RELEASE_GATED` are `1` or `0`. The script refuses any other value
+before it reads the remote — `DRY_RUN=true` is not a dry run, and taken for "not `1`"
+it would be the release — and an empty `DRY_RUN` with them, which is what
+`DRY_RUN=$dry` gives where nothing set `dry`. It refuses a `RELEASE_REMOTE` that is
+set and empty the same way: that is not `origin`.
+
 The three scripts have tests of their own (`make test-release`, the `test-release`
 job; `test/go/release`): each runs on a made-up repository of three modules and
 their examples, and a remote in the test's own directory, with the real `go`

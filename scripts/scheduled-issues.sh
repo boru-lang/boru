@@ -33,6 +33,7 @@
 # workflow whose failure is not main's to fix like a red build (the
 # release watch's: a release cannot be changed, only followed).
 # DRY_RUN=1 prints each write instead of making it; reads still happen.
+# It is 1 or 0: any other value is refused, before anything is read.
 # Needs gh and jq, and a token that may write issues.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,7 +43,13 @@ workflow=${WORKFLOW:-the scheduled build}
 today=$(date -u +%Y-%m-%d)
 run_link=${run_url:+" ([run]($run_url))"}
 
-dry() { [ "${DRY_RUN:-0}" = 1 ]; }
+# Taken for "not 1", DRY_RUN=true would make every write — and so would
+# an empty one, which is what `DRY_RUN=$dry` gives where nothing set `dry`.
+case "${DRY_RUN-0}" in
+  0 | 1) ;;
+  *) echo "scheduled-issues: DRY_RUN is 1 or 0, not '${DRY_RUN-}'" >&2; exit 2 ;;
+esac
+dry() { [ "${DRY_RUN-0}" = 1 ]; }
 sha16() { if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 256; fi | cut -c1-16; }
 
 # Every call names the repository, resolved once (a checkout whose remote is
