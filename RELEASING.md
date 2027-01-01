@@ -154,6 +154,21 @@ Whatever fails before the push leaves the remote as it was. A push that is refus
 `main` moved while the release was being built, say — publishes nothing: run the
 workflow again. There is no half-made release to finish by hand.
 
+**One refusal would be GitHub's own**, and whether a release meets it has not been
+seen. The push is made with the workflow's token, which cannot be given the
+permission to add or change a workflow file (a file of `.github/workflows`). What
+GitHub documents for the `workflow` scope, which gives a personal token that
+permission, is that a workflow file needs none where the same file, path and
+contents, is on another branch of the repository. A release changes no workflow
+file — its commits change `go.mod` and `go.sum` files, and `main` keeps its own — but
+the `release` branch and the tags hold the workflow files of the commit released,
+and those are on `main` only until `main` changes one. So where `main` has changed a
+workflow file since the commit the gate would take, **release `main`'s head**: run
+the daily build on `main` first, as in step 1. A push that GitHub refuses for this
+says `refusing to allow a GitHub App to create or update workflow` and names the
+file, and like any refused push it publishes nothing. A dry run cannot show it: it
+pushes nothing.
+
 ### What a release is checked for
 
 `scripts/release-verify.sh [VERSION]` checks a release from outside the repository,

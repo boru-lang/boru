@@ -5542,6 +5542,16 @@ refused before the remote is read. `scripts/scheduled-issues.sh`, whose
 `DRY_RUN` stands before every write to the tracker, refuses the same.
 17 alterations of the two checks are each failed by a test.
 
+**And the commit released is main's head.** The push is made with the
+workflow's token, which GitHub gives no permission to add or change a
+workflow file; what it documents is that such a file needs none where
+the same file is on another branch. A release changes no workflow
+file, but its branch and its tags hold those of the commit released:
+main's, until main changes one. A dry run pushes nothing, and so
+cannot say what GitHub does with a commit whose workflow files are no
+longer main's. Step 2 is therefore done on main's head, and that
+commit is the one released (RELEASING.md, *Cutting a release*).
+
 **sdkgen** (ruling 14). Until the release, its generated Go CLI is
 built against this working tree as the acceptance test of each stage,
 and nothing is pushed there. After the release, one pull request:
@@ -5578,12 +5588,13 @@ never left the machine.
   are gone. The Go floor is 1.27.
 - **Checked by sdkgen's own tests.** Its six build-and-run tests of the
   Go CLI pass as they were written, and so does its pull-request
-  suite. Two new tests hold the port: one on the requirements and
-  their `go.sum` lines, and one that builds with no workspace — which
-  is what refuses a `go` line below boru's, where a workspace written
-  by the running Go lets it through — and then holds a session of the
-  REPL. Seven alterations of the port are each failed by one of the
-  two.
+  suite, but for its list of the templates' hashes, which is written
+  again for the four files the port changes. Two new tests hold the
+  port: one on the requirements and their `go.sum` lines, and one that
+  builds with no workspace — which is what refuses a `go` line below
+  boru's, where a workspace written by the running Go lets it
+  through — and then holds a session of the REPL. Seven alterations of
+  the port are each failed by one of the two.
 - **What it showed of `host`**, none of it in the way of the release. A
   host that adds to `/help` writes the loop's list of commands again,
   for want of an exported writer of it. There is one form of report,
