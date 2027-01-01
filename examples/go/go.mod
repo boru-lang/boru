@@ -55,9 +55,9 @@ require (
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1 // indirect
 	github.com/voxgig/struct/go v0.1.2 // indirect
 	github.com/voxgig/udk/go v0.1.2 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
