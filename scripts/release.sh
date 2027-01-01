@@ -352,8 +352,11 @@ git merge --quiet -s ours release-work \
 MERGED=$(git rev-parse HEAD)
 
 # ---- 3. the check, before anything is out --------------------------------
+# (Of what is on this machine: the public proxy is asked once the release
+# is pushed, whatever the environment says — the Release workflow does.)
 echo "==> release: checking the release as built, before it is pushed"
-RELEASE_REPO="$WORK/repo" RELEASE_MODCACHE="$WORK/modcache" bash "$ROOT/scripts/release-verify.sh"
+RELEASE_REPO="$WORK/repo" RELEASE_MODCACHE="$WORK/modcache" RELEASE_PUBLIC=0 \
+  bash "$ROOT/scripts/release-verify.sh"
 
 # ---- 4. the push ----------------------------------------------------------
 # The refs come into this repository under names of their own — no tag and

@@ -14,6 +14,7 @@ require (
 	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/boru-lang/boru/pure/query/go v0.0.0
 	github.com/boru-lang/boru/test/specfix v0.0.0
+	golang.org/x/mod v0.42.0
 )
 
 require (
