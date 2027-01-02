@@ -4,10 +4,10 @@ go 1.27.0
 
 require (
 	github.com/antchfx/xpath v1.3.9
-	github.com/boru-lang/boru/check/go v0.0.0
-	github.com/boru-lang/boru/core/go v0.0.0
-	github.com/boru-lang/boru/parser/go v0.0.0
-	github.com/boru-lang/boru/pure/go v0.0.0
+	github.com/boru-lang/boru/check/go v0.0.1
+	github.com/boru-lang/boru/core/go v0.0.1
+	github.com/boru-lang/boru/parser/go v0.0.1
+	github.com/boru-lang/boru/pure/go v0.0.1
 	github.com/itchyny/gojq v0.12.20
 	github.com/ohler55/ojg v1.28.10
 	github.com/tabnas/expr/go v0.6.4
@@ -20,11 +20,3 @@ require (
 	github.com/tabnas/json/go v0.5.21 // indirect
 	github.com/tabnas/parser/go v0.12.22 // indirect
 )
-
-replace github.com/boru-lang/boru/core/go => ../../../core/go
-
-replace github.com/boru-lang/boru/check/go => ../../../check/go
-
-replace github.com/boru-lang/boru/parser/go => ../../../parser/go
-
-replace github.com/boru-lang/boru/pure/go => ../../../pure/go
