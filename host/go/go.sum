@@ -1,3 +1,13 @@
+github.com/boru-lang/boru/basic/go v0.0.1 h1:HtC1cWz2JR9skXqCrJ2N9HQKqyU2fcZp+hF3CRKj938=
+github.com/boru-lang/boru/basic/go v0.0.1/go.mod h1:+SX+6iuvYF81+7fQ8zXoRj+Z2coY187ipOOSYFKnlWA=
+github.com/boru-lang/boru/check/go v0.0.1 h1:MZZ/bvs+n9xbDQOJQ3lD9gI42yV7rw6tU2cbJnhof8U=
+github.com/boru-lang/boru/check/go v0.0.1/go.mod h1:u+iEPxNLlaoCY2j7z7apcvuV21/7bzLaMBuBPVRqYHw=
+github.com/boru-lang/boru/core/go v0.0.1 h1:P40DdKlrkd/WK3mX5xvRngegAI5tuqUJZWM2tAWuawQ=
+github.com/boru-lang/boru/core/go v0.0.1/go.mod h1:Bp2MIjYf7UQafmVRX+82qybx/Q32sZRuqIumDPOGBPI=
+github.com/boru-lang/boru/parser/go v0.0.1 h1:Zmk7wdn0ftAq1/ytWhPGij8kX2OhntqBxiUhi373p8Y=
+github.com/boru-lang/boru/parser/go v0.0.1/go.mod h1:ALYskKdGJObX2FYeTKXHEZtHtbzIeBEREEz1FfRhW9g=
+github.com/boru-lang/boru/pure/go v0.0.1 h1:lgYzBpYUKXAcnKih7phe8fEOkYXR58b1YUcCU5spkCs=
+github.com/boru-lang/boru/pure/go v0.0.1/go.mod h1:gjN6QLtuBmp7VI/R64MwU/414ugV+YP0A6DBNrkeBNw=
 github.com/cockroachdb/apd/v3 v3.2.3 h1:4Zx+I3R35bFXMnltzmjP79i2cravE4jTRL6ps9Aux80=
 github.com/cockroachdb/apd/v3 v3.2.3/go.mod h1:klXJcjp+FffLTHlhIG69tezTDvdP065naDsHzKhYSqc=
 github.com/lib/pq v1.10.7 h1:p7ZhMD+KsSRozJr34udlUrhboJwWAgCg34+/ZZNvZZw=
