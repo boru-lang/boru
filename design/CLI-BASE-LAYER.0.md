@@ -5606,6 +5606,24 @@ a release*). Its notes are written: the table of modules and versions,
 the Go floor, and what rulings 4, 6, 7 and 16 to 18 change for a
 program and for a host.
 
+**After the release: a rig's go command starts nothing.** The daily
+build of the branch that holds this record failed once, on macOS: a
+test of the release tests ended with its directory not empty. Under a
+user with no telemetry of the day, the go command starts a child that
+outlives it and writes the day's telemetry files under that user's
+settings. A rig's user is new, and its home is in the directory the
+test removes: a test that ends as its one go command does was removing
+a directory something still wrote in. Removing a new home straight
+after one go command, eighty times over, failed that way once, and the
+home was written back after it seventy-nine times; with the go
+command's telemetry off, neither happened in eighty. (Three directories
+that earlier runs of these tests had left in a machine's temporary
+directory held nothing but those files.) The rig now turns it off for
+its user — inside the rig, on a machine that names a directory for its
+user's settings too — and a test holds a rig's go command to leaving
+that setting and nothing else: 5 alterations of the rig are each failed
+by it. No other test gives a go command a home of its own.
+
 **sdkgen** (ruling 14). Until the release, its generated Go CLI is
 built against this working tree as the acceptance test of each stage,
 and nothing is pushed there. After the release, one pull request:
