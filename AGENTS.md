@@ -332,12 +332,14 @@ that fetches a file any other way.
 A vulnerability does not wait for Monday. The gate (`make vuln`) blocks
 every pull request and runs over `main` in the daily build. The last
 release has its own watch, `release-watch.yml`: every day it scans the
-`release` branch with today's gate. A release cannot be changed, so its
-health issue asks for a release that carries the fix; and it is a
-workflow of its own because a release waits for a green daily build, which
-a vulnerable last release must not hold back. Until the first release
-there is nothing to scan and the run says so: `gh workflow run
-release-watch.yml -f ref=main` runs the scan itself, over `main`.
+`release` branch with today's gate — the modules that release publishes,
+which are what somebody has installed; its other modules do not load on
+that branch, and are the daily build's, on `main`. A release cannot be
+changed, so its health issue asks for a release that carries the fix; and
+it is a workflow of its own because a release waits for a green daily
+build, which a vulnerable last release must not hold back. `gh workflow
+run release-watch.yml -f ref=release` runs the scan by hand, and reports
+nothing.
 
 ### Transient tasks report progress
 

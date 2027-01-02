@@ -1,7 +1,7 @@
 # Releasing boru
 
 The `boru` CLI and the libraries under it are distributed as Go modules.
-Once released, the CLI installs with:
+The CLI installs with:
 
 ```bash
 go install github.com/boru-lang/boru/cmd/go/boru@latest
@@ -154,20 +154,21 @@ Whatever fails before the push leaves the remote as it was. A push that is refus
 `main` moved while the release was being built, say — publishes nothing: run the
 workflow again. There is no half-made release to finish by hand.
 
-**One refusal would be GitHub's own**, and whether a release meets it has not been
-seen. The push is made with the workflow's token, which cannot be given the
-permission to add or change a workflow file (a file of `.github/workflows`). What
-GitHub documents for the `workflow` scope, which gives a personal token that
-permission, is that a workflow file needs none where the same file, path and
-contents, is on another branch of the repository. A release changes no workflow
-file — its commits change `go.mod` and `go.sum` files, and `main` keeps its own — but
-the `release` branch and the tags hold the workflow files of the commit released,
-and those are on `main` only until `main` changes one. So where `main` has changed a
-workflow file since the commit the gate would take, **release `main`'s head**: run
-the daily build on `main` first, as in step 1. A push that GitHub refuses for this
-says `refusing to allow a GitHub App to create or update workflow` and names the
-file, and like any refused push it publishes nothing. A dry run cannot show it: it
-pushes nothing.
+**One refusal would be GitHub's own.** The push is made with the workflow's token,
+which cannot be given the permission to add or change a workflow file (a file of
+`.github/workflows`). What GitHub documents for the `workflow` scope, which gives a
+personal token that permission, is that a workflow file needs none where the same
+file, path and contents, is on another branch of the repository. A release changes
+no workflow file — its commits change `go.mod` and `go.sum` files, and `main` keeps
+its own — but the `release` branch and the tags hold the workflow files of the
+commit released, and those are on `main` only until `main` changes one. The first
+release was of `main`'s head, and GitHub took its push whole. What it does with a
+commit whose workflow files are no longer `main`'s has not been seen. So where
+`main` has changed a workflow file since the commit the gate would take, **release
+`main`'s head**: run the daily build on `main` first, as in step 1. A push that
+GitHub refuses for this says `refusing to allow a GitHub App to create or update
+workflow` and names the file, and like any refused push it publishes nothing. A dry
+run cannot show it: it pushes nothing.
 
 ### What a release is checked for
 
@@ -371,3 +372,22 @@ And from anywhere:
 go install github.com/boru-lang/boru/cmd/go/boru@latest
 boru -version
 ```
+
+**The release's page on GitHub is made by hand.** The workflow pushes tags and
+makes no GitHub release, and until there is one GitHub's list of releases still
+shows the release before as the latest. The page goes on the command's tag,
+`cmd/go/vX.Y.Z`, which is the `release` branch's head, and is marked as the latest.
+It says what a reader of fourteen tags cannot see: the table of modules and
+versions, the Go floor, and what changed for a program and for a host since the
+release before. The run's summary has the table, and below it
+[what changed in each module's API](#what-changed-in-the-api), which is where the
+last of the three starts.
+
+```bash
+gh release create cmd/go/vX.Y.Z --title "boru vX.Y.Z" --notes-file notes.md --latest
+```
+
+**The release watch** (`.github/workflows/release-watch.yml`) scans the `release`
+branch every day from then on, with that day's vulnerability gate: the modules the
+release publishes. `gh workflow run release-watch.yml -f ref=release` runs it at
+once, and reports nothing.

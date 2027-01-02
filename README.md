@@ -112,16 +112,18 @@ forward collection works underneath.
 
 ## Install
 
-Until the first release is tagged, build from a clone (the `cmd/go`
-module carries local `replace` directives, so `go install …@latest` is
-not yet supported). It needs Go 1.27 or newer: every module states
-`go 1.27.0` as its minimum.
+```bash
+go install github.com/boru-lang/boru/cmd/go/boru@latest
+boru -version
+```
+
+That installs the last release, and needs Go 1.27 or newer: every module
+states `go 1.27.0` as its minimum. To build `main` instead, from a clone:
 
 ```bash
 git clone https://github.com/boru-lang/boru
 cd boru/cmd/go
 go install ./boru
-boru -version
 ```
 
 Then:
@@ -195,10 +197,16 @@ An engine takes the whole language too, as three of its options —
 
 With no policy, a program's file, network and database words run with
 the access the process has; give a program you did not write one
-(`lang.Options.Policy`, or `boru -perms sandbox`). Until the first release
-is tagged, the modules require one another at `v0.0.0` through local
-`replace` directives, so use them from a clone, with a `go.work` file or
-`replace` directives of your own.
+(`lang.Options.Policy`, or `boru -perms sandbox`).
+
+A module is required by its own path, and has its own version:
+
+```bash
+go get github.com/boru-lang/boru/host/go@latest
+```
+
+[RELEASING.md](RELEASING.md) has the fourteen module paths, and how they
+are versioned and released.
 
 To build a command-line tool of your own on boru, read
 [Building a CLI on boru](examples/README.md): a working CLI on each tier,

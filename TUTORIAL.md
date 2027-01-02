@@ -25,25 +25,23 @@ a word, see the **[Reference](REFERENCE.md)**.
 
 ## 1. Install and start the REPL
 
-Until v0.1.0 is tagged, build from a clone (the cmd/go module
-carries local `replace` directives, so `go install …@latest` is
-not yet supported):
-
 ```bash
-git clone https://github.com/boru-lang/boru
-cd boru/cmd/go && go install ./boru
+go install github.com/boru-lang/boru/cmd/go/boru@latest
 boru
 ```
 
-You should see:
+It needs Go 1.27 or newer; the [README](README.md#install) says how to
+build from a clone instead. You should see the version you installed,
+and a prompt:
 
 ```
-boru 0.1.0-dev
-boru>
+boru 0.0.1
+>>
 ```
 
 The prompt accepts boru expressions. Press `Enter` to evaluate.
-`Ctrl-D` (or `exit`) leaves the REPL.
+`Ctrl-D` (or `exit`) leaves the REPL. The transcripts in this tutorial
+write the prompt as `boru>`.
 
 You can also evaluate a one-liner from the shell:
 

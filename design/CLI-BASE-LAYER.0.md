@@ -2,7 +2,9 @@
 
 **Status:** ruled on 2026-12-03 and 2026-12-17 (§1) and in progress as
 delivery `cli-base-0`. Written 2026-12-02 against main at `e5b86f7`.
-Nothing is tagged or released without a separate go-ahead.
+Released on 2027-01-02: fourteen modules, each at `v0.0.1` (§10);
+sdkgen's pull request follows it (ruling 14). Nothing more is tagged or
+released without a separate go-ahead.
 
 **Scope.** A Go program that builds *its own* command line on boru: it
 links the engine as a library, registers its commands as words, and lets
@@ -5114,7 +5116,9 @@ remedy is a release that carries the fix, not a change to the old one.
 Until there is a release it reports that there is nothing to scan. Only
 the remote's own answer counts as that: a remote that could not be asked
 fails the run, with what git said. A release runs the gate once more,
-over the commit it is about to tag, with that day's database (§10).
+over the commit it is about to tag, with that day's database (§10). What
+the watch scans is the modules the release publishes: the first release
+showed that the others do not load on its branch (§10).
 
 *The commit gate ran less than it said.* Found with a shell linter over
 this slice's scripts. The gate asked "did the change touch this" with
@@ -5552,6 +5556,56 @@ cannot say what GitHub does with a commit whose workflow files are no
 longer main's. Step 2 is therefore done on main's head, and that
 commit is the one released (RELEASING.md, *Cutting a release*).
 
+**The release: fourteen modules, each at `v0.0.1`** (2027-01-02, on the
+go-ahead). From main's head, `79b3b6f`, which the daily build and a dry
+run of the workflow had passed the evening before. The workflow passed
+every step. GitHub took the push whole — the fourteen tags, the
+`release` branch, and the merge back into main, whose files it leaves
+as they were — so the refusal of the paragraph above is not met where
+the commit released is main's head; what GitHub does with a commit
+whose workflow files are no longer main's is still unseen. After the
+push the check passed again on what GitHub serves, the public proxy and
+the checksum database gave each of the fourteen as its tag holds it,
+and CI passed on main's new head. And from a machine that had none of
+it: `go install …/cmd/go/boru@v0.0.1` builds a `boru` that says
+`boru 0.0.1`, and a program of one file on `host/go` — an engine, a
+word of its own, and a line that calls it — builds on the modules as
+the proxy gives them, and runs.
+
+The release showed three things.
+
+- *The watch could not scan it.* The release watch (§9) had been run
+  over main, and never over a release. On the `release` branch a module
+  that is published has its siblings at the release's versions and no
+  `replace`. One that is not — the examples, the tests, the playground:
+  six of the twenty — keeps main's `go.mod`: it requires its siblings
+  at `v0.0.0` and replaces each with the directory beside it, whose
+  `go.mod` now requires the others at `v0.0.1`. Such a module does not
+  load there on its own `go.mod` (`go: updates to go.mod needed`), so
+  its scan does not run, and a scan that does not run fails the gate.
+  The first watch of the release failed, with the fourteen published
+  modules clean. The watch answers for what somebody has installed, so
+  it now scans the modules the checkout publishes, by the checkout's
+  own `PUBLISHED_MODULES`, and refuses a checkout that lists none; the
+  daily build scans the others, on main. Run from the fix over the
+  `release` branch, it scanned the fourteen and found none that reaches
+  a vulnerability. 11 alterations of the step are each failed by its
+  test.
+- *The documents still waited for it.* The README, the command's
+  README, the tutorial, the CLI reference and the guide to building a
+  CLI told a reader to build from a clone until the first release was
+  tagged. They now say `go install` and `go get`.
+- *A tag keeps the README of its day.* `cmd/go/v0.0.1` carries the
+  command's README as the commit released had it, which says that
+  `go install …@latest` does not work yet. The next release carries the
+  one that says it does.
+
+The page of step 5 is made by hand, on the tag `cmd/go/v0.0.1`: the
+workflow pushes tags and makes no GitHub release (RELEASING.md, *After
+a release*). Its notes are written: the table of modules and versions,
+the Go floor, and what rulings 4, 6, 7 and 16 to 18 change for a
+program and for a host.
+
 **sdkgen** (ruling 14). Until the release, its generated Go CLI is
 built against this working tree as the acceptance test of each stage,
 and nothing is pushed there. After the release, one pull request:
@@ -5685,7 +5739,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `daily-build` | What failed the daily build from 2026-12-10 to 2026-12-25 (fixed). Five tests read Unix into Windows. Two failed every run they were in: a directory compared as the text `/work`, which the host writes `\work` there, and one send expected to wait, which Windows takes whole. Three failed now and then, in four of those runs: a timing of a thousand calls, shorter than the ticks a Windows program's clock moves by; a suite that opened its files under `/tmp` and did not make it, which on Windows is a `\tmp` that some other suite had to have made first; and a server's answer, lost when the server closed over input it had not read, which the system answers with a reset. The survival lane's children hold a ceiling of their own on memory, and the lane run again from those days' seeds found NUR571 and the cost of a signal inside a group (§6.2); the fuzz script echoes its progress, and the real-programs gate names the cases that failed. A macOS job that GitHub gave no runner ends `cancelled` after fifteen minutes with nothing run, in nine of the twenty-one runs from 2026-12-05: such a run's failed jobs are run again by hand (AGENTS.md) | the daily build's run on `main` concludes success |
 | `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability runs (done, §9) | first grouped PR opened by the bot |
 | `release-tools` | Release machinery (§10). In slices: the release itself — the module list as data, the release built and checked in a scratch repository and pushed whole, main left on its own `go.mod` files, and a rehearsal of it on every pull request (done); the library check — every module fetched at its tag with its `LICENSE` and built by a module that requires it alone, the examples built, vetted and tested on the published modules, the vulnerability gate over the commit on the day (done); the public routes — the public proxy and the checksum database asked for every module after the push, and held to what the tags hold (done); the API diff — what changed in each module's API since the release before, on the workflow's page: a report, which stops nothing (done) | a dry run prints fourteen modules; the library lane passes against a local proxy |
-| `release` | Cut the release | on a go-ahead |
+| `release` | Cut the release (done, §10: fourteen modules, each at `v0.0.1`, from main's head on 2027-01-02, on the go-ahead; the release watch scans the modules a release publishes, and the documents say `go install` and `go get`) | on a go-ahead |
 | `sdkgen` | sdkgen onto the tags and `host` (the local stage is done, §10: the port is built and tested against a stand-in for the release; the pull request follows the release) | its generated CLI builds with no pseudo-version |
 
 Later: the charm v2 migration in `cmd`.
