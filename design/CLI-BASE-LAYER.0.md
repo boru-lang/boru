@@ -3,8 +3,8 @@
 **Status:** ruled on 2026-12-03 and 2026-12-17 (§1) and in progress as
 delivery `cli-base-0`. Written 2026-12-02 against main at `e5b86f7`.
 Released on 2027-01-02: fourteen modules, each at `v0.0.1` (§10);
-sdkgen's pull request follows it (ruling 14). Nothing more is tagged or
-released without a separate go-ahead.
+sdkgen's pull request is open on them (ruling 14, §10). Nothing more is
+tagged or released without a separate go-ahead.
 
 **Scope.** A Go program that builds *its own* command line on boru: it
 links the engine as a library, registers its commands as words, and lets
@@ -5673,11 +5673,18 @@ never left the machine.
   the full one, where a command line of one line would take a brief
   one. And an error that names its operation says it twice,
   `list: DemoSDK: list: …`, once the engine has named the word.
-- **For the pull request.** The versions and the `go.sum` lines are the
-  release's own, so they are written again from the real tags. And
-  sdkgen's CI runs whatever Go its runner image has, with no toolchain
-  pinned: the `go 1.27.0` line needs that Go there, or a toolchain
-  download.
+- **The pull request** is open, `voxgig/sdkgen#1112`: the port as one
+  commit on sdkgen's main. The versions and the `go.sum` lines needed
+  no change from the local stage. The rehearsal's modules hash as the
+  release's do, so `go mod tidy`, against the public proxy and checksum
+  database, writes the lines the generator already held. Run on that
+  commit, from an empty module cache and against the public proxy:
+  sdkgen's whole pull-request suite, 6,514 tests with none failing, and
+  its lane for the Go CLI. Its checks on GitHub passed. They do not
+  build a generated Go CLI: the lanes that do run on a push to sdkgen's
+  main, and on whatever Go the runner image has, with no toolchain
+  pinned — the `go 1.27.0` line needs that Go there, or a toolchain
+  download. Merging it is sdkgen's to decide.
 
 A tidy `go.sum` for the new modules names `lib/pq`, `tabnas/debug` and
 `tabnas/support`, which the build neither fetches nor links: the `go`
@@ -5758,7 +5765,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `updates` | Update automation; scheduled vulnerability run. In slices: the knowledge graph's freshness digest takes from a `go.mod` what the graph reads, and the pipeline's own targets run in CI (done, §9); the bot's configuration, a tidy check and the scheduled vulnerability runs (done, §9) | first grouped PR opened by the bot |
 | `release-tools` | Release machinery (§10). In slices: the release itself — the module list as data, the release built and checked in a scratch repository and pushed whole, main left on its own `go.mod` files, and a rehearsal of it on every pull request (done); the library check — every module fetched at its tag with its `LICENSE` and built by a module that requires it alone, the examples built, vetted and tested on the published modules, the vulnerability gate over the commit on the day (done); the public routes — the public proxy and the checksum database asked for every module after the push, and held to what the tags hold (done); the API diff — what changed in each module's API since the release before, on the workflow's page: a report, which stops nothing (done) | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release (done, §10: fourteen modules, each at `v0.0.1`, from main's head on 2027-01-02, on the go-ahead; the release watch scans the modules a release publishes, and the documents say `go install` and `go get`) | on a go-ahead |
-| `sdkgen` | sdkgen onto the tags and `host` (the local stage is done, §10: the port is built and tested against a stand-in for the release; the pull request follows the release) | its generated CLI builds with no pseudo-version |
+| `sdkgen` | sdkgen onto the tags and `host` (§10: the port is built and tested on the released modules, and its pull request is open, `voxgig/sdkgen#1112`; merging it is sdkgen's to decide) | its generated CLI builds with no pseudo-version |
 
 Later: the charm v2 migration in `cmd`.
 
