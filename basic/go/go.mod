@@ -3,8 +3,8 @@ module github.com/boru-lang/boru/basic/go
 go 1.27.0
 
 require (
-	github.com/boru-lang/boru/core/go v0.0.0
-	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/boru-lang/boru/core/go v0.0.1
+	github.com/boru-lang/boru/parser/go v0.0.1
 	github.com/cockroachdb/apd/v3 v3.2.3
 	github.com/tabnas/parser/go v0.12.22
 )
@@ -13,7 +13,3 @@ require (
 	github.com/tabnas/json/go v0.5.21 // indirect
 	github.com/tabnas/jsonic/go v0.7.12 // indirect
 )
-
-replace github.com/boru-lang/boru/core/go => ../../core/go
-
-replace github.com/boru-lang/boru/parser/go => ../../parser/go
