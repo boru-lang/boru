@@ -2,8 +2,6 @@ module github.com/boru-lang/boru/check/go
 
 go 1.27.0
 
-require github.com/boru-lang/boru/core/go v0.0.0
+require github.com/boru-lang/boru/core/go v0.0.1
 
 require github.com/cockroachdb/apd/v3 v3.2.3 // indirect
-
-replace github.com/boru-lang/boru/core/go => ../../core/go
