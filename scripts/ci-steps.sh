@@ -71,7 +71,10 @@
 #                        dependency; the standard library's are listed
 #   vuln-release DIR     the same gate over another checkout — the last
 #                        release's, for the release watch
-#                        (.github/workflows/release-watch.yml)
+#                        (.github/workflows/release-watch.yml) — and over
+#                        the modules that checkout publishes (its
+#                        Makefile's PUBLISHED_MODULES): they are the
+#                        release
 #   vuln-commit COMMIT   the same gate over a commit of this repository:
 #                        its own files, written out for the scan — the
 #                        commit the Release workflow is about to release
@@ -215,7 +218,22 @@ case "$step" in
       echo "==> [ci] spec: SKIPPED — no Lean toolchain on PATH (see spec/README.md); CI runs it"
     fi ;;
   vuln)             run make vuln ;;
-  vuln-release)     run env VULN_ROOT="${1:?the checkout to scan}" scripts/vuln.sh ;;
+  # A release is the modules it publishes, and the watch answers for what
+  # somebody has installed: those, by the checkout's own list. Its other
+  # modules — the examples, the tests, the playground — are not a release's,
+  # and on the release branch they cannot be scanned at all: each still
+  # replaces its siblings with the directories beside it, whose go.mod files
+  # now require one another at the release's versions, so it does not load
+  # on its own go.mod ("updates to go.mod needed"), and a scan that does not
+  # run fails the gate. The daily build scans them, on main. A checkout
+  # that lists no published module is refused, not scanned by another list:
+  # that would pass or fail for modules nobody was asking about.
+  vuln-release)
+    dir=${1:?the checkout to scan}
+    [ -f "$dir/Makefile" ] || { echo "ci-steps: $dir has no Makefile: not a checkout of a release" >&2; exit 1; }
+    published=$(sed -n 's/^PUBLISHED_MODULES := //p' "$dir/Makefile")
+    [ -n "$published" ] || { echo "ci-steps: $dir/Makefile lists no PUBLISHED_MODULES: nothing there is a release to scan" >&2; exit 1; }
+    run env VULN_ROOT="$dir" scripts/vuln.sh -m "$published" ;;
   # The commit's files, and not the checkout's: a release is of a commit
   # main may have moved past, and its modules are the ones that commit's
   # Makefile lists. They are written out to a directory of the run's own,

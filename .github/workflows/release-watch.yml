@@ -12,19 +12,25 @@ name: Release watch
 # It scans the `release` branch — the snapshot of main a release is cut
 # from, its modules pinned to each other's tags (scripts/release.sh) — with
 # TODAY's gate from main, each module on its own go.mod, as whoever
-# requires it resolves it.
+# requires it resolves it. The modules the release PUBLISHES, that is (its
+# Makefile's PUBLISHED_MODULES): they are what somebody has installed. The
+# others on that branch — the examples, the tests, the playground — are
+# the daily build's, on main; there they do not even load, each replacing
+# its siblings with directories whose go.mod files now name the release's
+# versions (scripts/ci-steps.sh, vuln-release).
 #
 # Its own workflow and not a job of the daily build, on purpose. A release
 # is cut only from a commit the daily build passed
 # (scripts/release-gate.sh): a daily job that fails while the last release
 # is vulnerable would hold back the very release that fixes it.
 #
-# Until the first release there is no `release` branch: the run says so
-# and passes.
+# Where there is no `release` branch — a fork, or this repository before
+# its first release — the run says so and passes.
 #
 # By hand: `gh workflow run release-watch.yml`. With `-f ref=<branch or
 # tag>` it scans that instead and reports nothing — which is how the scan
-# itself can be tried while there is no release (`-f ref=main`).
+# itself is tried (`-f ref=release`; `-f ref=main` for the modules main
+# would publish).
 
 on:
   schedule:
