@@ -202,6 +202,9 @@ func newReleaseRig(t *testing.T) *releaseRig {
 	}
 	r.env = append(r.env,
 		"HOME="+home, "GIT_CONFIG_GLOBAL="+filepath.Join(home, "gitconfig"), "GIT_CONFIG_SYSTEM="+os.DevNull,
+		// The settings a program keeps for its user are the rig's too, on a
+		// machine that names a directory for them (quietGo, below).
+		"XDG_CONFIG_HOME="+filepath.Join(home, ".config"),
 		"TMPDIR="+r.tmp, "GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=",
 		// No heartbeat (scripts/with-heartbeat.sh: 0 is none). These tests
 		// read the error stream to its last byte, and a "still running"
@@ -230,6 +233,7 @@ func newReleaseRig(t *testing.T) *releaseRig {
 			t.Errorf("a command reached for the network: %s", what)
 		}
 	})
+	r.quietGo(t)
 
 	// The module from elsewhere is where such a module is on a machine
 	// that has built the repository: in the module cache's downloads. The
@@ -278,6 +282,32 @@ func newReleaseRig(t *testing.T) *releaseRig {
 	r.commit(t, "the repository")
 	r.git(t, r.checkout, "push", "--quiet", "origin", "HEAD:refs/heads/main")
 	return r
+}
+
+// quietGo turns the go command's telemetry off for the rig's user, so
+// that a go command of the rig starts nothing that outlives it.
+//
+// Under a user with no telemetry of the day — every rig's, whose home is
+// new — a go command starts a child of its own that goes on after it has
+// ended, and that child makes the user's telemetry directory and the
+// day's files in it: under the user's settings, which here is the rig's
+// home. A test that ends as its one go command does is then removing a
+// directory something still writes in: "TempDir RemoveAll cleanup: …
+// directory not empty", as the daily build of 2027-01-02 had it on
+// macOS.
+//
+// `go telemetry off` is the one go command that starts no such child. It
+// writes the setting where the go command keeps its telemetry, and on a
+// machine that names a directory for its user's settings that is the
+// machine's own: so the rig names its home's (newReleaseRig), and the
+// setting is the rig's alone.
+func (r *releaseRig) quietGo(t *testing.T) {
+	t.Helper()
+	cmd := exec.Command("go", "telemetry", "off")
+	cmd.Dir, cmd.Env = r.dir, r.env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go telemetry off, in the rig: %v\n%s", err, out)
+	}
 }
 
 func (r *releaseRig) git(t *testing.T, dir string, args ...string) string {

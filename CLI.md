@@ -53,9 +53,7 @@ supports.
 ## Quick start
 
 ```bash
-# Until v0.1.0 is tagged, build from a clone:
-git clone https://github.com/boru-lang/boru
-cd boru/cmd/go && go install ./boru
+go install github.com/boru-lang/boru/cmd/go/boru@latest
 
 boru -version
 boru                                 # start the REPL

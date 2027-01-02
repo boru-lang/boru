@@ -1,7 +1,8 @@
 // releasewatch_test.go runs the two steps of the release watch
 // (.github/workflows/release-watch.yml) that are this repository's own:
 // finding the release on the remote, and handing its checkout to the
-// vulnerability gate. And the step of the Release workflow
+// vulnerability gate, with the modules it publishes. And the step of the
+// Release workflow
 // (.github/workflows/release.yml) that hands the gate the commit it is
 // about to release.
 //
@@ -106,25 +107,100 @@ func TestReleaseWatchFindsTheRelease(t *testing.T) {
 	})
 }
 
-// The scan step hands the gate the checkout it is given: the gate reads
-// that tree's module list and scans its directories, not this repository's.
+// releaseCheckout is a checkout of a release as the watch meets it: the
+// given Makefile, and a directory for each of four modules — two it
+// publishes, and two it does not (its examples and its tests). It returns
+// the checkout and the two published modules' directories, with their links
+// resolved, as the stand-in scanner notes where it ran.
+func releaseCheckout(t *testing.T, makefile string) (tree string, published []string) {
+	t.Helper()
+	tree = t.TempDir()
+	files := map[string]string{
+		"one/one.go": "package one\n", "two/go/two.go": "package two\n",
+		"examples/go/main.go": "package main\n", "test/go/test.go": "package test\n",
+	}
+	if makefile != "" {
+		files["Makefile"] = makefile
+	}
+	writeTree(t, tree, files)
+	resolved, err := filepath.EvalSymlinks(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree, []string{filepath.Join(resolved, "one"), filepath.Join(resolved, "two", "go")}
+}
+
+// The scan step hands the gate the checkout it is given and the modules
+// that checkout publishes: the gate scans those directories there — not
+// this repository's, and not the checkout's other modules. A release is
+// what it publishes; and on the release branch a module that is not
+// published does not load on its own go.mod (it still replaces its
+// siblings with the directories beside it, which there require one another
+// at the release's versions), and a scan that does not run fails the gate.
+// The watch of the first release failed on all six of them.
 func TestReleaseWatchScansTheCheckout(t *testing.T) {
-	tree, moduleDirs := anotherTree(t)
+	const lists = "MODULES := one two/go examples/go test/go\n\n# What a release tags.\nPUBLISHED_MODULES := one two/go\n"
+	tree, published := releaseCheckout(t, lists)
 	where := filepath.Join(t.TempDir(), "where")
 	env := []string{scannerOnPath(t), "VULNDB=", "VULN_ROOT=",
 		"VULN_TEST_STREAM=" + streamFile(t, scanStream(depFixed)), "VULN_TEST_WHERE=" + where}
+	const stream, noted = 3, 4
 	run := runRepoScript(t, "ci-steps.sh", env, "vuln-release", tree)
 	if run.exit != 1 {
-		t.Errorf("exit %d, want 1: each module of the checkout reaches the finding\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
+		t.Errorf("exit %d, want 1: each published module of the checkout reaches the finding\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
-	if got := scannedDirs(t, where); strings.Join(got, "\n") != strings.Join(moduleDirs, "\n") {
-		t.Errorf("the scans ran in\n%s\nwant\n%s", quoted(strings.Join(got, "\n")), quoted(strings.Join(moduleDirs, "\n")))
+	if got := scannedDirs(t, where); strings.Join(got, "\n") != strings.Join(published, "\n") {
+		t.Errorf("the scans ran in\n%s\nwant the two published modules and no other\n%s", quoted(strings.Join(got, "\n")), quoted(strings.Join(published, "\n")))
+	}
+	// The report is of those two: a module that was not scanned is not
+	// reported clean.
+	var reported []string
+	for _, line := range strings.Split(run.stdout, "\n") {
+		if strings.HasPrefix(line, "==> vuln ") && strings.HasSuffix(line, "in the standard library") {
+			reported = append(reported, line)
+		}
+	}
+	if want := []string{
+		"==> vuln one: 1 reached in a dependency, 0 in the standard library",
+		"==> vuln two/go: 1 reached in a dependency, 0 in the standard library",
+	}; strings.Join(reported, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the report is of\n%s\nwant\n%s", quoted(strings.Join(reported, "\n")), quoted(strings.Join(want, "\n")))
 	}
 	// And a checkout that is clean passes.
-	env[3] = "VULN_TEST_STREAM=" + streamFile(t, scanStream())
+	env[stream] = "VULN_TEST_STREAM=" + streamFile(t, scanStream())
 	if run := runRepoScript(t, "ci-steps.sh", env, "vuln-release", tree); run.exit != 0 {
 		t.Errorf("a clean checkout: exit %d\n%s\n%s", run.exit, quoted(run.stdout), quoted(run.stderr))
 	}
+
+	// A checkout that publishes nothing is refused, and nothing in it is
+	// scanned: the step does not fall back to every module the checkout
+	// lists, which would fail a release for a module nobody installs — or
+	// to this repository's list, which would scan nothing that is there.
+	for _, tc := range []struct {
+		name     string
+		makefile string
+		refusal  string
+	}{
+		{"no list of published modules", "MODULES := one two/go examples/go test/go\n", "lists no PUBLISHED_MODULES"},
+		{"an empty list", "MODULES := one two/go\nPUBLISHED_MODULES := \n", "lists no PUBLISHED_MODULES"},
+		{"a list under another name", "MODULES := one two/go\nUNPUBLISHED_MODULES := one\nPUBLISHED_MODULES_OLD := two/go\n", "lists no PUBLISHED_MODULES"},
+		{"no Makefile", "", "has no Makefile"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tree, _ := releaseCheckout(t, tc.makefile)
+			env := append([]string(nil), env...)
+			where := filepath.Join(t.TempDir(), "where")
+			env[noted] = "VULN_TEST_WHERE=" + where
+			run := runRepoScript(t, "ci-steps.sh", env, "vuln-release", tree)
+			if run.exit != 1 || !strings.Contains(run.stderr, tc.refusal) || !strings.Contains(run.stderr, tree) {
+				t.Errorf("exit %d, want 1 and a refusal that says %q of %s\n%s\n%s", run.exit, tc.refusal, tree, quoted(run.stdout), quoted(run.stderr))
+			}
+			if _, err := os.Stat(where); !os.IsNotExist(err) {
+				t.Errorf("the scanner ran in a checkout that was refused (%v)", err)
+			}
+		})
+	}
+
 	// With no checkout named, the step refuses: it does not fall back to
 	// scanning this repository under the release's name.
 	run = runRepoScript(t, "ci-steps.sh", env, "vuln-release")

@@ -103,6 +103,57 @@ func TestReleaseTestsReachNoNetwork(t *testing.T) {
 	}
 }
 
+// A go command of a rig starts nothing that outlives it. Under a user
+// with no telemetry of the day the go command takes the day's token and
+// starts a child that goes on after it, writing under that user's
+// settings; a rig's user is new, and its settings are in the directory
+// the test removes as it ends (quietGo). So the rig's go command says
+// its telemetry is off and kept inside the rig — not off for the machine
+// that runs the test, even one that names a directory for its user's
+// settings — and a go command leaves there the setting alone: no token,
+// and no count.
+func TestReleaseRigGoStartsNothingThatOutlivesIt(t *testing.T) {
+	// A machine that names where its user's settings are: the rig's are
+	// still its own. (Not in parallel: the name is the process's.)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	r := newReleaseRig(t)
+	goIn := func(args ...string) (string, error) {
+		cmd := exec.Command("go", args...)
+		cmd.Dir = r.dir
+		cmd.Env = append(append([]string{}, r.env...), "GOWORK=off")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	out, err := goIn("env", "GOTELEMETRY", "GOTELEMETRYDIR")
+	if err != nil {
+		t.Fatalf("go env: %v\n%s", err, out)
+	}
+	said := strings.Split(strings.TrimSpace(out), "\n")
+	if len(said) != 2 || said[0] != "off" {
+		t.Fatalf("the rig's go command says of its telemetry\n%s\nwant off, and where it is kept", quoted(out))
+	}
+	kept := said[1]
+	if rel, err := filepath.Rel(r.dir, kept); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		t.Fatalf("the rig's go command keeps its telemetry in %s, which is not in the rig (%s): the rig changed a setting of the machine's", kept, r.dir)
+	}
+	// A go command that works as the rig's do: it reads the module graph,
+	// and fails where the proxy is off.
+	if out, err := goIn("mod", "download", "-json", "example.test/nowhere@v1.0.0"); err == nil {
+		t.Fatalf("a module that is nowhere was downloaded\n%s", out)
+	}
+	entries, err := os.ReadDir(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	if strings.Join(names, " ") != "mode" {
+		t.Errorf("after a go command, the rig's telemetry directory holds %q: want the setting (mode) alone — a token or a count is a go command that started its child", names)
+	}
+}
+
 // publicRoutes stands in for the public proxy and the checksum database.
 type publicRoutes struct {
 	rig   *releaseRig

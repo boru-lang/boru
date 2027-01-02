@@ -6,15 +6,18 @@ program into an executable of its own.
 
 ## Install
 
-Until the first release is tagged, build it from a clone: the module
-carries local `replace` directives, so `go install …@latest` does not work
-yet. It needs Go 1.27 or newer.
+```bash
+go install github.com/boru-lang/boru/cmd/go/boru@latest
+boru -version
+```
+
+That installs the last release, and needs Go 1.27 or newer. To build
+`main` instead, from a clone:
 
 ```bash
 git clone https://github.com/boru-lang/boru
 cd boru/cmd/go
 go install ./boru
-boru -version
 ```
 
 ## Use

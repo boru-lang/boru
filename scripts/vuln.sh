@@ -32,10 +32,13 @@
 #   VULN_HEARTBEAT=<seconds>            how often a running scan says so (20)
 #   VULN_ROOT=<dir>                     the tree to scan (default: this
 #                                       repository) — another checkout, with
-#                                       its own Makefile's module list. The
+#                                       its own Makefile's module list, or
+#                                       the modules of it that -m names. The
 #                                       release watch scans the last release
-#                                       this way, with today's gate
-#                                       (.github/workflows/release-watch.yml).
+#                                       this way, with today's gate: the
+#                                       modules that release publishes
+#                                       (.github/workflows/release-watch.yml;
+#                                       scripts/ci-steps.sh, vuln-release).
 #
 # The report is on stdout. Progress is on stderr: a line as each module's
 # scan ends, and the heartbeat. test/go/docexamples/vulngate_test.go runs

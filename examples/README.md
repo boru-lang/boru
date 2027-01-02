@@ -1109,14 +1109,22 @@ every library for each platform it builds for, and runs the tests of tiers
 0 to 4 and of `terminal` as linux/386 binaries as well. The script's
 `packages` table is where the exceptions are written down.
 
-## Before the first release
+## Requiring the modules
 
-Until the first release is tagged, the modules require one another at
-`v0.0.0` through `replace` directives, so a CLI uses them from a clone of
-this repository: with a `go.work` file beside its module, or with
-`replace` directives of its own. [`go/go.mod`](go/go.mod) is the pattern:
-it requires each module at `v0.0.0`, and replaces each with its directory
-in the clone.
+A CLI requires the modules its tier names, each by its own path and at
+its own version:
+
+```bash
+go get github.com/boru-lang/boru/host/go@latest
+```
+
+The examples here are built the other way, on the tree they sit in, so
+that each is an example of `main`: [`go/go.mod`](go/go.mod) requires
+each module at `v0.0.0` and replaces it with its directory in the clone.
+A release tries them as a CLI of your own is built: it takes those
+`replace` lines out, and builds, vets and tests the examples on the
+modules as published
+([RELEASING.md](../RELEASING.md#what-a-release-is-checked-for)).
 
 ## Where next
 
