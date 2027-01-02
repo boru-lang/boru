@@ -3,14 +3,14 @@ module github.com/boru-lang/boru/cmd/go
 go 1.27.0
 
 require (
-	github.com/boru-lang/boru/core/go v0.0.0
-	github.com/boru-lang/boru/host/go v0.0.0
-	github.com/boru-lang/boru/host/term/go v0.0.0
-	github.com/boru-lang/boru/lang/go v0.0.0
-	github.com/boru-lang/boru/parser/go v0.0.0
-	github.com/boru-lang/boru/praxis/go v0.0.0
-	github.com/boru-lang/boru/praxis/sdk/go v0.0.0
-	github.com/boru-lang/boru/pure/go v0.0.0
+	github.com/boru-lang/boru/core/go v0.0.1
+	github.com/boru-lang/boru/host/go v0.0.1
+	github.com/boru-lang/boru/host/term/go v0.0.1
+	github.com/boru-lang/boru/lang/go v0.0.1
+	github.com/boru-lang/boru/parser/go v0.0.1
+	github.com/boru-lang/boru/praxis/go v0.0.1
+	github.com/boru-lang/boru/praxis/sdk/go v0.0.1
+	github.com/boru-lang/boru/pure/go v0.0.1
 	github.com/charmbracelet/bubbles v0.21.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/huh v0.7.0
@@ -27,11 +27,11 @@ require (
 	github.com/antchfx/xpath v1.3.9 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
-	github.com/boru-lang/boru/basic/go v0.0.0 // indirect
-	github.com/boru-lang/boru/check/go v0.0.0 // indirect
-	github.com/boru-lang/boru/praxis/sqlite/go v0.0.0 // indirect
-	github.com/boru-lang/boru/pure/format/go v0.0.0 // indirect
-	github.com/boru-lang/boru/pure/query/go v0.0.0 // indirect
+	github.com/boru-lang/boru/basic/go v0.0.1 // indirect
+	github.com/boru-lang/boru/check/go v0.0.1 // indirect
+	github.com/boru-lang/boru/praxis/sqlite/go v0.0.1 // indirect
+	github.com/boru-lang/boru/pure/format/go v0.0.1 // indirect
+	github.com/boru-lang/boru/pure/query/go v0.0.1 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/charmbracelet/colorprofile v0.4.1 // indirect
 	github.com/charmbracelet/x/cellbuf v0.0.15 // indirect
@@ -91,29 +91,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
 )
-
-replace github.com/boru-lang/boru/basic/go => ../../basic/go
-
-replace github.com/boru-lang/boru/lang/go => ../../lang/go
-
-replace github.com/boru-lang/boru/core/go => ../../core/go
-
-replace github.com/boru-lang/boru/check/go => ../../check/go
-
-replace github.com/boru-lang/boru/host/go => ../../host/go
-
-replace github.com/boru-lang/boru/host/term/go => ../../host/term/go
-
-replace github.com/boru-lang/boru/parser/go => ../../parser/go
-
-replace github.com/boru-lang/boru/pure/go => ../../pure/go
-
-replace github.com/boru-lang/boru/pure/format/go => ../../pure/format/go
-
-replace github.com/boru-lang/boru/pure/query/go => ../../pure/query/go
-
-replace github.com/boru-lang/boru/praxis/go => ../../praxis/go
-
-replace github.com/boru-lang/boru/praxis/sdk/go => ../../praxis/sdk/go
-
-replace github.com/boru-lang/boru/praxis/sqlite/go => ../../praxis/sqlite/go

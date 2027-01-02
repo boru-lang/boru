@@ -46,7 +46,7 @@ import (
 // Version is the boru CLI version. It is rewritten by the publish
 // target before tagging, and may also be overridden at build time
 // with `-ldflags "-X github.com/boru-lang/boru/cmd/go.Version=x.y.z"`.
-var Version = "0.1.0-dev"
+var Version = "0.0.1"
 
 // osExit is a test seam (design/TEST-SEAMS.10.md); tests swap it to
 // observe exit codes without killing the process.
